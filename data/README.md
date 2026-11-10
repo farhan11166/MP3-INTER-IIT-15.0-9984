@@ -1,2 +1,2 @@
-this folder consits of all data used in this project
+This Folder consists of all data used in this project :)
 
