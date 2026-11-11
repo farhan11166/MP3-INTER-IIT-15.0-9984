@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LPL · Client intake</title><link rel="stylesheet" href="styles.css"></head>
+<body><header><a href="#" class="brand">LPL <span>Transition workspace</span></a><span>Advisor investment transition</span></header>
+<main><div class="heading"><div><p class="eyebrow">CLIENT INTAKE</p><h1>The client's current position.</h1><p>Capture client information and existing holdings for a transition assessment.</p></div><button id="export" class="primary" type="button">Export client inputs ↓</button></div>
+<div class="layout"><form id="clientForm">
+<section><div class="section-head"><h2>Client details</h2><span>All amounts in USD</span></div><div class="fields" id="identity"></div></section>
+<section><h2>Income & retirement needs</h2><p class="hint">Enter annual amounts. Leave information you do not yet have blank.</p><div class="fields" id="income"></div></section>
+<section><div class="section-head"><div><h2>Current investments <span class="ci-badge">CI</span></h2><p class="hint">Add each existing holding as a separate portfolio sleeve.</p></div><button type="button" id="add">+ Add holding</button></div><div id="holdings"></div><div id="empty"><h3>No holdings entered</h3><p>Add the investments the client currently owns.</p><button type="button" id="addEmpty">Add first holding</button></div></section>
+<section><h2>Client notes</h2><label class="notes">Goals, restrictions or additional context<textarea name="client_notes" rows="4" maxlength="4000"></textarea></label></section>
+<button id="clear" type="button">Clear form</button><p id="status" role="status" aria-live="polite"></p>
+</form><aside><div class="snapshot"><h2>Intake summary</h2><div class="client-name" id="summaryName">Client not entered</div><p id="summaryId" class="hint">Add a client reference</p><div class="rule"></div><p class="metric-label">Current portfolio value</p><strong class="total" id="total">—</strong><p class="hint" id="count">0 holdings entered</p><div id="summary"></div></div><p class="privacy">Inputs stay in this page until you export them. Closing or refreshing clears your entries.</p></aside></div><footer>LPL · Advisor Investment Transition Solution</footer></main><script src="app.js"></script></body></html>
