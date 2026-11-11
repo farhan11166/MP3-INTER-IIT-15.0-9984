@@ -9,6 +9,9 @@ let pendingDraft = null;
 const DRAFT_KEY = 'lpl_intake_draft_v1';
 const holdingsSection = document.getElementById('holdingsSection');
 const continueRow = document.getElementById('continueRow');
+const proposed = document.querySelector('#proposed');
+const proposedSection = document.getElementById('proposedSection');
+const continuePiRow = document.getElementById('continuePiRow');
 
 const clientFields = [
   ['persona_id', 'Client reference', 'text', true],
@@ -45,7 +48,13 @@ const selectChoices = {
 };
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
-  ['current_market_value', 'Current amount ($)', 'money', true]
+  ['current_market_value', 'Current amount ($)', 'money', true],
+  ['holding_id', 'Holding ID (assigned automatically)', 'id']
+];
+const proposedFields = [
+  ['asset_class', 'Proposed investment type', 'assetclass', true],
+  ['proposed_value', 'Proposed amount ($)', 'money', true],
+  ['replaces', 'Replaces current holding', 'id']
 ];
 
 // --- import start
@@ -86,17 +95,35 @@ function groupsFromCsv(records) {
   const groups = new Map();
   records.forEach(record => {
     const key = (record.persona_id || '') + '|' + (record.persona_name || '');
-    if (!groups.has(key)) groups.set(key, { client: record, holdings: [] });
+    if (!groups.has(key)) groups.set(key, { client: record, holdings: [], proposals: [] });
     groups.get(key).holdings.push(record);
   });
   return Array.from(groups.values());
+}
+
+function proposalsFromItem(item) {
+  let options = [];
+  if (Array.isArray(item.proposed_options)) options = item.proposed_options;
+  else if (Array.isArray(item.proposed_holdings) && item.proposed_holdings.length) options = [{ holdings: item.proposed_holdings }];
+  return options.map(option => {
+    const match = /^pi(\d+)$/.exec(String(option.option_id ?? ''));
+    return {
+      number: match ? Number(match[1]) : undefined,
+      name: String(option.option_name ?? '').trim(),
+      holdings: Array.isArray(option.holdings) ? option.holdings : []
+    };
+  });
 }
 
 function groupsFromJson(data) {
   const items = Array.isArray(data) ? data : [data];
   return items.map(item => {
     if (!item || typeof item.client !== 'object' || item.client === null) throw new Error('Missing "client" object.');
-    return { client: item.client, holdings: Array.isArray(item.current_holdings) ? item.current_holdings : [] };
+    return {
+      client: item.client,
+      holdings: Array.isArray(item.current_holdings) ? item.current_holdings : [],
+      proposals: proposalsFromItem(item)
+    };
   });
 }
 
@@ -131,9 +158,33 @@ function draftFromGroup(group, notes) {
     const asset = String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_');
     const known = ASSET_TYPES.some(([code]) => code === asset);
     if (!known) notes.untyped += 1;
-    return { asset_class: known ? asset : '', current_market_value: importedValue('money', entry.current_market_value, notes) };
+    return {
+      holding_id: String(entry.holding_id ?? '').trim(),
+      asset_class: known ? asset : '',
+      current_market_value: importedValue('money', entry.current_market_value, notes)
+    };
   });
-  return { client, notes: group.client.client_notes ? String(group.client.client_notes) : '', holdings: entries, unlocked: entries.length > 0 };
+  const proposals = (group.proposals || []).map(option => ({
+    number: option.number,
+    name: option.name,
+    rows: option.holdings.map(entry => {
+      const asset = String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_');
+      return {
+        replaces: String(entry.replaces ?? '').trim(),
+        asset_class: ASSET_TYPES.some(([code]) => code === asset) ? asset : '',
+        proposed_value: importedValue('money', entry.proposed_value, notes),
+        pristine: false
+      };
+    })
+  }));
+  return {
+    client,
+    notes: group.client.client_notes ? String(group.client.client_notes) : '',
+    holdings: entries,
+    proposals,
+    unlocked: entries.length > 0,
+    unlockedPi: proposals.length > 0
+  };
 }
 
 function loadGroup(group) {
@@ -192,9 +243,10 @@ function createField([key, labelText, type, required = false]) {
   input.dataset.type = type;
   if (input.tagName === 'SELECT') {
     selectChoices[type].forEach(([value, text]) => input.add(new Option(text, value)));
-  } else if (type === 'text' || type === 'agelist') {
+  } else if (type === 'text' || type === 'agelist' || type === 'id') {
     input.type = 'text';
     input.maxLength = 160;
+    if (type === 'id') input.readOnly = true;
     if (type === 'agelist') input.placeholder = 'e.g. 60, 70, 80, 90';
   } else {
     input.type = 'number';
@@ -224,8 +276,15 @@ function refreshTitle(section) {
 
 function changed() {
   dirty = true;
+  syncProposed();
   updateSummary();
   saveDraft();
+}
+
+function nextHoldingId() {
+  const used = Array.from(holdings.querySelectorAll('[name="holding_id"]'), field => /^h(\d+)$/.exec(field.value));
+  const highest = used.reduce((max, match) => (match ? Math.max(max, Number(match[1])) : max), 0);
+  return 'h' + (highest + 1);
 }
 
 function addHolding(assetClass = '', values = null) {
@@ -257,11 +316,192 @@ function addHolding(assetClass = '', values = null) {
   } else {
     named('asset_class').value = assetClass;
   }
+  if (!named('holding_id').value) named('holding_id').value = nextHoldingId();
   refreshTitle(section);
   if (!values) {
     changed();
     named('current_market_value').focus();
   }
+}
+
+function currentById() {
+  const map = new Map();
+  Array.from(holdings.children).forEach(section => {
+    const id = section.querySelector('[name="holding_id"]').value;
+    if (!id) return;
+    const amount = section.querySelector('[name="current_market_value"]').value;
+    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, value: amount });
+  });
+  return map;
+}
+
+function refreshProposedTitle(row) {
+  const id = row.querySelector('[name="replaces"]').value;
+  const label = assetLabel(row.querySelector('[name="asset_class"]').value);
+  const title = row.querySelector('h3');
+  if (!id) {
+    title.textContent = 'New purchase' + (label ? ' · ' + label : '');
+    return;
+  }
+  const current = currentById().get(id);
+  const was = current ? assetLabel(current.asset_class) + (current.value !== '' ? ', ' + currency.format(Number(current.value)) : '') : '';
+  title.textContent = 'Proposed for ' + id + (was ? ' (currently ' + was + ')' : '');
+}
+
+let activePanel = null;
+
+function activeRows() {
+  return rowsOf(activePanel);
+}
+
+function panels() {
+  return Array.from(proposed.children);
+}
+
+function rowsOf(panel) {
+  return panel.querySelector('.pi-rows');
+}
+
+function panelName(panel) {
+  return panel.querySelector('[name="option_name"]').value.trim() || 'Proposal ' + panel.dataset.number;
+}
+
+function panelHoldings(panel) {
+  return Array.from(rowsOf(panel).children, row => {
+    const entry = {};
+    row.querySelectorAll('input, select').forEach(input => {
+      entry[input.name] = readValue(input);
+    });
+    return entry;
+  });
+}
+
+function renderTabs() {
+  const tabs = document.getElementById('piTabs');
+  tabs.replaceChildren();
+  const all = panels();
+  all.forEach(panel => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'pi-tab' + (panel === activePanel ? ' active' : '');
+    tab.textContent = panelName(panel);
+    tab.setAttribute('aria-pressed', String(panel === activePanel));
+    tab.addEventListener('click', () => setActive(panel));
+    tabs.append(tab);
+    panel.querySelector('.pi-remove').hidden = all.length < 2;
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'pi-tab add';
+  add.textContent = '+ Add proposal';
+  add.addEventListener('click', () => {
+    createOption();
+    changed();
+  });
+  tabs.append(add);
+}
+
+function setActive(panel) {
+  activePanel = panel;
+  panels().forEach(other => { other.hidden = other !== panel; });
+  renderTabs();
+  updateSummary();
+}
+
+function createOption(name = '', number) {
+  const used = panels().map(panel => Number(panel.dataset.number));
+  const next = Math.max(0, ...used) + 1;
+  const panel = document.createElement('div');
+  panel.className = 'pi-option';
+  panel.dataset.number = number && !used.includes(number) ? number : next;
+  const head = document.createElement('div');
+  head.className = 'pi-option-head';
+  const label = createField(['option_name', 'Proposal name', 'text']);
+  const nameInput = label.querySelector('input');
+  nameInput.value = name;
+  nameInput.placeholder = 'Proposal ' + panel.dataset.number;
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'remove pi-remove';
+  remove.textContent = 'Remove this proposal';
+  remove.addEventListener('click', () => {
+    if (panels().length < 2) return;
+    panel.remove();
+    setActive(panels()[0]);
+    changed();
+  });
+  head.append(label, remove);
+  const rows = document.createElement('div');
+  rows.className = 'pi-rows';
+  panel.append(head, rows);
+  proposed.append(panel);
+  setActive(panel);
+  return panel;
+}
+
+function addProposed(container, values, { focus = false, pristine = false } = {}) {
+  const row = document.createElement('div');
+  row.className = 'holding proposed';
+  row.dataset.pristine = pristine || values.pristine ? '1' : '0';
+  const heading = document.createElement('div');
+  heading.className = 'holding-heading';
+  heading.append(document.createElement('h3'));
+  if (!values.replaces) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove this new purchase');
+    remove.addEventListener('click', () => {
+      row.remove();
+      changed();
+    });
+    heading.append(remove);
+  }
+  const fields = document.createElement('div');
+  fields.className = 'fields';
+  addFields(fields, proposedFields);
+  row.append(heading, fields);
+  container.append(row);
+  ['asset_class', 'proposed_value', 'replaces'].forEach(name => {
+    if (values[name] !== undefined) fields.querySelector('[name="' + name + '"]').value = values[name];
+  });
+  refreshProposedTitle(row);
+  if (focus) {
+    changed();
+    fields.querySelector('[name="proposed_value"]').focus();
+  }
+}
+
+function syncProposed() {
+  if (proposedSection.hidden) return;
+  const current = currentById();
+  panels().forEach(panel => {
+    const container = rowsOf(panel);
+    const kept = new Set();
+    Array.from(container.children).forEach(row => {
+      const id = row.querySelector('[name="replaces"]').value;
+      if (!id) return;
+      if (!current.has(id)) { row.remove(); return; }
+      kept.add(id);
+      if (row.dataset.pristine === '1') {
+        row.querySelector('[name="asset_class"]').value = current.get(id).asset_class;
+        row.querySelector('[name="proposed_value"]').value = current.get(id).value;
+      }
+    });
+    current.forEach((entry, id) => {
+      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, proposed_value: entry.value }, { pristine: true });
+    });
+    Array.from(container.children).forEach(refreshProposedTitle);
+  });
+}
+
+function showProposed() {
+  proposedSection.hidden = false;
+  continuePiRow.hidden = true;
+  if (!panels().length) createOption();
+  syncProposed();
+  renderTabs();
 }
 
 function parseAges(text) {
@@ -316,7 +556,12 @@ function collectInputs() {
     });
     return holding;
   });
-  return { schema_version: 1, currency: 'USD', client, current_holdings: currentHoldings };
+  const proposedOptions = panels().map(panel => ({
+    option_id: 'pi' + panel.dataset.number,
+    option_name: panelName(panel),
+    holdings: panelHoldings(panel)
+  }));
+  return { schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions };
 }
 
 function setText(id, value) {
@@ -331,6 +576,18 @@ function updateSummary() {
   setText('total', enteredValues.length ? currency.format(enteredValues.reduce((sum, entry) => sum + entry.current_market_value, 0)) : '—');
   setText('count', entries.length + ' holdings entered' + (enteredValues.length < entries.length ? ' · some values missing' : ''));
   document.getElementById('empty').hidden = entries.length > 0;
+  const piBox = document.getElementById('piBox');
+  piBox.hidden = proposedSection.hidden;
+  if (!proposedSection.hidden) {
+    const piEntries = (activePanel ? panelHoldings(activePanel) : []).filter(entry => entry.proposed_value !== null);
+    setText('piLabel', 'Proposed value · ' + (activePanel ? panelName(activePanel) : ''));
+    const piSum = piEntries.reduce((sum, entry) => sum + entry.proposed_value, 0);
+    const currentSum = enteredValues.reduce((sum, entry) => sum + entry.current_market_value, 0);
+    const difference = piSum - currentSum;
+    setText('piTotal', piEntries.length ? currency.format(piSum) : '—');
+    setText('piDiff', Math.abs(difference) < 0.005 ? 'Matches the current portfolio value.'
+      : (difference > 0 ? currency.format(difference) + ' more than current (new money needed)' : currency.format(-difference) + ' less than current (left as cash)'));
+  }
   const summary = document.getElementById('summary');
   summary.replaceChildren();
   const rows = [
@@ -363,30 +620,34 @@ function validate() {
   form.querySelectorAll('input').forEach(input => {
     input.setCustomValidity('');
     if (input.required && !input.value.trim()) input.setCustomValidity('Enter this information before exporting.');
-    if (input.name === 'sleeve_id' && input.value.trim()) {
+    if (input.name === 'holding_id' && input.value.trim()) {
       const identifier = input.value.trim();
-      if (identifiers.has(identifier)) input.setCustomValidity('Use a unique reference for each holding.');
+      if (identifiers.has(identifier)) input.setCustomValidity('Each holding needs a unique ID.');
       identifiers.add(identifier);
     }
   });
   applyAgeRules();
+  const invalid = form.querySelector(':invalid');
+  const owner = invalid ? invalid.closest('.pi-option') : null;
+  if (owner && owner.hidden) setActive(owner);
   return form.reportValidity();
 }
 
-function buildAddSelect(label) {
+function buildAddSelect(label, onPick) {
   const select = document.createElement('select');
   select.setAttribute('aria-label', label);
   select.add(new Option('+ Add a holding…', ''));
   ASSET_TYPES.forEach(([value, text]) => select.add(new Option(text, value)));
   select.addEventListener('change', () => {
     if (!select.value) return;
-    addHolding(select.value);
+    onPick(select.value);
     select.value = '';
   });
   return select;
 }
-document.getElementById('addSlot').append(buildAddSelect('Add a current holding by type'));
-document.getElementById('emptySlot').append(buildAddSelect('Add the first current holding by type'));
+document.getElementById('addSlot').append(buildAddSelect('Add a current holding by type', type => addHolding(type)));
+document.getElementById('emptySlot').append(buildAddSelect('Add the first current holding by type', type => addHolding(type)));
+document.getElementById('addPiSlot').append(buildAddSelect('Add a new purchase by type', type => addProposed(activeRows(), { asset_class: type }, { focus: true })));
 
 function personaValid() {
   applyAgeRules();
@@ -412,7 +673,24 @@ function snapshot() {
     section.querySelectorAll('input, select').forEach(field => { entry[field.name] = field.value; });
     return entry;
   });
-  return { client, notes: form.elements.client_notes.value, holdings: entries, unlocked: !holdingsSection.hidden };
+  const proposals = panels().map(panel => ({
+    number: Number(panel.dataset.number),
+    name: panel.querySelector('[name="option_name"]').value,
+    rows: Array.from(rowsOf(panel).children, row => {
+      const entry = { pristine: row.dataset.pristine === '1' };
+      row.querySelectorAll('input, select').forEach(field => { entry[field.name] = field.value; });
+      return entry;
+    })
+  }));
+  return {
+    client,
+    notes: form.elements.client_notes.value,
+    holdings: entries,
+    proposals,
+    activeIndex: panels().indexOf(activePanel),
+    unlocked: !holdingsSection.hidden,
+    unlockedPi: !proposedSection.hidden
+  };
 }
 
 function isEmptyDraft(draft) {
@@ -434,6 +712,11 @@ function saveDraft() {
 function applyDraft(draft) {
   form.reset();
   holdings.replaceChildren();
+  proposed.replaceChildren();
+  activePanel = null;
+  document.getElementById('piTabs').replaceChildren();
+  proposedSection.hidden = true;
+  continuePiRow.hidden = false;
   holdingNumber = 0;
   Object.entries(draft.client).forEach(([name, value]) => {
     const field = document.querySelector('#identity [name="' + name + '"], #income [name="' + name + '"]');
@@ -442,6 +725,13 @@ function applyDraft(draft) {
   form.elements.client_notes.value = draft.notes || '';
   draft.holdings.forEach(entry => addHolding('', entry));
   if (draft.unlocked || draft.holdings.length) showHoldings();
+  const proposals = draft.proposals || (draft.proposed && draft.proposed.length ? [{ name: '', rows: draft.proposed }] : []);
+  proposals.forEach(option => {
+    const panel = createOption(option.name || '', option.number);
+    (option.rows || []).forEach(entry => addProposed(rowsOf(panel), entry));
+  });
+  if (proposals.length) setActive(panels()[Math.min(Math.max(draft.activeIndex || 0, 0), proposals.length - 1)]);
+  if (draft.unlockedPi || proposals.length) showProposed();
   updateSummary();
 }
 
@@ -456,6 +746,17 @@ document.getElementById('importLoad').addEventListener('click', () => {
   const group = importGroups[Number(document.getElementById('importSelect').value)];
   if (group) loadGroup(group);
 });
+document.getElementById('continuePi').addEventListener('click', () => {
+  if (!holdings.children.length) {
+    setText('status', 'Add at least one current holding before continuing.');
+    return;
+  }
+  if (!validate()) return;
+  showProposed();
+  updateSummary();
+  saveDraft();
+  proposedSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 document.getElementById('continue').addEventListener('click', () => {
   if (!personaValid()) return;
   showHoldings();
@@ -465,8 +766,12 @@ document.getElementById('continue').addEventListener('click', () => {
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target.setCustomValidity) event.target.setCustomValidity('');
+  if (event.target.name === 'option_name') renderTabs();
   const section = event.target.closest('.holding');
-  if (section && event.target.name === 'asset_class') refreshTitle(section);
+  if (section && section.classList.contains('proposed')) {
+    section.dataset.pristine = '0';
+    if (event.target.name === 'asset_class') refreshProposedTitle(section);
+  } else if (section && event.target.name === 'asset_class') refreshTitle(section);
   setText('status', '');
   changed();
 });
@@ -474,9 +779,14 @@ document.getElementById('clear').addEventListener('click', () => {
   if (dirty && !confirm('Clear the client information entered on this page?')) return;
   form.reset();
   holdings.replaceChildren();
+  proposed.replaceChildren();
+  activePanel = null;
+  document.getElementById('piTabs').replaceChildren();
   holdingNumber = 0;
   form.querySelectorAll('input').forEach(input => input.setCustomValidity(''));
   holdingsSection.hidden = true;
+  proposedSection.hidden = true;
+  continuePiRow.hidden = false;
   continueRow.hidden = false;
   pendingDraft = null;
   document.getElementById('restore').hidden = true;
