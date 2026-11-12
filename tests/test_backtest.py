@@ -17,7 +17,7 @@ from backtest.market_data import ASSET_CLASS_PROXIES, MarketData, fixed_rate_ser
 from backtest.projection import project_retirement
 from backtest.runner import main
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 START = date(2016, 1, 4)
 END = date(2025, 12, 31)
 
