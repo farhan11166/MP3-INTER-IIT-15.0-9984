@@ -1,0 +1,397 @@
+"""Run the backtest from the VS Code terminal with Python 3.10+."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import re
+import sys
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Sequence
+
+from .engine import RETAIN, TAXABLE, Holding, Portfolio, Sleeve, breakeven_years, run_backtest
+from .market_data import ASSET_CLASS_PROXIES, BACKTEST_DIR, CACHE_DIR, MarketData
+from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
+
+RESULT_FIELDS = (
+    "persona_id", "strategy_type", "day1_cap_gains_tax", "day1_conversion_income_tax",
+    "day1_early_penalty_tax", "day1_exit_surrender_cost", "day1_tx_cost", "total_day1_friction",
+    "net_invested_principal_day1", "annual_fee_drag_bps", "breakeven_years",
+    "backtest_1yr_net_cagr", "backtest_3yr_net_cagr", "backtest_5yr_net_cagr",
+    "backtest_10yr_net_cagr", "max_drawdown_10yr", "sortino_ratio_10yr",
+    "net_wealth_age_60", "net_wealth_age_70", "net_wealth_age_80", "net_wealth_age_90",
+    "survival_prob_age_90", "composite_utility_score", "recommendation_verdict",
+)
+DECISION_FIELDS = (
+    "persona_id", "option_id", "option_name", "ci_results_row", "pi_results_row", "ri_results_row",
+    "sleeve_id", "transition_action", "approve_sleeve", "reason", "current_price_source",
+    "proposed_price_source", "start_date", "end_date", "observations", "upfront_friction",
+    "breakeven_years", "first_breakeven_date", "first_breakeven_years",
+    "sustained_breakeven_date", "sustained_breakeven_years",
+    "ci_wealth_by_eval_age", "pi_wealth_by_eval_age", "ri_wealth_by_eval_age",
+    *(f"{side}_cagr_{years}y" for side in ("ci", "pi") for years in (1, 3, 5, 10)),
+    *(f"{side}_{metric}" for side in ("ci", "pi") for metric in (
+        "max_drawdown_10yr", "volatility_10yr", "sortino_ratio_10yr",
+    )),
+)
+
+Record = dict[str, Any]
+FIXED_CLASSES = {"FIXED_ANNUITY", "INDEXED_ANNUITY", "CD"}
+TICKER_CLASSES = {
+    "VFIAX": "EQUITY_MUTUAL_FUND", "FNCMX": "EQUITY_MUTUAL_FUND", "VDIGX": "EQUITY_MUTUAL_FUND",
+    "VTI": "EQUITY_ETF", "QQQM": "EQUITY_ETF", "VT": "EQUITY_ETF", "SPY": "EQUITY_ETF",
+    "AAPL": "INDIVIDUAL_STOCK", "VNQ": "REAL_ESTATE", "SHY": "TREASURY", "GOVT": "TREASURY",
+    "BTC-USD": "CRYPTO", "BND": "BOND_FUND", "MUB": "MUNICIPAL_BOND", "LQD": "CORPORATE_BOND",
+    "GLD": "GOLD_COMMODITIES",
+}
+CSV_LABELS = {
+    "VANG_ANN_30": "FIXED_ANNUITY", "FID_ANN_325": "FIXED_ANNUITY",
+    "FIA_FIX": "FIXED_ANNUITY", "MYGA_PROP": "FIXED_ANNUITY",
+    "TDF_2050": "TARGET_DATE_FUND", "BAL_OLD": "TARGET_DATE_FUND", "ALT_COMP": "OTHER",
+}
+RISK_WORDS = {"CONSERVATIVE": 3, "MODERATE": 5, "AGGRESSIVE": 8}
+
+
+@dataclass(frozen=True)
+class Proposal:
+    option_id: str
+    name: str
+    sleeves: list[Sleeve]
+
+
+@dataclass(frozen=True)
+class Client:
+    persona_id: str
+    current_age: int
+    retirement_age: int
+    eval_ages: tuple[int, ...]
+    risk: float
+    income_need: float
+    other_income: float
+    inflation: float
+    liquidity: float
+    proposals: list[Proposal]
+
+
+def _text(row: Record, key: str, default: str = "") -> str:
+    raw = row.get(key)
+    return default if raw is None else str(raw).strip() or default
+
+
+def _number(row: Record, key: str, default: float = 0.0) -> float:
+    value = float(_text(row, key, str(default)).replace(",", ""))
+    if not math.isfinite(value):
+        raise ValueError(f"{key} must be finite")
+    return value
+
+
+def _optional_number(row: Record, key: str) -> float | None:
+    return _number(row, key) if _text(row, key) else None
+
+
+def _flag(row: Record, key: str, default: bool = False) -> bool:
+    return _text(row, key, str(default)).lower() in {"true", "1", "yes"}
+
+
+def _client(row: Record, proposals: list[Proposal]) -> Client:
+    persona = _text(row, "persona_id")
+    if not persona:
+        raise ValueError("persona_id is required")
+    age = int(_number(row, "current_age"))
+    retirement = int(_number(row, "retirement_age", max(age, 65)))
+    raw_ages = row.get("eval_ages")
+    if isinstance(raw_ages, str):
+        raw_ages = re.split(r"[|,; ]+", raw_ages.strip())
+    ages = tuple(sorted({int(a) for a in raw_ages or () if str(a).strip()})) or DEFAULT_EVAL_AGES
+    risk = _text(row, "risk_tolerance", "5").upper()
+    risk_score = RISK_WORDS[risk] if risk in RISK_WORDS else float(risk)
+    if not 1 <= risk_score <= 10:
+        raise ValueError(f"{persona}: risk tolerance must be between 1 and 10")
+    return Client(persona, age, retirement, ages, risk_score, _number(row, "annual_income_need"),
+                  _number(row, "other_retire_income"), _number(row, "inflation_assumption"),
+                  _number(row, "min_liquidity_buffer"), proposals)
+
+
+def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
+    asset_class = _text(row, "asset_class", default.asset_class if default else "OTHER").upper()
+    if asset_class not in ASSET_CLASS_PROXIES:
+        raise ValueError(f"Unknown asset class: {asset_class!r}")
+    ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
+    if default and asset_class == default.asset_class and (ticker is None or ticker == default.ticker):
+        base = default
+    else:
+        base = Holding(asset_class, value, ticker=ticker, wrapper=default.wrapper if default else TAXABLE)
+    if any(_text(row, key) for key in ("me_fee", "rider_fee")):
+        contract_fee = _number(row, "me_fee") + _number(row, "rider_fee")
+    else:
+        contract_fee = _optional_number(row, "contract_fee")
+        if contract_fee is None:
+            contract_fee = base.contract_fee
+    basis = _optional_number(row, "cost_basis")
+    rate = _optional_number(row, "fixed_rate")
+    guaranteed = _flag(row, "is_lifetime_guaranteed", base.guaranteed)
+    fixed_rate = base.fixed_rate if rate is None else rate
+    if fixed_rate is None and asset_class in FIXED_CLASSES:
+        fixed_rate = ASSET_CLASS_PROXIES[asset_class].fallback_rate
+    payout = _optional_number(row, "payout_rate")
+    return replace(
+        base, value=value, wrapper=_text(row, "account_tax_wrapper", base.wrapper).upper(),
+        cost_basis=base.cost_basis if basis is None else basis,
+        expense_ratio=_number(row, "expense_ratio", base.expense_ratio),
+        advisory_fee=_number(row, "advisory_fee", base.advisory_fee),
+        turnover_tax=_number(row, "tax_drag_turnover_pct", base.turnover_tax),
+        exit_charge=_number(row, "exit_surrender_pct", base.exit_charge),
+        lockup_years=_number(row, "liquidity_lockup_yrs", base.lockup_years),
+        fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
+        payout_rate=base.payout_rate if payout is None else payout,
+    )
+
+
+def _csv_holding(row: Record, side: str, value: float, wrapper: str) -> Holding:
+    symbol = _text(row, f"{side}_ticker_proxy").upper()
+    asset_class = _text(row, f"{side}_asset_class").upper()
+    asset_class = asset_class or CSV_LABELS.get(symbol) or TICKER_CLASSES.get(symbol, "OTHER")
+    rate_field = "ci_fixed_income_rate" if side == "ci" else "pi_fixed_return_rate"
+    fields: Record = {
+        "asset_class": asset_class, "ticker": None if symbol in CSV_LABELS else symbol,
+        "account_tax_wrapper": wrapper, "expense_ratio": row.get(f"{side}_expense_ratio"),
+        "advisory_fee": row.get("ci_advisory_fee" if side == "ci" else "pi_advisory_wrap_fee"),
+        "tax_drag_turnover_pct": row.get(f"{side}_tax_drag_turnover_pct") or row.get("tax_drag_turnover_pct"),
+        "is_lifetime_guaranteed": row.get(f"{side}_is_lifetime_guaranteed"),
+        "fixed_rate": row.get(rate_field) if asset_class in FIXED_CLASSES else None,
+        "payout_rate": row.get("ci_fixed_income_rate" if side == "ci" else "pi_fixed_income_rate"),
+        "me_fee": row.get(f"{side}_me_fee"), "rider_fee": row.get(f"{side}_rider_fee"),
+        "liquidity_lockup_yrs": row.get("ci_liquidity_lockup_yrs" if side == "ci" else "liquidity_lockup_yrs"),
+    }
+    if side == "ci":
+        fields.update(cost_basis=row.get("cost_basis"), exit_surrender_pct=row.get("ci_exit_surrender_pct"))
+    return _holding(fields, value)
+
+
+def _sleeve(sleeve_id: str, old: Holding, new: Holding, row: Record) -> Sleeve:
+    if old.wrapper == "TRAD_IRA" and new.wrapper == "ROTH_IRA":
+        inferred = "ROTH_CONVERSION"
+    else:
+        inferred = RETAIN if old == new else "REBALANCE"
+    return Sleeve(sleeve_id, old, new, _text(row, "transition_action", inferred).upper(),
+                  _number(row, "tx_flat_fee"), _number(row, "tx_slippage_bps"), _number(row, "early_penalty_rate"))
+
+
+def _load_csv(path: Path) -> list[Client]:
+    groups: dict[str, list[Record]] = defaultdict(list)
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            groups[_text(row, "persona_id")].append(row)
+    clients = []
+    for rows in groups.values():
+        sleeves = []
+        for index, row in enumerate(rows, 1):
+            value = _number(row, "current_market_value")
+            wrapper = _text(row, "account_tax_wrapper", TAXABLE)
+            old = _csv_holding(row, "ci", value, wrapper)
+            new = _csv_holding(row, "pi", _number(row, "proposed_value", value),
+                               _text(row, "pi_target_wrapper", wrapper))
+            sleeves.append(_sleeve(_text(row, "sleeve_id", f"sleeve_{index}"), old, new, row))
+        clients.append(_client(rows[0], [Proposal("pi1", "Proposed portfolio", sleeves)]))
+    return clients
+
+
+def _json_client(item: Record) -> Client:
+    current: dict[str, Holding] = {}
+    for index, row in enumerate(item.get("current_holdings") or [], 1):
+        holding_id = _text(row, "holding_id", f"h{index}")
+        if holding_id in current:
+            raise ValueError(f"Duplicate holding_id: {holding_id}")
+        current[holding_id] = _holding(row, _number(row, "current_market_value"))
+    options = item.get("proposed_options") or []
+    if not options and item.get("proposed_holdings"):
+        options = [{"holdings": item["proposed_holdings"]}]
+    proposals = []
+    for index, option in enumerate(options, 1):
+        changes: dict[str, Sleeve] = {}
+        new_sleeves = []
+        for i, row in enumerate(option.get("holdings") or [], 1):
+            holding_id = _text(row, "replaces")
+            if holding_id:
+                if holding_id not in current or holding_id in changes:
+                    raise ValueError(f"Unknown or repeated replaces reference: {holding_id}")
+                old = current[holding_id]
+                new = _holding(row, _number(row, "proposed_value", old.value), default=old)
+                changes[holding_id] = _sleeve(holding_id, old, new, row)
+            else:
+                new = _holding(row, _number(row, "proposed_value"))
+                sleeve_id = f"new_{i}"
+                while sleeve_id in current:
+                    sleeve_id = "_" + sleeve_id
+                new_sleeves.append(_sleeve(sleeve_id, Holding("OTHER", 0), new, row))
+        sleeves = [changes.get(key, Sleeve(key, holding, holding)) for key, holding in current.items()]
+        proposals.append(Proposal(_text(option, "option_id", f"pi{index}"),
+                                  _text(option, "option_name", f"Proposal {index}"), sleeves + new_sleeves))
+    if not proposals:
+        proposals.append(Proposal("", "", [Sleeve(key, holding, holding) for key, holding in current.items()]))
+    return _client(item["client"], proposals)
+
+
+def load_clients(path: Path) -> list[Client]:
+    """Read the row-per-sleeve CSV or the browser's versioned JSON export."""
+    if path.suffix.lower() == ".csv":
+        return _load_csv(path)
+    if path.suffix.lower() != ".json":
+        raise ValueError("Input must be a .csv or .json file")
+    with path.open(encoding="utf-8-sig") as stream:
+        data = json.load(stream)
+    return [_json_client(item) for item in (data if isinstance(data, list) else [data])]
+
+
+def _project(client: Client, portfolio: Portfolio) -> Projection:
+    return project_retirement(
+        portfolio.values[0], portfolio.projection_cagr, current_age=client.current_age,
+        retirement_age=client.retirement_age, eval_ages=client.eval_ages, annual_income_need=client.income_need,
+        other_retire_income=client.other_income, inflation_assumption=client.inflation,
+        guaranteed_annuity_income=portfolio.guaranteed_income,
+    )
+
+
+def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portfolio, projection: Projection) -> Record:
+    risk = portfolio.metrics
+    cost = portfolio.friction
+    principal = portfolio.values[0]
+    # Use the client's risk score to trade off growth against historical loss.
+    weight = (client.risk - 1) / 9
+    utility = 100 * (projection.survival_prob_age_90 + weight * (risk.cagr[10] or 0)
+                     - (1 - weight) * risk.max_drawdown_10yr)
+    return {
+        "persona_id": client.persona_id, "strategy_type": strategy,
+        "day1_cap_gains_tax": cost.capital_gains, "day1_conversion_income_tax": cost.conversion_tax,
+        "day1_early_penalty_tax": cost.early_penalty, "day1_exit_surrender_cost": cost.exit_cost,
+        "day1_tx_cost": cost.transaction_cost, "total_day1_friction": cost.total,
+        "net_invested_principal_day1": principal, "annual_fee_drag_bps": portfolio.annual_drag * 10_000,
+        "breakeven_years": 0.0 if strategy == "CI" else breakeven_years(
+            baseline.metrics.cagr[10], risk.cagr[10], baseline.values[0], cost.total),
+        **{f"backtest_{year}yr_net_cagr": value for year, value in risk.cagr.items()},
+        "max_drawdown_10yr": risk.max_drawdown_10yr, "sortino_ratio_10yr": risk.sortino_ratio_10yr,
+        **{f"net_wealth_age_{age}": projection.snapshots.get(age) for age in DEFAULT_EVAL_AGES},
+        "survival_prob_age_90": projection.survival_prob_age_90,
+        "composite_utility_score": utility, "recommendation_verdict": "NOT_SELECTED",
+    }
+
+
+def evaluate_client(
+    client: Client, market: MarketData, start: date, end: date, *,
+    gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24, row_offset: int = 0,
+) -> tuple[list[Record], list[Record]]:
+    """Evaluate all proposals on a common date window and starting budget."""
+    budget = max(
+        max(sum(s.current.value for s in p.sleeves),
+            sum((s.current if s.action == RETAIN else s.proposed).value for s in p.sleeves))
+        for p in client.proposals
+    )
+    all_proposed = [s.proposed for p in client.proposals for s in p.sleeves if s.action != RETAIN]
+    results: list[Record] = []
+    decisions: list[Record] = []
+    winner = 0
+    for proposal in client.proposals:
+        test = run_backtest(
+            proposal.sleeves, market, start, end, current_age=client.current_age,
+            retirement_age=client.retirement_age, min_liquidity_buffer=client.liquidity,
+            gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
+            funding_budget=budget, comparison_holdings=all_proposed,
+        )
+        baseline = test.portfolios["CI"]
+        strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
+        projections = {strategy: _project(client, test.portfolios[strategy]) for strategy in strategies}
+        wealth_by_age = {
+            f"{strategy.lower()}_wealth_by_eval_age": json.dumps(
+                {age: round(wealth, 2) for age, wealth in projection.snapshots.items()}, separators=(",", ":"),
+            ) for strategy, projection in projections.items()
+        }
+        if not results:
+            results.append(_result(client, "CI", baseline, baseline, projections["CI"]))
+        pi_row = None
+        if proposal.option_id:
+            pi_row = row_offset + len(results) + 2
+            results.extend(_result(client, strategy, test.portfolios[strategy], baseline, projections[strategy])
+                           for strategy in ("PI", "RI"))
+            if (any(d.approve_sleeve for d in test.decisions)
+                    and results[-1]["composite_utility_score"] > results[winner]["composite_utility_score"]):
+                winner = len(results) - 1
+        for decision in test.decisions:
+            row = {
+                "persona_id": client.persona_id, "option_id": proposal.option_id, "option_name": proposal.name,
+                "ci_results_row": row_offset + 2, "pi_results_row": pi_row,
+                "ri_results_row": pi_row + 1 if pi_row is not None else None,
+                "sleeve_id": decision.sleeve_id, "transition_action": decision.action,
+                "approve_sleeve": decision.approve_sleeve, "reason": decision.reason,
+                "current_price_source": decision.current_source, "proposed_price_source": decision.proposed_source,
+                "start_date": test.dates[0], "end_date": test.dates[-1], "observations": len(test.dates),
+                "upfront_friction": decision.friction.total, "breakeven_years": decision.breakeven_years,
+                "first_breakeven_date": decision.first_breakeven_date,
+                "first_breakeven_years": decision.first_breakeven_years,
+                "sustained_breakeven_date": decision.sustained_breakeven_date,
+                "sustained_breakeven_years": decision.sustained_breakeven_years,
+                **wealth_by_age,
+            }
+            for side, metrics in (("ci", decision.keep_metrics), ("pi", decision.switch_metrics)):
+                row.update({f"{side}_cagr_{year}y": cagr for year, cagr in metrics.cagr.items()})
+                for name in ("max_drawdown_10yr", "volatility_10yr", "sortino_ratio_10yr"):
+                    row[f"{side}_{name}"] = getattr(metrics, name)
+            decisions.append(row)
+    results[winner]["recommendation_verdict"] = "RECOMMENDED" if winner else "RETAIN_CURRENT"
+    return results, decisions
+
+
+def _write_csv(path: Path, fields: Sequence[str], rows: list[Record]) -> None:
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({key: round(value, 10) if isinstance(value, float) else value
+                             for key, value in row.items()})
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path, help="Intake JSON or row-per-sleeve CSV")
+    parser.add_argument("--start", type=date.fromisoformat, help="First market date (YYYY-MM-DD)")
+    parser.add_argument("--end", type=date.fromisoformat, default=date.today() - timedelta(days=1))
+    parser.add_argument("--output-dir", type=Path, default=BACKTEST_DIR / "outputs")
+    parser.add_argument("--cache-dir", type=Path, default=CACHE_DIR)
+    parser.add_argument("--offline", action="store_true", help="Use cached, local, or modeled prices only")
+    parser.add_argument("--gain-tax-rate", type=float, default=0.15)
+    parser.add_argument("--conversion-tax-rate", type=float, default=0.24)
+    args = parser.parse_args(argv)
+    start = args.start or args.end.replace(year=args.end.year - 10, day=min(args.end.day, 28)
+                                          if args.end.month == 2 else args.end.day)
+    try:
+        clients = load_clients(args.input)
+        if not clients:
+            raise ValueError("Input contains no clients")
+        market = MarketData(cache_dir=args.cache_dir, offline=args.offline)
+        results: list[Record] = []
+        decisions: list[Record] = []
+        for client in clients:
+            try:
+                client_results, client_decisions = evaluate_client(
+                    client, market, start, args.end, gain_tax_rate=args.gain_tax_rate,
+                    conversion_tax_rate=args.conversion_tax_rate, row_offset=len(results),
+                )
+            except ValueError as error:
+                raise ValueError(f"{client.persona_id}: {error}") from error
+            results.extend(client_results)
+            decisions.extend(client_decisions)
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        _write_csv(args.output_dir / "results.csv", RESULT_FIELDS, results)
+        _write_csv(args.output_dir / "sleeve_decisions.csv", DECISION_FIELDS, decisions)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f"Backtest failed: {error}", file=sys.stderr)
+        return 1
+    if any(row[f"{side}_price_source"].startswith(("local:", "synthetic:"))
+           for row in decisions for side in ("current", "proposed")):
+        print("Some series use offline substitutes. See price sources in sleeve_decisions.csv.", file=sys.stderr)
+    print(f"Wrote {len(results)} strategy rows and {len(decisions)} sleeve rows to {args.output_dir.resolve()}")
+    return 0
