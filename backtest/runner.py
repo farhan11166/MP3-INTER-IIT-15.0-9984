@@ -24,7 +24,9 @@ RESULT_FIELDS = (
     "net_invested_principal_day1", "annual_fee_drag_bps", "breakeven_years",
     "backtest_1yr_net_cagr", "backtest_3yr_net_cagr", "backtest_5yr_net_cagr",
     "backtest_10yr_net_cagr", "max_drawdown_10yr", "sortino_ratio_10yr",
-    "net_wealth_age_60", "net_wealth_age_70", "net_wealth_age_80", "net_wealth_age_90",
+    *(f"net_wealth_age_{age}_nominal" for age in DEFAULT_EVAL_AGES),
+    *(f"net_wealth_age_{age}_real" for age in DEFAULT_EVAL_AGES),
+    *(f"implied_withdrawal_rate_age_{age}" for age in DEFAULT_EVAL_AGES),
     "survival_prob_age_90", "composite_utility_score", "recommendation_verdict",
 )
 DECISION_FIELDS = (
@@ -257,6 +259,12 @@ def _project(client: Client, portfolio: Portfolio) -> Projection:
     )
 
 
+def _withdrawal_rate(projection: Projection, age: int) -> float | None:
+    """Planned nominal withdrawal divided by the opening balance, or blank if undefined."""
+    wealth = projection.snapshots.get(age)
+    return projection.withdrawals[age] / wealth if wealth else None
+
+
 def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portfolio, projection: Projection) -> Record:
     risk = portfolio.metrics
     cost = portfolio.friction
@@ -275,7 +283,9 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
             baseline.metrics.cagr[10], risk.cagr[10], baseline.values[0], cost.total),
         **{f"backtest_{year}yr_net_cagr": value for year, value in risk.cagr.items()},
         "max_drawdown_10yr": risk.max_drawdown_10yr, "sortino_ratio_10yr": risk.sortino_ratio_10yr,
-        **{f"net_wealth_age_{age}": projection.snapshots.get(age) for age in DEFAULT_EVAL_AGES},
+        **{f"net_wealth_age_{age}_nominal": projection.snapshots.get(age) for age in DEFAULT_EVAL_AGES},
+        **{f"net_wealth_age_{age}_real": projection.real_snapshots.get(age) for age in DEFAULT_EVAL_AGES},
+        **{f"implied_withdrawal_rate_age_{age}": _withdrawal_rate(projection, age) for age in DEFAULT_EVAL_AGES},
         "survival_prob_age_90": projection.survival_prob_age_90,
         "composite_utility_score": utility, "recommendation_verdict": "NOT_SELECTED",
     }

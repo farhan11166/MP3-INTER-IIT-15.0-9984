@@ -165,11 +165,29 @@ def test_projection_inflates_net_spending_and_keeps_paying_annuity():
     assert projection.snapshots[61] == pytest.approx(77)
     assert projection.snapshots[62] == pytest.approx(5.2)
     assert projection.snapshots[90] == 0
+    # real values are today's dollars at current_age 59: divide by 1.1 ** (age - 59)
+    assert projection.real_snapshots[60] == pytest.approx(140 / 1.1)
+    assert projection.real_snapshots[62] == pytest.approx(5.2 / 1.1 ** 3)
+    # planned withdrawal at 60 is (100 - 20) * 1.1 - 25 = 63, i.e. 45% of the 140 opening balance
+    assert projection.withdrawals[60] == pytest.approx(63)
+    assert projection.withdrawals[60] / projection.snapshots[60] == pytest.approx(0.45)
     assert projection.first_unfunded_age == 62
     assert projection.survival_prob_age_90 == 0
     covered = project_retirement(0, 0, current_age=60, retirement_age=60, eval_ages=[90],
                                  annual_income_need=25, guaranteed_annuity_income=25)
     assert covered.survival_prob_age_90 == 1
+
+
+def test_projection_real_value_matches_deflated_nominal_and_no_withdrawal_before_retirement():
+    projection = project_retirement(
+        700_000, 0.06, current_age=50, retirement_age=60, eval_ages=[50, 60],
+        annual_income_need=42_000, inflation_assumption=0.025,
+    )
+    assert projection.snapshots[60] == pytest.approx(700_000 * 1.06 ** 10)
+    assert projection.real_snapshots[60] == pytest.approx(700_000 * 1.06 ** 10 / 1.025 ** 10)
+    assert projection.real_snapshots[50] == 700_000
+    assert projection.withdrawals[50] == 0
+    assert projection.withdrawals[60] == pytest.approx(42_000 * 1.025 ** 10)
 
 
 def _run(input_path, output_dir, cache_dir):
@@ -185,7 +203,11 @@ def _run(input_path, output_dir, cache_dir):
                     "day1_early_penalty_tax,day1_exit_surrender_cost,day1_tx_cost,total_day1_friction,"
                     "net_invested_principal_day1,annual_fee_drag_bps,breakeven_years,backtest_1yr_net_cagr,"
                     "backtest_3yr_net_cagr,backtest_5yr_net_cagr,backtest_10yr_net_cagr,max_drawdown_10yr,"
-                    "sortino_ratio_10yr,net_wealth_age_60,net_wealth_age_70,net_wealth_age_80,net_wealth_age_90,"
+                    "sortino_ratio_10yr,net_wealth_age_60_nominal,net_wealth_age_70_nominal,"
+                    "net_wealth_age_80_nominal,net_wealth_age_90_nominal,net_wealth_age_60_real,"
+                    "net_wealth_age_70_real,net_wealth_age_80_real,net_wealth_age_90_real,"
+                    "implied_withdrawal_rate_age_60,implied_withdrawal_rate_age_70,"
+                    "implied_withdrawal_rate_age_80,implied_withdrawal_rate_age_90,"
                     "survival_prob_age_90,composite_utility_score,recommendation_verdict"
                 ).split(",")
             outputs.append(list(reader))
@@ -224,7 +246,9 @@ def test_json_v3_multiple_options_and_explicit_zero(cached_market, tmp_path):
     assert [row["strategy_type"] for row in rows] == ["CI", "PI", "RI", "PI", "RI"]
     assert float(rows[1]["day1_cap_gains_tax"]) == 1200
     assert float(rows[1]["net_invested_principal_day1"]) == 48_800
-    assert rows[1]["net_wealth_age_70"] == ""
+    assert rows[1]["net_wealth_age_70_nominal"] == ""
+    assert rows[1]["net_wealth_age_70_real"] == ""
+    assert rows[1]["implied_withdrawal_rate_age_70"] == ""
     assert "75" in json.loads(decisions[0]["pi_wealth_by_eval_age"])
     assert [row["pi_results_row"] for row in decisions] == ["3", "3", "5"]
 
@@ -234,5 +258,6 @@ def test_checked_in_legacy_json_without_proposal(cached_market, tmp_path):
                            tmp_path / "out", cached_market.cache_dir)
     assert [row["strategy_type"] for row in rows] == ["CI"]
     assert rows[0]["persona_id"] == "001"
-    assert rows[0]["net_wealth_age_60"]
+    assert rows[0]["net_wealth_age_60_nominal"]
+    assert rows[0]["net_wealth_age_60_real"]
     assert decisions[0]["pi_results_row"] == ""

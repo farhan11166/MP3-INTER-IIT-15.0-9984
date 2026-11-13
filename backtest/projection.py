@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from typing import Sequence
 
@@ -11,8 +11,16 @@ DEFAULT_EVAL_AGES = (60, 70, 80, 90)
 
 @dataclass(frozen=True)
 class Projection:
+    """Opening balances are nominal; real_snapshots restate them in today's dollars.
+
+    withdrawals holds the planned nominal portfolio withdrawal in each snapshot year
+    (zero before retirement), so withdrawals / snapshots is the implied withdrawal rate.
+    """
+
     snapshots: dict[int, float]
     first_unfunded_age: int | None
+    real_snapshots: dict[int, float] = field(default_factory=dict)
+    withdrawals: dict[int, float] = field(default_factory=dict)
 
     @property
     def survival_prob_age_90(self) -> float:
@@ -30,11 +38,13 @@ def project_retirement(
 
     Growth and withdrawals during age A affect the opening balance at age A+1.
     Guaranteed income is a level annual payment independent of portfolio wealth.
+    Balances are nominal. Real values divide by (1 + inflation) ** (age - current_age),
+    i.e. they are in today's dollars at current_age.
     """
-    if not 0 <= current_age <= 120 or not 0 <= retirement_age <= 120:
-        raise ValueError("Current and retirement ages must be between 0 and 120")
-    if any(not 0 <= age <= 120 for age in eval_ages):
-        raise ValueError("Evaluation ages must be between 0 and 120")
+    if not 18 <= current_age <= 120 or not 18 <= retirement_age <= 120:
+        raise ValueError("Current and retirement ages must be between 18 and 120")
+    if any(not 18 <= age <= 120 for age in eval_ages):
+        raise ValueError("Evaluation ages must be between 18 and 120")
     money = (principal, annual_income_need, other_retire_income, guaranteed_annuity_income)
     if any(not isfinite(amount) or amount < 0 for amount in money):
         raise ValueError("Projection balances and cash flows must be finite and nonnegative")
@@ -42,18 +52,24 @@ def project_retirement(
         raise ValueError("Invalid growth or inflation assumption")
 
     snapshots: dict[int, float] = {}
+    real_snapshots: dict[int, float] = {}
+    withdrawals: dict[int, float] = {}
     requested = set(eval_ages or DEFAULT_EVAL_AGES)
     last_age = max(90, *requested)
     wealth = principal
     first_unfunded = None
     for age in range(current_age, last_age + 1):
+        price_level = (1 + inflation_assumption) ** (age - current_age)
+        withdrawal = 0.0
+        if age >= retirement_age:
+            withdrawal = max(0.0, (annual_income_need - other_retire_income) * price_level - guaranteed_annuity_income)
         if age in requested:
             snapshots[age] = wealth
+            real_snapshots[age] = wealth / price_level
+            withdrawals[age] = withdrawal
         wealth *= 1 + net_cagr
         if age >= retirement_age:
-            inflation = (1 + inflation_assumption) ** (age - current_age)
-            withdrawal = max(0.0, (annual_income_need - other_retire_income) * inflation - guaranteed_annuity_income)
             if first_unfunded is None and withdrawal > wealth:
                 first_unfunded = age
             wealth = max(0.0, wealth - withdrawal)
-    return Projection(snapshots, first_unfunded)
+    return Projection(snapshots, first_unfunded, real_snapshots, withdrawals)
