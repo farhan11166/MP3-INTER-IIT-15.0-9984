@@ -65,7 +65,7 @@ function parseCsv(text) {
   let row = [];
   let cell = '';
   let quoted = false;
-  const input = text.replace(/^﻿/, '');
+  const input = text.replace(/^\uFEFF/, '');
   const endRow = () => {
     row.push(cell);
     cell = '';
@@ -250,7 +250,7 @@ function createField([key, labelText, type, required = false]) {
     if (type === 'agelist') input.placeholder = 'e.g. 60, 70, 80, 90';
   } else {
     input.type = 'number';
-    input.min = type === 'score' ? '1' : '0';
+    input.min = type === 'score' ? '1' : type === 'age' ? '18' : '0';
     input.max = type === 'age' ? '120' : type === 'score' ? '10' : type === 'percent' ? '100' : '1000000000000';
     input.step = ['age', 'score'].includes(type) ? '1' : '0.01';
   }
@@ -766,6 +766,7 @@ document.getElementById('continue').addEventListener('click', () => {
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target.setCustomValidity) event.target.setCustomValidity('');
+  if (['current_age', 'retirement_age', 'eval_ages'].includes(event.target.name)) applyAgeRules();
   if (event.target.name === 'option_name') renderTabs();
   const section = event.target.closest('.holding');
   if (section && section.classList.contains('proposed')) {
@@ -776,7 +777,7 @@ form.addEventListener('input', event => {
   changed();
 });
 document.getElementById('clear').addEventListener('click', () => {
-  if (dirty && !confirm('Clear the client information entered on this page?')) return;
+  if (!isEmptyDraft(snapshot()) && !confirm('Clear the client information entered on this page?')) return;
   form.reset();
   holdings.replaceChildren();
   proposed.replaceChildren();
