@@ -13,7 +13,7 @@ from backtest.engine import (
     Holding, Sleeve, breakeven_years, cagr, empirical_breakeven, max_drawdown,
     metrics, run_backtest, sortino_ratio,
 )
-from backtest.market_data import ASSET_CLASS_PROXIES, MarketData, fixed_rate_series, load_local_sp500_csv
+from backtest.market_data import ASSET_CLASS_PROXIES, MarketData, PriceSeries, fixed_rate_series, load_local_sp500_csv
 from backtest.projection import project_retirement
 from backtest.runner import main
 
@@ -135,6 +135,24 @@ def test_liquidity_accounts_for_combined_approved_changes(cached_market):
     assert test.portfolios["CI"].values[-1] < test.portfolios["RI"].values[-1] < test.portfolios["PI"].values[-1]
 
 
+def test_gate_rejects_higher_return_with_worse_downside(cached_market, monkeypatch):
+    dates = [date(2022, 1, 3) + timedelta(days=i) for i in range(366)]
+    dates = [day for day in dates if day.weekday() < 5]
+    old = fixed_rate_series(dates, 0.04)
+    new = fixed_rate_series(dates, 0.12)
+    new[dates[10]] *= 0.65
+    monkeypatch.setattr(cached_market, "series", lambda asset, start, end, *, ticker, fixed_rate:
+                        PriceSeries(new if ticker == "FNCMX" else old, f"cache:{ticker}"))
+    sleeve = Sleeve("risk", Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="VFIAX"),
+                    Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="FNCMX"), "LIQUIDATE_AND_REBUY")
+    for allowance, reason in ((0.0, "drawdown_limit"), (0.40, "sortino_below_current")):
+        test = run_backtest([sleeve], cached_market, dates[0], dates[-1], current_age=50,
+                            retirement_age=65, max_drawdown_increase=allowance)
+        assert test.portfolios["PI"].values[-1] > test.portfolios["CI"].values[-1]
+        assert test.decisions[0].reason == reason
+        assert test.portfolios["RI"] == test.portfolios["CI"]
+
+
 def test_prototype_parity_with_its_assumptions(cached_market, monkeypatch, capsys):
     old = Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="VFIAX", cost_basis=42_000, exit_charge=0.01)
     new = Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="FNCMX", advisory_fee=0.0025)
@@ -227,6 +245,29 @@ def test_sample_csv_cli_end_to_end(cached_market, tmp_path):
     annuity = next(d for d in decisions if d["persona_id"] == "P001" and d["sleeve_id"] == "SLV_02")
     assert annuity["reason"] == "lifetime_guarantee_lost"
     assert rows[int(annuity["pi_results_row"]) - 2] == p001[1]
+    with (tmp_path / "out" / "backtest_windows.csv").open(newline="", encoding="utf-8") as stream:
+        windows = list(csv.DictReader(stream))
+    p001_stress = [row for row in windows if row["persona_id"] == "P001" and row["window"] == "calendar_2022"]
+    assert len(p001_stress) == 3
+    assert {(row["actual_start"], row["actual_end"], row["coverage"]) for row in p001_stress} == {
+        ("2021-12-31", "2022-12-30", "complete"),
+    }
+    assert p001_stress[1]["net_cagr"] == ""
+    assert float(p001_stress[1]["before_account_drag_return"]) > float(p001_stress[1]["net_return"])
+
+
+def test_short_history_stays_out_of_ten_year_fields(cached_market, tmp_path):
+    out = tmp_path / "out"
+    assert main([str(ROOT / "data" / "sample_clients.csv"), "--offline", "--start", "2022-01-01",
+                 "--end", str(END), "--cache-dir", str(cached_market.cache_dir), "--output-dir", str(out)]) == 0
+    with (out / "results.csv").open(newline="", encoding="utf-8") as stream:
+        p001 = next(csv.DictReader(stream))
+    assert p001["backtest_3yr_net_cagr"]
+    assert p001["backtest_5yr_net_cagr"] == p001["backtest_10yr_net_cagr"] == p001["max_drawdown_10yr"] == ""
+    with (out / "backtest_windows.csv").open(newline="", encoding="utf-8") as stream:
+        stress = next(row for row in csv.DictReader(stream) if row["window"] == "covid_crash_2020")
+    assert stress["coverage"] == "unavailable"
+    assert stress["net_return"] == ""
 
 
 def test_json_v3_multiple_options_and_explicit_zero(cached_market, tmp_path):
