@@ -14,7 +14,11 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Sequence
 
-from .engine import RETAIN, TAXABLE, Holding, Portfolio, Sleeve, breakeven_years, run_backtest
+from .engine import (
+    HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, Portfolio, Sleeve,
+    breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
+    sortino_ratio, years_ago,
+)
 from .market_data import ASSET_CLASS_PROXIES, BACKTEST_DIR, CACHE_DIR, MarketData
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
 
@@ -33,13 +37,32 @@ DECISION_FIELDS = (
     "persona_id", "option_id", "option_name", "ci_results_row", "pi_results_row", "ri_results_row",
     "sleeve_id", "transition_action", "approve_sleeve", "reason", "current_price_source",
     "proposed_price_source", "start_date", "end_date", "observations", "upfront_friction",
-    "breakeven_years", "first_breakeven_date", "first_breakeven_years",
+    "breakeven_years", "analytical_breakeven_years", "first_breakeven_date", "first_breakeven_years",
     "sustained_breakeven_date", "sustained_breakeven_years",
+    "ci_observed_net_cagr", "pi_observed_net_cagr",
     "ci_wealth_by_eval_age", "pi_wealth_by_eval_age", "ri_wealth_by_eval_age",
     *(f"{side}_cagr_{years}y" for side in ("ci", "pi") for years in (1, 3, 5, 10)),
     *(f"{side}_{metric}" for side in ("ci", "pi") for metric in (
         "max_drawdown_10yr", "volatility_10yr", "sortino_ratio_10yr",
     )),
+    *(f"{side}_{metric}" for side in ("ci", "pi") for metric in (
+        "observed_max_drawdown", "observed_volatility", "observed_sortino_ratio",
+    )),
+)
+WINDOW_FIELDS = (
+    "persona_id", "option_id", "strategy_type", "window", "requested_start", "requested_end",
+    "actual_start", "actual_end", "observations", "coverage", "market_basis",
+    "opening_wealth", "ending_wealth", "ending_wealth_vs_ci",
+    "before_account_drag_return", "net_return", "before_account_drag_cagr", "net_cagr",
+    "max_drawdown", "sortino_ratio", "first_breakeven_date", "sustained_breakeven_date",
+)
+STRESS_WINDOWS = {
+    "covid_crash_2020": (date(2020, 2, 19), date(2020, 3, 23)),
+    "calendar_2022": (date(2021, 12, 31), date(2022, 12, 31)),
+}
+PERFORMANCE_NOTE = (
+    "Historical backtests and hypothetical projections are illustrative. "
+    "Past performance does not guarantee future results."
 )
 
 Record = dict[str, Any]
@@ -50,6 +73,7 @@ TICKER_CLASSES = {
     "AAPL": "INDIVIDUAL_STOCK", "VNQ": "REAL_ESTATE", "SHY": "TREASURY", "GOVT": "TREASURY",
     "BTC-USD": "CRYPTO", "BND": "BOND_FUND", "MUB": "MUNICIPAL_BOND", "LQD": "CORPORATE_BOND",
     "GLD": "GOLD_COMMODITIES",
+    "TLT": "TREASURY", "HYG": "CORPORATE_BOND",
 }
 CSV_LABELS = {
     "VANG_ANN_30": "FIXED_ANNUITY", "FID_ANN_325": "FIXED_ANNUITY",
@@ -78,6 +102,7 @@ class Client:
     inflation: float
     liquidity: float
     proposals: list[Proposal]
+    max_drawdown_increase: float | None = None
 
 
 def _text(row: Record, key: str, default: str = "") -> str:
@@ -116,7 +141,7 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
         raise ValueError(f"{persona}: risk tolerance must be between 1 and 10")
     return Client(persona, age, retirement, ages, risk_score, _number(row, "annual_income_need"),
                   _number(row, "other_retire_income"), _number(row, "inflation_assumption"),
-                  _number(row, "min_liquidity_buffer"), proposals)
+                  _number(row, "min_liquidity_buffer"), proposals, _optional_number(row, "max_drawdown_increase"))
 
 
 def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
@@ -151,6 +176,7 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
         lockup_years=_number(row, "liquidity_lockup_yrs", base.lockup_years),
         fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
         payout_rate=base.payout_rate if payout is None else payout,
+        expense_in_price=_flag(row, "expense_in_price", base.expense_in_price),
     )
 
 
@@ -162,6 +188,7 @@ def _csv_holding(row: Record, side: str, value: float, wrapper: str) -> Holding:
     fields: Record = {
         "asset_class": asset_class, "ticker": None if symbol in CSV_LABELS else symbol,
         "account_tax_wrapper": wrapper, "expense_ratio": row.get(f"{side}_expense_ratio"),
+        "expense_in_price": row.get(f"{side}_expense_in_price"),
         "advisory_fee": row.get("ci_advisory_fee" if side == "ci" else "pi_advisory_wrap_fee"),
         "tax_drag_turnover_pct": row.get(f"{side}_tax_drag_turnover_pct") or row.get("tax_drag_turnover_pct"),
         "is_lifetime_guaranteed": row.get(f"{side}_is_lifetime_guaranteed"),
@@ -269,9 +296,11 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
     risk = portfolio.metrics
     cost = portfolio.friction
     principal = portfolio.values[0]
+    horizon = (0.0 if portfolio.values == baseline.values else breakeven_years(
+        baseline.metrics.observed_cagr, risk.observed_cagr, baseline.values[0], cost.total))
     # Use the client's risk score to trade off growth against historical loss.
     weight = (client.risk - 1) / 9
-    utility = 100 * (projection.survival_prob_age_90 + weight * (risk.cagr[10] or 0)
+    utility = 100 * (projection.survival_prob_age_90 + weight * (risk.observed_cagr or 0)
                      - (1 - weight) * risk.max_drawdown_10yr)
     return {
         "persona_id": client.persona_id, "strategy_type": strategy,
@@ -279,10 +308,10 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
         "day1_early_penalty_tax": cost.early_penalty, "day1_exit_surrender_cost": cost.exit_cost,
         "day1_tx_cost": cost.transaction_cost, "total_day1_friction": cost.total,
         "net_invested_principal_day1": principal, "annual_fee_drag_bps": portfolio.annual_drag * 10_000,
-        "breakeven_years": 0.0 if strategy == "CI" else breakeven_years(
-            baseline.metrics.cagr[10], risk.cagr[10], baseline.values[0], cost.total),
+        "breakeven_years": horizon,
         **{f"backtest_{year}yr_net_cagr": value for year, value in risk.cagr.items()},
-        "max_drawdown_10yr": risk.max_drawdown_10yr, "sortino_ratio_10yr": risk.sortino_ratio_10yr,
+        "max_drawdown_10yr": risk.max_drawdown_10yr if risk.cagr[10] is not None else None,
+        "sortino_ratio_10yr": risk.sortino_ratio_10yr if risk.cagr[10] is not None else None,
         **{f"net_wealth_age_{age}_nominal": projection.snapshots.get(age) for age in DEFAULT_EVAL_AGES},
         **{f"net_wealth_age_{age}_real": projection.real_snapshots.get(age) for age in DEFAULT_EVAL_AGES},
         **{f"implied_withdrawal_rate_age_{age}": _withdrawal_rate(projection, age) for age in DEFAULT_EVAL_AGES},
@@ -291,9 +320,65 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
     }
 
 
+def _market_basis(test: Backtest, strategy: str) -> str:
+    sources = [
+        d.proposed_source if strategy == "PI" or (strategy == "RI" and d.approve_sleeve)
+        else d.current_source
+        for d in test.decisions
+    ]
+    return "|".join(sorted(set(sources)))
+
+
+def _window_rows(
+    client: Client, proposal: Proposal, test: Backtest, strategies: Sequence[str], risk_free_rate: float,
+) -> list[Record]:
+    rows: list[Record] = []
+    end = test.dates[-1]
+    windows = {"observed": (test.dates[0], end),
+               **{f"{year}yr": (years_ago(end, year), end) for year in HORIZONS},
+               **STRESS_WINDOWS}
+    for name, (start, finish) in windows.items():
+        indices = [i for i, day in enumerate(test.dates) if start <= day <= finish]
+        dates = [test.dates[i] for i in indices]
+        complete = covers_window(dates, start, finish)
+        coverage = "complete" if complete else "partial" if dates else "unavailable"
+        for strategy in strategies:
+            portfolio = test.portfolios[strategy]
+            row: Record = {
+                "persona_id": client.persona_id, "option_id": proposal.option_id,
+                "strategy_type": strategy, "window": name, "requested_start": start,
+                "requested_end": finish, "actual_start": dates[0] if dates else None,
+                "actual_end": dates[-1] if dates else None, "observations": len(dates),
+                "coverage": coverage, "market_basis": _market_basis(test, strategy),
+            }
+            if complete:
+                net = [portfolio.values[i] for i in indices]
+                before_drag = [portfolio.before_drag_values[i] for i in indices]
+                returns = [b / a - 1 for a, b in zip(net, net[1:]) if a > 0]
+                ci_end = test.portfolios["CI"].values[indices[-1]]
+                row.update(
+                    opening_wealth=net[0], ending_wealth=net[-1],
+                    ending_wealth_vs_ci=net[-1] / ci_end - 1 if ci_end else None,
+                    before_account_drag_return=before_drag[-1] / before_drag[0] - 1 if before_drag[0] else None,
+                    net_return=net[-1] / net[0] - 1 if net[0] else None,
+                    before_account_drag_cagr=cagr(dates, before_drag) if name not in STRESS_WINDOWS else None,
+                    net_cagr=cagr(dates, net) if name not in STRESS_WINDOWS else None,
+                    max_drawdown=max_drawdown(net),
+                    sortino_ratio=sortino_ratio(returns, rf_annual=risk_free_rate,
+                                               guaranteed=portfolio.guaranteed_only),
+                )
+            if name == "observed" and strategy != "CI":
+                first, sustained = empirical_breakeven(test.dates, test.portfolios["CI"].values, portfolio.values)
+                row.update(first_breakeven_date=first, sustained_breakeven_date=sustained)
+            rows.append(row)
+    return rows
+
+
 def evaluate_client(
     client: Client, market: MarketData, start: date, end: date, *,
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24, row_offset: int = 0,
+    max_drawdown_increase: float = 0.0, risk_free_rate: float = RISK_FREE_RATE,
+    window_rows: list[Record] | None = None,
 ) -> tuple[list[Record], list[Record]]:
     """Evaluate all proposals on a common date window and starting budget."""
     budget = max(
@@ -302,6 +387,9 @@ def evaluate_client(
         for p in client.proposals
     )
     all_proposed = [s.proposed for p in client.proposals for s in p.sleeves if s.action != RETAIN]
+    drawdown_limit = client.max_drawdown_increase
+    if drawdown_limit is None:
+        drawdown_limit = max_drawdown_increase
     results: list[Record] = []
     decisions: list[Record] = []
     winner = 0
@@ -311,9 +399,12 @@ def evaluate_client(
             retirement_age=client.retirement_age, min_liquidity_buffer=client.liquidity,
             gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
             funding_budget=budget, comparison_holdings=all_proposed,
+            max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate,
         )
         baseline = test.portfolios["CI"]
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
+        if window_rows is not None:
+            window_rows.extend(_window_rows(client, proposal, test, strategies, risk_free_rate))
         projections = {strategy: _project(client, test.portfolios[strategy]) for strategy in strategies}
         wealth_by_age = {
             f"{strategy.lower()}_wealth_by_eval_age": json.dumps(
@@ -340,16 +431,20 @@ def evaluate_client(
                 "current_price_source": decision.current_source, "proposed_price_source": decision.proposed_source,
                 "start_date": test.dates[0], "end_date": test.dates[-1], "observations": len(test.dates),
                 "upfront_friction": decision.friction.total, "breakeven_years": decision.breakeven_years,
+                "analytical_breakeven_years": decision.analytical_breakeven_years,
                 "first_breakeven_date": decision.first_breakeven_date,
                 "first_breakeven_years": decision.first_breakeven_years,
                 "sustained_breakeven_date": decision.sustained_breakeven_date,
                 "sustained_breakeven_years": decision.sustained_breakeven_years,
+                "ci_observed_net_cagr": decision.keep_metrics.observed_cagr,
+                "pi_observed_net_cagr": decision.switch_metrics.observed_cagr,
                 **wealth_by_age,
             }
             for side, metrics in (("ci", decision.keep_metrics), ("pi", decision.switch_metrics)):
                 row.update({f"{side}_cagr_{year}y": cagr for year, cagr in metrics.cagr.items()})
                 for name in ("max_drawdown_10yr", "volatility_10yr", "sortino_ratio_10yr"):
-                    row[f"{side}_{name}"] = getattr(metrics, name)
+                    row[f"{side}_{name}"] = getattr(metrics, name) if metrics.cagr[10] is not None else None
+                    row[f"{side}_observed_{name.removesuffix('_10yr')}"] = getattr(metrics, name)
             decisions.append(row)
     results[winner]["recommendation_verdict"] = "RECOMMENDED" if winner else "RETAIN_CURRENT"
     return results, decisions
@@ -374,6 +469,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true", help="Use cached, local, or modeled prices only")
     parser.add_argument("--gain-tax-rate", type=float, default=0.15)
     parser.add_argument("--conversion-tax-rate", type=float, default=0.24)
+    parser.add_argument("--max-drawdown-increase", type=float, default=0.0,
+                        help="Allowed increase in sleeve drawdown as a decimal (default: 0)")
+    parser.add_argument("--risk-free-rate", type=float, default=RISK_FREE_RATE,
+                        help="Annual Sortino hurdle as a decimal (default: 0.035)")
     args = parser.parse_args(argv)
     start = args.start or args.end.replace(year=args.end.year - 10, day=min(args.end.day, 28)
                                           if args.end.month == 2 else args.end.day)
@@ -384,11 +483,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         market = MarketData(cache_dir=args.cache_dir, offline=args.offline)
         results: list[Record] = []
         decisions: list[Record] = []
+        windows: list[Record] = []
         for client in clients:
             try:
                 client_results, client_decisions = evaluate_client(
                     client, market, start, args.end, gain_tax_rate=args.gain_tax_rate,
                     conversion_tax_rate=args.conversion_tax_rate, row_offset=len(results),
+                    max_drawdown_increase=args.max_drawdown_increase, risk_free_rate=args.risk_free_rate,
+                    window_rows=windows,
                 )
             except ValueError as error:
                 raise ValueError(f"{client.persona_id}: {error}") from error
@@ -397,6 +499,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.output_dir.mkdir(parents=True, exist_ok=True)
         _write_csv(args.output_dir / "results.csv", RESULT_FIELDS, results)
         _write_csv(args.output_dir / "sleeve_decisions.csv", DECISION_FIELDS, decisions)
+        _write_csv(args.output_dir / "backtest_windows.csv", WINDOW_FIELDS, windows)
+        (args.output_dir / "performance_disclosure.txt").write_text(PERFORMANCE_NOTE + "\n", encoding="utf-8")
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Backtest failed: {error}", file=sys.stderr)
         return 1
