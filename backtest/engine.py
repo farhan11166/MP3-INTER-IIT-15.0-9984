@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date
-from math import isfinite, log1p, sqrt
+from datetime import date, timedelta
+from math import expm1, isfinite, log1p, sqrt
 from statistics import mean, stdev
 from typing import Sequence
 
@@ -16,6 +16,7 @@ HORIZONS = (1, 3, 5, 10)
 TAXABLE = "TAXABLE_BROKERAGE"
 RETAIN = "RET_AS_IS"
 RISK_FREE_RATE = 0.035
+MARKET_DATE_TOLERANCE = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class Holding:
     guaranteed: bool = False
     lockup_years: float = 0.0
     payout_rate: float | None = None
+    expense_in_price: bool = False
 
     @property
     def annual_drag(self) -> float:
@@ -41,7 +43,8 @@ class Holding:
         tax = self.turnover_tax if self.wrapper == TAXABLE else 0.0
         roth_bonus = 0.0045 if self.wrapper == "ROTH_IRA" else 0.0
         fee = ASSET_CLASS_PROXIES[self.asset_class].fee if self.contract_fee is None else self.contract_fee
-        return self.expense_ratio + self.advisory_fee + fee + tax - roth_bonus
+        expense = 0.0 if self.expense_in_price else self.expense_ratio
+        return expense + self.advisory_fee + fee + tax - roth_bonus
 
     @property
     def guaranteed_rate(self) -> float:
@@ -98,6 +101,7 @@ class Metrics:
     max_drawdown_10yr: float
     volatility_10yr: float
     sortino_ratio_10yr: float | None
+    observed_cagr: float | None
 
 
 @dataclass(frozen=True)
@@ -108,6 +112,8 @@ class Portfolio:
     annual_drag: float
     projection_cagr: float
     guaranteed_income: float
+    before_drag_values: list[float]
+    guaranteed_only: bool
 
 
 @dataclass(frozen=True)
@@ -122,6 +128,7 @@ class SleeveDecision:
     switch_metrics: Metrics
     friction: Friction
     breakeven_years: float
+    analytical_breakeven_years: float | None
     first_breakeven_date: date | None
     sustained_breakeven_date: date | None
     first_breakeven_years: float | None
@@ -159,48 +166,72 @@ def sortino_ratio(
     """Annualize mean excess return and downside deviation on a 252-day basis."""
     if not daily_returns:
         return None
-    rf_daily = rf_annual / 252
+    rf_daily = expm1(log1p(rf_annual) / 252)
     downside = sqrt(mean(min(0.0, value - rf_daily) ** 2 for value in daily_returns) * 252)
     if downside == 0:
         return 5.0 if guaranteed else None
-    return (mean(daily_returns) * 252 - rf_annual) / downside
+    return mean(value - rf_daily for value in daily_returns) * 252 / downside
 
 
-def _years_ago(day: date, years: int) -> date:
+def years_ago(day: date, years: int) -> date:
     try:
         return day.replace(year=day.year - years)
     except ValueError:  # February 29 in a non-leap year
         return day.replace(year=day.year - years, day=28)
 
 
-def metrics(dates: Sequence[date], values: Sequence[float], *, guaranteed: bool = False) -> Metrics:
-    """Use trailing calendar windows and annualize the observed portion of each."""
+def covers_window(dates: Sequence[date], start: date, end: date) -> bool:
+    """Allow a few days at either boundary for weekends and exchange holidays."""
+    return (len(dates) >= 2 and dates[0] <= start + MARKET_DATE_TOLERANCE
+            and dates[-1] >= end - MARKET_DATE_TOLERANCE)
+
+
+def metrics(
+    dates: Sequence[date], values: Sequence[float], *, guaranteed: bool = False,
+    risk_free_rate: float = RISK_FREE_RATE,
+) -> Metrics:
+    """Measure complete horizons and keep the available-period estimate separately."""
     if len(dates) != len(values) or not dates:
         raise ValueError("Metrics need a nonempty value for each date")
     windows = {
-        years: next(i for i, day in enumerate(dates) if day >= _years_ago(dates[-1], years))
+        years: next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], years))
         for years in HORIZONS
     }
-    annualized = {years: cagr(dates[i:], values[i:]) for years, i in windows.items()}
+    annualized = {
+        years: cagr(dates[i:], values[i:])
+        if covers_window(dates[i:], years_ago(dates[-1], years), dates[-1]) else None
+        for years, i in windows.items()
+    }
     trailing = values[windows[10]:]
     daily = [after / before - 1 for before, after in zip(trailing, trailing[1:]) if before > 0]
     volatility = stdev(daily) * sqrt(252) if len(daily) >= 2 else 0.0
-    return Metrics(annualized, max_drawdown(trailing), volatility, sortino_ratio(daily, guaranteed=guaranteed))
+    return Metrics(
+        annualized, max_drawdown(trailing), volatility,
+        sortino_ratio(daily, rf_annual=risk_free_rate, guaranteed=guaranteed),
+        cagr(dates[windows[10]:], trailing),
+    )
+
+
+def break_even_horizon(
+    current_cagr: float | None, proposed_cagr: float | None, principal: float, friction: float,
+) -> float | None:
+    """Solve for catch-up under constant net growth rates, without rounding."""
+    if (current_cagr is None or proposed_cagr is None or proposed_cagr < current_cagr
+            or principal <= 0 or friction >= principal):
+        return None
+    if friction <= 0:
+        return 0.0
+    if proposed_cagr == current_cagr or current_cagr <= -1:
+        return None
+    return -log1p(-friction / principal) / (log1p(proposed_cagr) - log1p(current_cagr))
 
 
 def breakeven_years(
     current_cagr: float | None, proposed_cagr: float | None, principal: float, friction: float,
 ) -> float:
-    """Solve when net proposed capital catches current capital, or return 99."""
-    if (current_cagr is None or proposed_cagr is None or proposed_cagr <= current_cagr
-            or principal <= 0 or friction >= principal):
-        return 99.0
-    if friction <= 0:
-        return 0.0
-    if current_cagr <= -1:
-        return 99.0
-    years = -log1p(-friction / principal) / (log1p(proposed_cagr) - log1p(current_cagr))
-    return min(99.0, round(years, 1))
+    """Return the submission format's rounded estimate or its 99 sentinel."""
+    years = break_even_horizon(current_cagr, proposed_cagr, principal, friction)
+    return 99.0 if years is None else min(99.0, round(years, 1))
 
 
 def empirical_breakeven(
@@ -208,7 +239,7 @@ def empirical_breakeven(
 ) -> tuple[date | None, date | None]:
     """Return the first catch-up and the start of the final unbroken lead."""
     first = sustained = None
-    for day, old, new in zip(dates[1:], keep[1:], switch[1:], strict=True):
+    for day, old, new in zip(dates, keep, switch, strict=True):
         if new >= old:
             first = first or day
             sustained = sustained or day
@@ -244,8 +275,7 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float) 
     )
 
 
-def _growth(holding: Holding, series: PriceSeries, dates: list[date]) -> list[float]:
-    drag = holding.annual_drag
+def _growth(series: PriceSeries, dates: list[date], drag: float = 0.0) -> list[float]:
     if not isfinite(drag) or drag >= 1:
         raise ValueError("Combined annual drag must be finite and below 100%")
     start = dates[0]
@@ -290,14 +320,17 @@ def _fund(
 
 
 def _portfolio(
-    holdings: list[Holding], growths: list[list[float]], costs: list[Friction],
-    budget: float, dates: list[date], changed: set[int],
+    holdings: list[Holding], growths: list[list[float]], before_drag: list[list[float]],
+    costs: list[Friction], budget: float, dates: list[date], changed: set[int], risk_free_rate: float,
 ) -> Portfolio:
     principal, cash = _fund(holdings, costs, budget, changed)
-    values = [cash + sum(amount * growth for amount, growth in zip(principal, step, strict=True))
-              for step in zip(*growths, strict=True)]
+    def path(paths: list[list[float]]) -> list[float]:
+        return [cash + sum(amount * growth for amount, growth in zip(principal, step, strict=True))
+                for step in zip(*paths, strict=True)]
+
+    values = path(growths)
     weighted_drag = sum(amount * holding.annual_drag for amount, holding in zip(principal, holdings, strict=True))
-    cutoff = next(i for i, day in enumerate(dates) if day >= _years_ago(dates[-1], 10))
+    cutoff = next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], 10))
     weighted_cagr = sum(amount * (cagr(dates[cutoff:], path[cutoff:]) or 0.0)
                         for amount, path in zip(principal, growths, strict=True))
     income = sum(amount * holding.guaranteed_rate for amount, holding in zip(principal, holdings, strict=True)
@@ -305,9 +338,9 @@ def _portfolio(
     only_guaranteed = cash == 0 and all(holding.guaranteed for amount, holding in
                                        zip(principal, holdings, strict=True) if amount > 0)
     net = values[0]
-    return Portfolio(values, metrics(dates, values, guaranteed=only_guaranteed),
+    return Portfolio(values, metrics(dates, values, guaranteed=only_guaranteed, risk_free_rate=risk_free_rate),
                      sum(costs, Friction()), weighted_drag / net if net else 0.0,
-                     weighted_cagr / net if net else 0.0, income)
+                     weighted_cagr / net if net else 0.0, income, path(before_drag), only_guaranteed)
 
 
 def run_backtest(
@@ -316,6 +349,8 @@ def run_backtest(
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24,
     funding_budget: float | None = None,
     comparison_holdings: Sequence[Holding] = (),
+    max_drawdown_increase: float = 0.0,
+    risk_free_rate: float = RISK_FREE_RATE,
 ) -> Backtest:
     """Build CI, full PI, and the RI that applies only approved and funded changes."""
     if not sleeves or len({s.sleeve_id for s in sleeves}) != len(sleeves):
@@ -338,6 +373,8 @@ def run_backtest(
         raise ValueError("Transaction fees and penalties must be finite and nonnegative")
     if not isfinite(min_liquidity_buffer) or min_liquidity_buffer < 0:
         raise ValueError("Liquidity buffer must be finite and nonnegative")
+    if not 0 <= max_drawdown_increase <= 1 or not isfinite(risk_free_rate) or risk_free_rate <= -1:
+        raise ValueError("Drawdown allowance must be between 0 and 1 and the risk-free rate above -100%")
     gross = max(sum(h.value for h in current), sum(h.value for h in proposed))
     budget = gross if funding_budget is None else funding_budget
     if not isfinite(budget) or budget < gross:
@@ -356,38 +393,63 @@ def run_backtest(
     dates = sorted(set.intersection(*all_dates))
     if len(dates) < 2:
         raise ValueError("The selected assets need at least two shared market dates")
-    ci_growth = [_growth(h, series, dates) if h.value else [1.0] * len(dates)
-                 for h, series in zip(current, ci_series, strict=True)]
-    pi_growth = [_growth(h, series, dates) if h.value else [1.0] * len(dates)
-                 for h, series in zip(proposed, pi_series, strict=True)]
+    ci_raw = [_growth(series, dates) if h.value else [1.0] * len(dates)
+              for h, series in zip(current, ci_series, strict=True)]
+    pi_raw = [_growth(series, dates) if h.value else [1.0] * len(dates)
+              for h, series in zip(proposed, pi_series, strict=True)]
+    ci_growth = [_growth(series, dates, h.annual_drag) if h.value else raw
+                 for h, series, raw in zip(current, ci_series, ci_raw, strict=True)]
+    pi_growth = [_growth(series, dates, h.annual_drag) if h.value else raw
+                 for h, series, raw in zip(proposed, pi_series, pi_raw, strict=True)]
     costs = [_friction(s, gain_tax_rate, conversion_tax_rate) for s in sleeves]
     no_costs = [Friction() for _ in sleeves]
-    keep = _portfolio(current, ci_growth, no_costs, budget, dates, set())
-    switch = _portfolio(proposed, pi_growth, costs, budget, dates,
-                        {i for i, s in enumerate(sleeves) if s.action != RETAIN})
+    keep = _portfolio(current, ci_growth, ci_raw, no_costs, budget, dates, set(), risk_free_rate)
+    switch = _portfolio(proposed, pi_growth, pi_raw, costs, budget, dates,
+                        {i for i, s in enumerate(sleeves) if s.action != RETAIN}, risk_free_rate)
     decisions = []
     for s, old, new, keep_growth, switch_growth, cost in zip(
         sleeves, ci_series, pi_series, ci_growth, pi_growth, costs, strict=True,
     ):
-        principal = s.current.value or s.proposed.value
-        keep_values = [principal * growth for growth in keep_growth]
-        switch_values = [max(0.0, principal - cost.total) * growth for growth in switch_growth]
-        keep_metrics = metrics(dates, keep_values, guaranteed=s.current.guaranteed)
-        switch_metrics = metrics(dates, switch_values, guaranteed=s.proposed.guaranteed)
-        analytical = breakeven_years(keep_metrics.cagr[10], switch_metrics.cagr[10], principal, cost.total)
+        proposed_value = s.current.value if s.action == RETAIN else s.proposed.value
+        principal = max(s.current.value, proposed_value)
+        keep_values = [principal - s.current.value + s.current.value * growth for growth in keep_growth]
+        net_investment = max(0.0, proposed_value - cost.total)
+        cash = max(0.0, principal - proposed_value - max(0.0, cost.total - proposed_value))
+        switch_values = [cash + net_investment * growth for growth in switch_growth]
+        keep_metrics = metrics(dates, keep_values, guaranteed=s.current.guaranteed, risk_free_rate=risk_free_rate)
+        switch_metrics = metrics(dates, switch_values, guaranteed=s.proposed.guaranteed, risk_free_rate=risk_free_rate)
+        horizon = break_even_horizon(keep_metrics.observed_cagr, switch_metrics.observed_cagr,
+                                     principal, cost.total)
+        analytical = 99.0 if horizon is None else min(99.0, round(horizon, 1))
         first, sustained = empirical_breakeven(dates, keep_values, switch_values)
+        deadline = max(0, retirement_age - current_age)
+        sustained_years = (sustained - dates[0]).days / 365.25 if sustained else None
         reason = "approved"
         if s.action == RETAIN:
             reason = "retain_as_is"
         elif s.current.guaranteed and not (s.proposed.guaranteed and s.proposed.value > 0):
             reason = "lifetime_guarantee_lost"
-        elif analytical == 99 or analytical > max(5, retirement_age - current_age):
+        elif old.source.startswith(("local:", "synthetic:")) or new.source.startswith(("local:", "synthetic:")):
+            reason = "substitute_price_history"
+        elif keep_metrics.cagr[1] is None or switch_metrics.cagr[1] is None:
+            reason = "insufficient_shared_history"
+        elif horizon is None:
+            reason = "no_analytical_break_even"
+        elif horizon > deadline:
             reason = "break_even_exceeds_limit"
+        elif sustained_years is None or sustained_years > deadline:
+            reason = "no_sustained_break_even_before_retirement"
+        elif switch_metrics.max_drawdown_10yr > keep_metrics.max_drawdown_10yr + max_drawdown_increase + 1e-9:
+            reason = "drawdown_limit"
+        elif (switch_metrics.sortino_ratio_10yr is not None
+              and (keep_metrics.sortino_ratio_10yr is None
+                   or switch_metrics.sortino_ratio_10yr < keep_metrics.sortino_ratio_10yr - 1e-9)):
+            reason = "sortino_below_current"
         decisions.append(SleeveDecision(
             s.sleeve_id, s.action, reason == "approved", reason, old.source, new.source,
-            keep_metrics, switch_metrics, cost, analytical, first, sustained,
+            keep_metrics, switch_metrics, cost, analytical, horizon, first, sustained,
             (first - dates[0]).days / 365.25 if first else None,
-            (sustained - dates[0]).days / 365.25 if sustained else None,
+            sustained_years,
         ))
 
     # Apply releases before purchases, then check the effect on total day-one liquidity.
@@ -411,7 +473,8 @@ def run_backtest(
     recommended = _portfolio(
         [proposed[i] if i in selected else current[i] for i in range(len(sleeves))],
         [pi_growth[i] if i in selected else ci_growth[i] for i in range(len(sleeves))],
+        [pi_raw[i] if i in selected else ci_raw[i] for i in range(len(sleeves))],
         [costs[i] if i in selected else Friction() for i in range(len(sleeves))],
-        budget, dates, selected,
+        budget, dates, selected, risk_free_rate,
     )
     return Backtest(dates, {"CI": keep, "PI": switch, "RI": recommended}, decisions)
