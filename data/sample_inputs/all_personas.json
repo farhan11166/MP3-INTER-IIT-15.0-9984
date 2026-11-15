@@ -1,0 +1,276 @@
+[
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "P101",
+      "persona_name": "Early accumulator",
+      "current_age": 35,
+      "retirement_age": 65,
+      "eval_ages": [
+        65,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 8,
+      "state_code": "CA",
+      "filing_status": "SINGLE",
+      "current_earned_income": 120000,
+      "other_retire_income": 0,
+      "annual_income_need": 60000,
+      "min_liquidity_buffer": 20000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Long horizon, comfortable with swings. Wants to simplify two S&P holdings into one."
+    },
+    "current_holdings": [
+      {
+        "asset_class": "EQUITY_ETF",
+        "current_market_value": 150000,
+        "holding_id": "h1"
+      },
+      {
+        "asset_class": "EQUITY_MUTUAL_FUND",
+        "current_market_value": 50000,
+        "holding_id": "h2"
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Consolidate into the ETF",
+        "holdings": [
+          {
+            "replaces": "h1",
+            "asset_class": "EQUITY_ETF",
+            "proposed_value": 200000
+          },
+          {
+            "replaces": "h2",
+            "asset_class": "EQUITY_MUTUAL_FUND",
+            "proposed_value": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "P102",
+      "persona_name": "Mid-career, reference style",
+      "current_age": 50,
+      "retirement_age": 60,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 5,
+      "state_code": "CA",
+      "filing_status": "SINGLE",
+      "current_earned_income": 145000,
+      "other_retire_income": 28000,
+      "annual_income_need": 42000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Mirrors the case's age, retirement age and need. S&P holdings only."
+    },
+    "current_holdings": [
+      {
+        "asset_class": "EQUITY_MUTUAL_FUND",
+        "current_market_value": 50000,
+        "holding_id": "h1"
+      },
+      {
+        "asset_class": "EQUITY_ETF",
+        "current_market_value": 200000,
+        "holding_id": "h2"
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Swap the fund for an ETF",
+        "holdings": [
+          {
+            "replaces": "h1",
+            "asset_class": "EQUITY_ETF",
+            "proposed_value": 50000
+          },
+          {
+            "replaces": "h2",
+            "asset_class": "EQUITY_ETF",
+            "proposed_value": 200000
+          }
+        ]
+      },
+      {
+        "option_id": "pi2",
+        "option_name": "Move half of the fund",
+        "holdings": [
+          {
+            "replaces": "h1",
+            "asset_class": "EQUITY_MUTUAL_FUND",
+            "proposed_value": 25000
+          },
+          {
+            "replaces": "h2",
+            "asset_class": "EQUITY_ETF",
+            "proposed_value": 200000
+          },
+          {
+            "replaces": null,
+            "asset_class": "EQUITY_ETF",
+            "proposed_value": 25000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "P103",
+      "persona_name": "Pre-retiree, no state tax",
+      "current_age": 58,
+      "retirement_age": 62,
+      "eval_ages": [
+        62,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 4,
+      "state_code": "FL",
+      "filing_status": "MFJ",
+      "current_earned_income": 140000,
+      "other_retire_income": 20000,
+      "annual_income_need": 80000,
+      "min_liquidity_buffer": 60000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Four years from retirement. Considering moving everything into one ETF."
+    },
+    "current_holdings": [
+      {
+        "asset_class": "EQUITY_MUTUAL_FUND",
+        "current_market_value": 300000,
+        "holding_id": "h1"
+      },
+      {
+        "asset_class": "EQUITY_ETF",
+        "current_market_value": 150000,
+        "holding_id": "h2"
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "ETF only",
+        "holdings": [
+          {
+            "replaces": "h1",
+            "asset_class": "EQUITY_MUTUAL_FUND",
+            "proposed_value": 0
+          },
+          {
+            "replaces": "h2",
+            "asset_class": "EQUITY_ETF",
+            "proposed_value": 450000
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "P104",
+      "persona_name": "Retiring next year, current portfolio only",
+      "current_age": 66,
+      "retirement_age": 67,
+      "eval_ages": [
+        67,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 3,
+      "state_code": "TX",
+      "filing_status": "MFJ",
+      "current_earned_income": 60000,
+      "other_retire_income": 35000,
+      "annual_income_need": 55000,
+      "min_liquidity_buffer": 40000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "No proposal yet: shows the current portfolio alone."
+    },
+    "current_holdings": [
+      {
+        "asset_class": "EQUITY_ETF",
+        "current_market_value": 500000,
+        "holding_id": "h1"
+      },
+      {
+        "asset_class": "EQUITY_MUTUAL_FUND",
+        "current_market_value": 100000,
+        "holding_id": "h2"
+      }
+    ],
+    "proposed_options": []
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "P105",
+      "persona_name": "Cautious, takes some money out",
+      "current_age": 62,
+      "retirement_age": 65,
+      "eval_ages": [
+        65,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 2,
+      "state_code": "NY",
+      "filing_status": "SINGLE",
+      "current_earned_income": 95000,
+      "other_retire_income": 18000,
+      "annual_income_need": 48000,
+      "min_liquidity_buffer": 75000,
+      "withdrawal_rate_rule": 0.035,
+      "inflation_assumption": 0.03,
+      "client_notes": "Wants to sell half of the fund and keep the proceeds as cash."
+    },
+    "current_holdings": [
+      {
+        "asset_class": "EQUITY_MUTUAL_FUND",
+        "current_market_value": 200000,
+        "holding_id": "h1"
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Sell half, hold cash",
+        "holdings": [
+          {
+            "replaces": "h1",
+            "asset_class": "EQUITY_MUTUAL_FUND",
+            "proposed_value": 100000
+          }
+        ]
+      }
+    ]
+  }
+]

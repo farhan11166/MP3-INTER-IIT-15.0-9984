@@ -1,0 +1,56 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "P101",
+    "persona_name": "Early accumulator",
+    "current_age": 35,
+    "retirement_age": 65,
+    "eval_ages": [
+      65,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 8,
+    "state_code": "CA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 120000,
+    "other_retire_income": 0,
+    "annual_income_need": 60000,
+    "min_liquidity_buffer": 20000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Long horizon, comfortable with swings. Wants to simplify two S&P holdings into one."
+  },
+  "current_holdings": [
+    {
+      "asset_class": "EQUITY_ETF",
+      "current_market_value": 150000,
+      "holding_id": "h1"
+    },
+    {
+      "asset_class": "EQUITY_MUTUAL_FUND",
+      "current_market_value": 50000,
+      "holding_id": "h2"
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Consolidate into the ETF",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "EQUITY_ETF",
+          "proposed_value": 200000
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "EQUITY_MUTUAL_FUND",
+          "proposed_value": 0
+        }
+      ]
+    }
+  ]
+}

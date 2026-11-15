@@ -1,0 +1,77 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "P102",
+    "persona_name": "Mid-career, reference style",
+    "current_age": 50,
+    "retirement_age": 60,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "CA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 145000,
+    "other_retire_income": 28000,
+    "annual_income_need": 42000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Mirrors the case's age, retirement age and need. S&P holdings only."
+  },
+  "current_holdings": [
+    {
+      "asset_class": "EQUITY_MUTUAL_FUND",
+      "current_market_value": 50000,
+      "holding_id": "h1"
+    },
+    {
+      "asset_class": "EQUITY_ETF",
+      "current_market_value": 200000,
+      "holding_id": "h2"
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Swap the fund for an ETF",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "EQUITY_ETF",
+          "proposed_value": 50000
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "EQUITY_ETF",
+          "proposed_value": 200000
+        }
+      ]
+    },
+    {
+      "option_id": "pi2",
+      "option_name": "Move half of the fund",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "EQUITY_MUTUAL_FUND",
+          "proposed_value": 25000
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "EQUITY_ETF",
+          "proposed_value": 200000
+        },
+        {
+          "replaces": null,
+          "asset_class": "EQUITY_ETF",
+          "proposed_value": 25000
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+"""Tiny HTTP server (standard library only): the input page plus a JSON API.
+
+  GET  /                 the input page (static files from input_page/)
+  GET  /api/health       {"status": "ok"}
+  POST /api/analyze      intake JSON -> backtest + retirement projection rows
+  POST /api/project      {asset_type, amount, years, ...} -> several projections of one holding
+
+Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import traceback
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import service
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "input_page"
+MAX_BODY = 1_000_000
+CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                 ".css": "text/css; charset=utf-8", ".json": "application/json", ".ico": "image/x-icon"}
+ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "LPLTransition/0.1"
+
+    def log_message(self, format, *args):  # quieter than the default
+        sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status: int, data) -> None:
+        self._send(status, json.dumps(data, allow_nan=False).encode("utf-8"), "application/json")
+
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/api/health":
+            return self._json(HTTPStatus.OK, {"status": "ok"})
+        target = (WEB_DIR / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
+        if (WEB_DIR.resolve() not in target.parents or not target.is_file()
+                or target.suffix not in CONTENT_TYPES):
+            return self._json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+        self._send(HTTPStatus.OK, target.read_bytes(), CONTENT_TYPES[target.suffix])
+
+    def do_POST(self):
+        handler = ROUTES.get(self.path.split("?", 1)[0])
+        if handler is None:
+            return self._json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return self._json(HTTPStatus.LENGTH_REQUIRED, {"error": "Content-Length is required"})
+        if length < 0 or length > MAX_BODY:
+            self.close_connection = True
+            return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request body too large"})
+        try:
+            payload = json.loads(self.rfile.read(length) or b"null")
+            return self._json(HTTPStatus.OK, handler(payload))
+        except (ValueError, KeyError, TypeError) as error:  # bad input (JSONDecodeError is a ValueError)
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": str(error) or error.__class__.__name__})
+        except (OSError, RuntimeError) as error:
+            return self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(error)})
+        except Exception:  # never leak internals to the browser
+            traceback.print_exc()
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Internal error; see the server log"})
+
+
+def make_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer((host, port), Handler)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args(argv)
+    server = make_server(args.host, args.port)
+    print(f"Serving http://{args.host}:{server.server_address[1]}  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped")
+    finally:
+        server.server_close()
+    return 0

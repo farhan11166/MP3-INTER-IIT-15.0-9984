@@ -233,6 +233,405 @@ function handleImport(fileName, text) {
 }
 // --- import end
 
+// --- analysis start (calls the Python backend: python -m server)
+const BACKEND_HINT = 'Could not reach the backend. Start it with "python -m server" and open http://127.0.0.1:8000 in your browser.';
+const resultsSection = document.getElementById('resultsSection');
+
+async function postJson(url, body) {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let data = null;
+  try { data = await response.json(); } catch (error) { /* not JSON */ }
+  if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+  return data;
+}
+
+const wholeDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const money = value => (value === null || value === undefined ? '—' : wholeDollars.format(value));
+
+function projectionYears(client) {
+  const ages = Array.isArray(client.eval_ages) ? client.eval_ages : [];
+  const target = ages.length ? Math.max(...ages) : 90;
+  const years = client.current_age === null ? 20 : target - client.current_age;
+  return Math.min(40, Math.max(5, years));
+}
+
+function makeTable(headers, rows) {
+  const wrap = document.createElement('div');
+  wrap.className = 'result-wrap';
+  const table = document.createElement('table');
+  table.className = 'result-table';
+  const head = table.createTHead().insertRow();
+  headers.forEach(text => { const cell = document.createElement('th'); cell.textContent = text; head.append(cell); });
+  const body = table.createTBody();
+  rows.forEach(({ cells, picked }) => {
+    const row = body.insertRow();
+    if (picked) row.className = 'picked';
+    cells.forEach(cell => {
+      const td = row.insertCell();
+      const [main, sub] = Array.isArray(cell) ? cell : [cell, null];
+      td.textContent = main;
+      if (sub) { const small = document.createElement('small'); small.textContent = sub; td.append(small); }
+    });
+  });
+  wrap.append(table);
+  return wrap;
+}
+
+function strategyLabels(payload) {
+  const labels = ['Current (CI)'];
+  (payload.proposed_options || []).forEach(option => {
+    labels.push('Full proposal (PI) · ' + option.option_name, 'Selective (RI) · ' + option.option_name);
+  });
+  return labels;
+}
+
+function renderStrategies(payload, analysis) {
+  const rows = analysis.results;
+  const labels = strategyLabels(payload);
+  const ages = [60, 70, 80, 90].filter(age => rows.some(row => row['net_wealth_age_' + age + '_nominal'] !== null));
+  const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—' };
+  const table = makeTable(
+    ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', '10-yr net CAGR', 'Max drawdown',
+      ...ages.map(age => 'Wealth at ' + age + ' (real)'), 'Funds spending to 90', 'Verdict'],
+    rows.map((row, index) => ({
+      picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
+      cells: [
+        labels[index] || row.strategy_type,
+        money(row.total_day1_friction),
+        money(row.net_invested_principal_day1),
+        index === 0 ? '—' : (row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs'),
+        row.backtest_10yr_net_cagr === null ? '—' : (row.backtest_10yr_net_cagr * 100).toFixed(1) + '%',
+        row.max_drawdown_10yr === null ? '—' : (row.max_drawdown_10yr * 100).toFixed(1) + '%',
+        ...ages.map(age => [money(row['net_wealth_age_' + age + '_nominal']), money(row['net_wealth_age_' + age + '_real']) + ' real']),
+        row.survival_prob_age_90 >= 1 ? 'Yes' : 'No',
+        verdict[row.recommendation_verdict] || row.recommendation_verdict
+      ]
+    }))
+  );
+  const block = document.createElement('div');
+  block.className = 'result-block';
+  const title = document.createElement('h3');
+  title.textContent = 'Strategy comparison (backtest ' + analysis.options_used.start + ' to ' + analysis.options_used.end + ')';
+  block.append(title, table);
+  const winner = rows.findIndex(row => row.recommendation_verdict === 'RECOMMENDED');
+  setText('resultsHeadline', rows.length === 1
+    ? 'No proposal entered, so only the current portfolio is shown.'
+    : winner > 0 ? 'Best after costs on this backtest: ' + labels[winner] + '.'
+      : 'Retain the current portfolio: no proposal beat it after costs on this backtest.');
+  return block;
+}
+
+const STRATEGY = {
+  CI: { name: 'Current (CI)', shortName: 'Current', color: 'var(--series-1)' },
+  PI: { name: 'Full proposal (PI)', shortName: 'Proposal', color: 'var(--series-2)' },
+  RI: { name: 'Selective (RI)', shortName: 'Selective', color: 'var(--series-3)' }
+};
+
+function compactMoney(value) {
+  const size = Math.abs(value);
+  const sign = value < 0 ? '−' : '';
+  if (size >= 1e6) return sign + '$' + (size / 1e6).toFixed(size >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
+  if (size >= 1e3) return sign + '$' + Math.round(size / 1e3) + 'K';
+  return sign + '$' + Math.round(size);
+}
+
+const toMs = iso => Date.parse(iso + 'T00:00:00Z');
+const monthYear = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const yearsBetween = (a, b) => (b - a) / (365.25 * 86400000);
+const sameSeries = (a, b) => a.length === b.length && a.every((value, index) => Math.abs(value - b[index]) < 0.005);
+
+function textBlock(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function drawdown(values) {
+  let peak = values[0];
+  return values.map(value => { peak = Math.max(peak, value); return value / peak - 1; });
+}
+
+// Where the proposal's value first catches the current portfolio, and whether it then stays ahead.
+function breakEven(diff, xs) {
+  if (diff[0] >= 0) return { startsBehind: false };
+  const first = diff.findIndex((value, index) => index > 0 && value >= 0);
+  let lastBehind = -1;
+  diff.forEach((value, index) => { if (value < 0) lastBehind = index; });
+  const sustained = lastBehind < diff.length - 1 ? lastBehind + 1 : -1;
+  return { startsBehind: true, cost: -diff[0], first, sustained, xs };
+}
+
+function breakEvenSentence(name, diff, xs) {
+  const result = breakEven(diff, xs);
+  if (!result.startsBehind) return name + ' starts level with or ahead of the current portfolio, so there is no day-1 cost to recover.';
+  if (result.first < 0) return name + ' starts ' + money(result.cost) + ' behind after day-1 costs and does not catch up within this window (still '
+    + money(-diff[diff.length - 1]) + ' behind at the end).';
+  const when = monthYear(xs[result.first]) + ' (' + yearsBetween(xs[0], xs[result.first]).toFixed(1) + ' years in)';
+  let text = name + ' recovers its ' + money(result.cost) + ' day-1 cost by ' + when;
+  if (result.sustained < 0) text += ', but is behind again by the end of the window.';
+  else if (result.sustained !== result.first) text += ' and stays ahead from ' + monthYear(xs[result.sustained]) + '.';
+  else text += ' and stays ahead afterwards.';
+  return text;
+}
+
+function renderBacktestPanel(panel, analysis, state) {
+  panel.replaceChildren();
+  const rows = analysis.series || [];
+  if (!rows.length) {
+    panel.append(textBlock('p', 'result-note', 'The backend returned no history to chart.'));
+    return;
+  }
+  const controls = document.createElement('div');
+  controls.className = 'chart-controls';
+  if (rows.length > 1) {
+    const label = document.createElement('label');
+    label.append('Proposal ');
+    const select = document.createElement('select');
+    rows.forEach((row, index) => select.add(new Option(row.option_name || 'Proposal ' + (index + 1), String(index))));
+    select.value = String(state.optionIndex);
+    select.addEventListener('change', () => { state.optionIndex = Number(select.value); renderBacktestPanel(panel, analysis, state); Charts.redrawAll(); });
+    label.append(select);
+    controls.append(label);
+  }
+  if (controls.children.length) panel.append(controls);
+
+  const row = rows[Math.min(state.optionIndex, rows.length - 1)];
+  const xs = row.dates.map(toMs);
+  const values = row.values;
+  const drawn = ['CI'];
+  const notes = [];
+  if ('PI' in values) {
+    if (sameSeries(values.PI, values.CI)) notes.push('The full proposal has the same history as the current portfolio here (no cost or fee difference was entered, and both are tracked by the same market series), so it is not drawn separately.');
+    else drawn.push('PI');
+  }
+  if ('RI' in values) {
+    if (sameSeries(values.RI, values.CI) || sameSeries(values.RI, values.PI || [])) notes.push('The selective option matches another line, so it is not drawn separately.');
+    else drawn.push('RI');
+  }
+  const base = {
+    xs, xKind: 'date', yZero: false, height: 260,
+    xLabel: ms => monthYear(ms), tableHeading: 'Month end', tableStep: 12
+  };
+  const span = monthYear(xs[0]) + ' to ' + monthYear(xs[xs.length - 1]);
+
+  panel.append(textBlock('h4', 'chart-title', 'What the portfolio would have been worth, ' + span + ' (after day-1 costs, nominal dollars)'));
+  panel.append(Charts.line({
+    ...base, label: 'Historical portfolio value', yFormat: compactMoney, valueFormat: money,
+    series: drawn.map(key => ({ id: key, name: STRATEGY[key].name, shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: values[key], endLabel: true }))
+  }));
+
+  panel.append(textBlock('h4', 'chart-title', 'How far each fell from its previous high (deeper is worse)'));
+  panel.append(Charts.line({
+    ...base, height: 200, yZero: true, baseline0: true, label: 'Drawdown from the previous peak',
+    yFormat: v => (v * 100).toFixed(0) + '%', valueFormat: v => (v * 100).toFixed(1) + '%',
+    series: drawn.map(key => ({ id: key, name: STRATEGY[key].name, shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: drawdown(values[key]), area: 'zero', endLabel: true }))
+  }));
+
+  const compared = drawn.filter(key => key !== 'CI');
+  if (compared.length) {
+    panel.append(textBlock('h4', 'chart-title', 'Proposal minus current: when is the day-1 cost recovered?'));
+    const diffs = Object.fromEntries(compared.map(key => [key, values[key].map((value, index) => value - values.CI[index])]));
+    const points = compared.flatMap(key => {
+      const result = breakEven(diffs[key], xs);
+      return result.startsBehind && result.first > 0 ? [{ series: key, i: result.first, text: STRATEGY[key].name + ' catches up in ' + monthYear(xs[result.first]) }] : [];
+    });
+    panel.append(Charts.line({
+      ...base, height: 220, yZero: true, baseline0: true, label: 'Value of the proposal minus value of the current portfolio',
+      yFormat: compactMoney, valueFormat: money, points,
+      series: compared.map(key => ({ id: key, name: STRATEGY[key].name + ' minus current', shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: diffs[key], endLabel: true }))
+    }));
+    compared.forEach(key => panel.append(textBlock('p', 'chart-caption', breakEvenSentence(STRATEGY[key].name, diffs[key], xs))));
+  } else if ('PI' in values) {
+    panel.append(textBlock('p', 'chart-caption', 'Nothing to compare: the proposal and the current portfolio have identical histories in this test.'));
+  } else {
+    panel.append(textBlock('p', 'chart-caption', 'Add a proposal to compare it with the current portfolio.'));
+  }
+  notes.forEach(text => panel.append(textBlock('p', 'result-note', text)));
+  (analysis.notes || []).filter(text => /offline/i.test(text)).forEach(text => panel.append(textBlock('p', 'result-note', text)));
+  panel.append(textBlock('p', 'result-note', 'Historical results are evidence of how this mix behaved in the past, not a promise about the future. Monthly points; costs are applied on day one.'));
+}
+
+const EXTRA_CURVES = [
+  ['stress_dotcom', 'A dot-com style fall first'], ['stress_gfc', 'A 2008-style fall first'],
+  ['stress_covid', 'A COVID-style fall first'], ['stress_rates2022', 'A 2022-style fall first'],
+  ['replay_history', 'Historical replay (median)']
+];
+
+function fanSeries(projection, basis, extra) {
+  const curves = projection.series;
+  const pick = (name, q) => curves[name][basis]['p' + q];
+  const out = [];
+  if (curves.bootstrap_base) {
+    out.push({
+      id: 'sim', name: 'Simulated median (shaded: 10th to 90th)', shortName: 'Simulated', color: 'var(--series-1)',
+      values: pick('bootstrap_base', 50), band: { lo: pick('bootstrap_base', 10), hi: pick('bootstrap_base', 90) }, endLabel: true
+    });
+  }
+  const fixed = ['fixed_low', 'fixed_base', 'fixed_historical'].filter(name => curves[name]);
+  const finals = fixed.map(name => pick(name, 50)[pick(name, 50).length - 1]);
+  if (fixed.length && Math.max(...finals) - Math.min(...finals) < 0.005 * Math.max(...finals)) {
+    out.push({ id: 'fixed', name: 'Fixed growth', shortName: 'Fixed growth', color: 'var(--series-2)', values: pick(fixed[0], 50), endLabel: true });
+  } else {
+    [['fixed_low', 'Fixed, low', 'var(--series-2)'], ['fixed_base', 'Fixed, base', 'var(--series-3)'], ['fixed_historical', 'Fixed, history', 'var(--series-4)']]
+      .filter(([name]) => curves[name])
+      .forEach(([name, label, color]) => out.push({ id: name, name: label, shortName: label, color, values: pick(name, 50), endLabel: true }));
+  }
+  const extraLabel = (EXTRA_CURVES.find(([name]) => name === extra) || [])[1];
+  if (extra && curves[extra]) out.push({ id: extra, name: extraLabel, shortName: extraLabel.split(' ').slice(0, 3).join(' '), color: 'var(--series-5)', values: pick(extra, 50), endLabel: true });
+  return out;
+}
+
+function renderProjectionPanel(panel, payload, projections, state) {
+  panel.replaceChildren();
+  const controls = document.createElement('div');
+  controls.className = 'chart-controls';
+  const toggle = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = state.real;
+  box.addEventListener('change', () => { state.real = box.checked; renderProjectionPanel(panel, payload, projections, state); Charts.redrawAll(); });
+  toggle.append(box, "Show in today's dollars");
+  const logLabel = document.createElement('label');
+  const logBox = document.createElement('input');
+  logBox.type = 'checkbox';
+  logBox.checked = state.log;
+  logBox.addEventListener('change', () => { state.log = logBox.checked; renderProjectionPanel(panel, payload, projections, state); Charts.redrawAll(); });
+  logLabel.append(logBox, 'Log scale (equal steps mean equal growth; easier to read over decades)');
+  controls.append(toggle, logLabel);
+  panel.append(controls);
+
+  const age = payload.client.current_age;
+  const basis = state.real ? 'real' : 'nominal';
+  projections.forEach((projection, index) => {
+    const holding = payload.current_holdings[index];
+    const years = Array.from({ length: projection.years + 1 }, (_, y) => y);
+    panel.append(textBlock('h4', 'chart-title', assetLabel(holding.asset_class) + ' · ' + money(holding.current_market_value)
+      + ': where it could be (' + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
+
+    const options = EXTRA_CURVES.filter(([name]) => projection.series[name]);
+    if (options.length) {
+      const wrap = document.createElement('div');
+      wrap.className = 'chart-controls';
+      const label = document.createElement('label');
+      label.append('Compare with ');
+      const select = document.createElement('select');
+      select.add(new Option('Nothing extra', ''));
+      options.forEach(([name, text]) => select.add(new Option(text, name)));
+      select.value = state.extra[index] || '';
+      select.addEventListener('change', () => { state.extra[index] = select.value; renderProjectionPanel(panel, payload, projections, state); Charts.redrawAll(); });
+      label.append(select);
+      wrap.append(label);
+      panel.append(wrap);
+    }
+
+    panel.append(Charts.line({
+      xs: years, xKind: 'number', yScale: state.log ? 'log' : 'linear', yZero: !state.log, height: 280,
+      xTick: y => (age === null ? 'Year ' : 'Age ') + (age === null ? y : age + y),
+      xLabel: y => (age === null ? 'Year ' + y : 'Age ' + (age + y) + ' (year ' + y + ')'),
+      tableHeading: age === null ? 'Year' : 'Age', tableStep: projection.years > 20 ? 5 : 2,
+      yFormat: compactMoney, valueFormat: money, label: 'Projected value of ' + assetLabel(holding.asset_class),
+      series: fanSeries(projection, basis, state.extra[index])
+    }));
+    const caption = ['The shaded band is the 10th to 90th percentile of simulated paths under the base scenario; the line inside is the median.'
+      + (state.log ? ' The vertical axis is logarithmic.' : '')];
+    if (projection.replay) caption.push('Real history: the worst start (' + projection.replay.worst[0] + ') ended at ' + money(projection.replay.worst[1])
+      + ' and the best (' + projection.replay.best[0] + ') at ' + money(projection.replay.best[1]) + ' (nominal).');
+    panel.append(textBlock('p', 'chart-caption', caption.join(' ')));
+
+    const details = document.createElement('details');
+    details.className = 'chart-table';
+    details.append(textBlock('summary', '', 'Every method in numbers'));
+    const shown = projection.shown_years;
+    const last = shown[shown.length - 1];
+    const cell = (row, y) => (row['median_y' + y] === undefined ? '—' : [money(row['median_y' + y]), money(row['real_median_y' + y]) + ' real']);
+    details.append(makeTable(
+      ['Method', ...shown.map(y => 'Median, year ' + y), 'Year ' + last + ' range (10th–90th)', 'Ends below start'],
+      projection.table.map(row => ({
+        cells: [row.method, ...shown.map(y => cell(row, y)),
+          row.final_p10 === row.final_p90 ? money(row.final_p10) : money(row.final_p10) + ' – ' + money(row.final_p90),
+          (row.prob_below_start * 100).toFixed(0) + '%']
+      }))
+    ));
+    panel.append(details);
+  });
+
+  const seen = new Set();
+  [...projections.flatMap(projection => Object.entries(projection.skipped || {}).map(([name, reason]) => 'Skipped ' + name + ': ' + reason)),
+    ...projections.flatMap(projection => projection.notes)].forEach(text => {
+    if (seen.has(text)) return;
+    seen.add(text);
+    panel.append(textBlock('p', 'result-note', text));
+  });
+}
+
+function renderResults(payload, analysis, projections) {
+  const body = document.getElementById('resultsBody');
+  const state = { optionIndex: 0, real: false, log: true, extra: {} };
+  const summary = document.createElement('div');
+  summary.append(renderStrategies(payload, analysis));
+  analysis.notes.forEach(text => summary.append(textBlock('p', 'result-note', text)));
+  const backtest = document.createElement('div');
+  renderBacktestPanel(backtest, analysis, state);
+  const projection = document.createElement('div');
+  renderProjectionPanel(projection, payload, projections, state);
+
+  const tabs = [['Summary', summary], ['Backtest', backtest], ['Projection', projection]];
+  const bar = document.createElement('div');
+  bar.className = 'tabs';
+  bar.setAttribute('role', 'tablist');
+  const buttons = tabs.map(([label, panel], index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tab';
+    button.setAttribute('role', 'tab');
+    button.textContent = label;
+    button.addEventListener('click', () => select(index));
+    bar.append(button);
+    panel.setAttribute('role', 'tabpanel');
+    return button;
+  });
+  function select(active) {
+    tabs.forEach(([, panel], index) => { panel.hidden = index !== active; buttons[index].setAttribute('aria-selected', String(index === active)); });
+    Charts.redrawAll();
+  }
+  body.replaceChildren(bar, ...tabs.map(([, panel]) => panel));
+  select(0);
+  document.getElementById('resultsStale').hidden = true;
+  resultsSection.hidden = false;
+}
+
+function hideResults() {
+  resultsSection.hidden = true;
+  document.getElementById('resultsBody').replaceChildren();
+}
+
+async function runAnalysis() {
+  if (!validate()) return;
+  const button = document.getElementById('run');
+  button.disabled = true;
+  setText('status', 'Running analysis…');
+  const payload = collectInputs();
+  const years = projectionYears(payload.client);
+  const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
+  try {
+    const [analysis, ...projections] = await Promise.all([
+      postJson('/api/analyze', payload),
+      ...payload.current_holdings.map(holding => postJson('/api/project', {
+        asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
+      }))
+    ]);
+    renderResults(payload, analysis, projections);
+    setText('status', 'Analysis complete.');
+    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    setText('status', error && error.name === 'TypeError' ? BACKEND_HINT : 'Analysis failed: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+// --- analysis end
+
 function createField([key, labelText, type, required = false]) {
   const label = document.createElement('label');
   label.className = 'field';
@@ -717,6 +1116,7 @@ function applyDraft(draft) {
   document.getElementById('piTabs').replaceChildren();
   proposedSection.hidden = true;
   continuePiRow.hidden = false;
+  hideResults();
   holdingNumber = 0;
   Object.entries(draft.client).forEach(([name, value]) => {
     const field = document.querySelector('#identity [name="' + name + '"], #income [name="' + name + '"]');
@@ -746,6 +1146,7 @@ document.getElementById('importLoad').addEventListener('click', () => {
   const group = importGroups[Number(document.getElementById('importSelect').value)];
   if (group) loadGroup(group);
 });
+document.getElementById('run').addEventListener('click', runAnalysis);
 document.getElementById('continuePi').addEventListener('click', () => {
   if (!holdings.children.length) {
     setText('status', 'Add at least one current holding before continuing.');
@@ -774,6 +1175,7 @@ form.addEventListener('input', event => {
     if (event.target.name === 'asset_class') refreshProposedTitle(section);
   } else if (section && event.target.name === 'asset_class') refreshTitle(section);
   setText('status', '');
+  if (!resultsSection.hidden) document.getElementById('resultsStale').hidden = false;
   changed();
 });
 document.getElementById('clear').addEventListener('click', () => {
@@ -789,6 +1191,7 @@ document.getElementById('clear').addEventListener('click', () => {
   proposedSection.hidden = true;
   continuePiRow.hidden = false;
   continueRow.hidden = false;
+  hideResults();
   pendingDraft = null;
   document.getElementById('restore').hidden = true;
   try { localStorage.removeItem(DRAFT_KEY); } catch (error) { /* ignore */ }
