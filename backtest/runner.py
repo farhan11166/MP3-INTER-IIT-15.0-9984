@@ -274,6 +274,11 @@ def load_clients(path: Path) -> list[Client]:
         raise ValueError("Input must be a .csv or .json file")
     with path.open(encoding="utf-8-sig") as stream:
         data = json.load(stream)
+    return clients_from_data(data)
+
+
+def clients_from_data(data: Record | list[Record]) -> list[Client]:
+    """Build clients from already-parsed browser JSON (one intake object or a list of them)."""
     return [_json_client(item) for item in (data if isinstance(data, list) else [data])]
 
 
@@ -378,7 +383,7 @@ def evaluate_client(
     client: Client, market: MarketData, start: date, end: date, *,
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24, row_offset: int = 0,
     max_drawdown_increase: float = 0.0, risk_free_rate: float = RISK_FREE_RATE,
-    window_rows: list[Record] | None = None,
+    window_rows: list[Record] | None = None, series: list[Record] | None = None,
 ) -> tuple[list[Record], list[Record]]:
     """Evaluate all proposals on a common date window and starting budget."""
     budget = max(
@@ -405,6 +410,10 @@ def evaluate_client(
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
         if window_rows is not None:
             window_rows.extend(_window_rows(client, proposal, test, strategies, risk_free_rate))
+        if series is not None:  # daily net portfolio values, for charts
+            series.append({"persona_id": client.persona_id, "option_id": proposal.option_id,
+                           "option_name": proposal.name, "dates": test.dates,
+                           **{strategy: test.portfolios[strategy].values for strategy in strategies}})
         projections = {strategy: _project(client, test.portfolios[strategy]) for strategy in strategies}
         wealth_by_age = {
             f"{strategy.lower()}_wealth_by_eval_age": json.dumps(

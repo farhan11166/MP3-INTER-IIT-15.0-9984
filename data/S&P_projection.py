@@ -13,7 +13,9 @@ Output: 6 PNG charts + 5 CSVs in outputs/:
 Method for the projection: stationary block bootstrap (Politis & Romano, 1994) of
 historical MONTHLY log returns, with automatic optimal block-length verification
 (Patton, Politis, & White, 2009) and exact horizon-median CAGR targeting to eliminate
-finite-sample negative skewness bias. Everything is PRICE-ONLY (no dividends).
+finite-sample negative skewness bias. Each path also draws its own long-run mean around the
+target (parameter uncertainty, SE = monthly vol / sqrt(n months), about 2.4% a year).
+Everything is PRICE-ONLY (no dividends).
 """
 import numpy as np
 import pandas as pd
@@ -34,6 +36,9 @@ N_PATHS = 10000
 HORIZON_YEARS = 20          # 2026 -> 2046
 MEAN_BLOCK = 12             # mean bootstrap block length, in months
 EXACT_MEDIAN_TARGET = True  # recenter cumulative log-returns so 20y median CAGR == target g
+# Parameter uncertainty: the true long-run mean is only known to about sigma / sqrt(n).
+# Each simulated path draws its own monthly mean offset ~ N(0, se), se = monthly_vol / sqrt(n_months).
+MEAN_UNCERTAINTY = True
 
 # Scenario = target MEDIAN price CAGR. None = resample history with its own drift.
 SCENARIOS = {
@@ -245,15 +250,24 @@ def max_drawdown_paths(paths):
     return dds.min(axis=1)
 
 
-def simulate(log_r, start, g, n_paths, n_steps, rng, exact_median=True):
+def mean_standard_error(r):
+    """Standard error of the average monthly log return: sample std / sqrt(n months)."""
+    return float(np.std(r, ddof=1) / np.sqrt(len(r)))
+
+
+def simulate(log_r, start, g, n_paths, n_steps, rng, exact_median=True, mean_se=0.0):
     """Simulate paths via stationary block bootstrap.
     FIX 2: Uses common random numbers (or passed rng) and optionally recenters
     the cumulative horizon median so negative skewness doesn't bias median CAGR above g.
+    mean_se > 0 adds parameter uncertainty: each path gets its own monthly mean offset
+    drawn from N(0, mean_se). The bootstrap shocks are drawn first, so they are unchanged.
     """
     r = log_r.values.copy()
     target_monthly_log = np.log1p(g) / 12.0 if g is not None else r.mean()
     r_shifted = r - r.mean() + target_monthly_log
     samp = stationary_bootstrap(r_shifted, n_paths, n_steps, MEAN_BLOCK, rng)
+    if mean_se > 0:
+        samp = samp + rng.normal(0.0, mean_se, size=(n_paths, 1))
 
     if exact_median:
         # Skewness of monthly blocks causes median(sum(samp)) > mean(sum(samp)).
@@ -268,6 +282,9 @@ def simulate(log_r, start, g, n_paths, n_steps, rng, exact_median=True):
 
 
 n_steps = HORIZON_YEARS * 12
+MEAN_SE_MONTHLY = mean_standard_error(lr.values)
+print(f"Average-return uncertainty: monthly SE {MEAN_SE_MONTHLY:.4%} = {MEAN_SE_MONTHLY * 12:.2%} a year "
+      f"({'applied' if MEAN_UNCERTAINTY else 'off'})")
 start = px.iloc[-1]
 dates = pd.date_range(px.index[-1], periods=n_steps + 1, freq=pd.DateOffset(months=1))
 
@@ -275,7 +292,8 @@ dates = pd.date_range(px.index[-1], periods=n_steps + 1, freq=pd.DateOffset(mont
 sims = {}
 for k, g in SCENARIOS.items():
     rng_scen = np.random.default_rng(SEED)
-    sims[k] = simulate(lr, start, g, N_PATHS, n_steps, rng_scen, exact_median=EXACT_MEDIAN_TARGET)
+    sims[k] = simulate(lr, start, g, N_PATHS, n_steps, rng_scen, exact_median=EXACT_MEDIAN_TARGET,
+                       mean_se=MEAN_SE_MONTHLY if MEAN_UNCERTAINTY else 0.0)
 
 rows = []
 for k, P in sims.items():
@@ -403,6 +421,11 @@ for yr in range(1996, 2017):
 
     S_raw = stationary_bootstrap(raw_vals, 2000, H * 12, MEAN_BLOCK, rng2).sum(axis=1)
     S_shrunk = stationary_bootstrap(shrunk_vals, 2000, H * 12, MEAN_BLOCK, rng2).sum(axis=1)
+    # Same bootstraps plus a per-path mean offset, using only data available at the origin.
+    se_past = mean_standard_error(raw_vals)
+    offset = rng2.normal(0.0, se_past * H * 12, size=S_raw.shape)
+    S_raw_unc = S_raw + offset
+    S_shrunk_unc = S_shrunk + offset
     real = fut.values[:H * 12].sum()
     cal.append({
         "origin": yr,
@@ -410,17 +433,25 @@ for yr in range(1996, 2017):
         "realised_10y_logret": real,
         "pit_raw_history": (S_raw < real).mean(),
         "pit_shrunk_5.5pct": (S_shrunk < real).mean(),
+        "pit_raw_history_unc": (S_raw_unc < real).mean(),
+        "pit_shrunk_5.5pct_unc": (S_shrunk_unc < real).mean(),
     })
 
 cal = pd.DataFrame(cal)
 cal.to_csv(OUT / "calibration_check.csv", index=False, float_format="%.4f")
 pit_raw = cal["pit_raw_history"]
 pit_sh = cal["pit_shrunk_5.5pct"]
+pit_raw_u = cal["pit_raw_history_unc"]
+pit_sh_u = cal["pit_shrunk_5.5pct_unc"]
 print(f"\nWalk-Forward Calibration ({len(cal)} overlapping 10y windows, 1996-2015 origins):")
 print(f"  - Raw History Drift   : inside 10-90% band {((pit_raw >= .1) & (pit_raw <= .9)).mean():.0%} (ideal 80%), "
       f"inside 5-95% {((pit_raw >= .05) & (pit_raw <= .95)).mean():.0%} (ideal 90%), mean PIT {pit_raw.mean():.2f}")
 print(f"  - Shrunk Drift (5.5%) : inside 10-90% band {((pit_sh >= .1) & (pit_sh <= .9)).mean():.0%} (ideal 80%), "
       f"inside 5-95% {((pit_sh >= .05) & (pit_sh <= .95)).mean():.0%} (ideal 90%), mean PIT {pit_sh.mean():.2f}")
+print(f"  - Raw + mean uncertainty    : inside 10-90% band {((pit_raw_u >= .1) & (pit_raw_u <= .9)).mean():.0%} (ideal 80%), "
+      f"inside 5-95% {((pit_raw_u >= .05) & (pit_raw_u <= .95)).mean():.0%} (ideal 90%), mean PIT {pit_raw_u.mean():.2f}")
+print(f"  - Shrunk + mean uncertainty : inside 10-90% band {((pit_sh_u >= .1) & (pit_sh_u <= .9)).mean():.0%} (ideal 80%), "
+      f"inside 5-95% {((pit_sh_u >= .05) & (pit_sh_u <= .95)).mean():.0%} (ideal 90%), mean PIT {pit_sh_u.mean():.2f}")
 
 # Fig 6: Walk-forward PIT calibration diagnostic chart
 fig, a = plt.subplots(figsize=(10, 4.5))
@@ -431,6 +462,10 @@ a.plot(cal["origin"], cal["pit_raw_history"], marker="o", color=RED, lw=1.8,
        label=f"Raw Historical Drift (5-95% cov: {((pit_raw >= .05) & (pit_raw <= .95)).mean():.0%})")
 a.plot(cal["origin"], cal["pit_shrunk_5.5pct"], marker="s", color=BLUE, lw=1.8, ls="-.",
        label=f"Bayes-Stein Shrunk Drift (5-95% cov: {((pit_sh >= .05) & (pit_sh <= .95)).mean():.0%})")
+a.plot(cal["origin"], cal["pit_raw_history_unc"], marker="o", color=RED, lw=1.2, ls=":", alpha=0.7,
+       label=f"Raw + mean uncertainty (5-95% cov: {((pit_raw_u >= .05) & (pit_raw_u <= .95)).mean():.0%})")
+a.plot(cal["origin"], cal["pit_shrunk_5.5pct_unc"], marker="s", color=BLUE, lw=1.2, ls=":", alpha=0.7,
+       label=f"Shrunk + mean uncertainty (5-95% cov: {((pit_sh_u >= .05) & (pit_sh_u <= .95)).mean():.0%})")
 a.set_ylim(-0.03, 1.03)
 a.set_xlabel("Forecast Origin Year (evaluating subsequent 10-year realized return)")
 a.set_ylabel("Realized Return Percentile (PIT)")

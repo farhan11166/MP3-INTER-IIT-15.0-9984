@@ -1,0 +1,39 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "P104",
+    "persona_name": "Retiring next year, current portfolio only",
+    "current_age": 66,
+    "retirement_age": 67,
+    "eval_ages": [
+      67,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 3,
+    "state_code": "TX",
+    "filing_status": "MFJ",
+    "current_earned_income": 60000,
+    "other_retire_income": 35000,
+    "annual_income_need": 55000,
+    "min_liquidity_buffer": 40000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "No proposal yet: shows the current portfolio alone."
+  },
+  "current_holdings": [
+    {
+      "asset_class": "EQUITY_ETF",
+      "current_market_value": 500000,
+      "holding_id": "h1"
+    },
+    {
+      "asset_class": "EQUITY_MUTUAL_FUND",
+      "current_market_value": 100000,
+      "holding_id": "h2"
+    }
+  ],
+  "proposed_options": []
+}
