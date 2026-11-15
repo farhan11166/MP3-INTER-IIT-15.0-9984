@@ -453,9 +453,9 @@ function renderBacktestPanel(panel, analysis, state) {
 }
 
 const EXTRA_CURVES = [
-  ['stress_dotcom', 'A dot-com style fall first'], ['stress_gfc', 'A 2008-style fall first'],
-  ['stress_covid', 'A COVID-style fall first'], ['stress_rates2022', 'A 2022-style fall first'],
-  ['replay_history', 'Historical replay (median)']
+  ['stress_dotcom', 'A dot-com style fall first', 'Dot-com fall'], ['stress_gfc', 'A 2008-style fall first', '2008-style fall'],
+  ['stress_covid', 'A COVID-style fall first', 'COVID-style fall'], ['stress_rates2022', 'A 2022-style fall first', '2022-style fall'],
+  ['replay_history', 'Historical replay (median)', 'Historical replay']
 ];
 
 function fanSeries(projection, basis, extra) {
@@ -477,8 +477,8 @@ function fanSeries(projection, basis, extra) {
       .filter(([name]) => curves[name])
       .forEach(([name, label, color]) => out.push({ id: name, name: label, shortName: label, color, values: pick(name, 50), endLabel: true }));
   }
-  const extraLabel = (EXTRA_CURVES.find(([name]) => name === extra) || [])[1];
-  if (extra && curves[extra]) out.push({ id: extra, name: extraLabel, shortName: extraLabel.split(' ').slice(0, 3).join(' '), color: 'var(--series-5)', values: pick(extra, 50), endLabel: true });
+  const [, extraLabel, extraShort] = EXTRA_CURVES.find(([name]) => name === extra) || [];
+  if (extra && curves[extra]) out.push({ id: extra, name: extraLabel, shortName: extraShort, color: 'var(--series-5)', values: pick(extra, 50), endLabel: true });
   return out;
 }
 

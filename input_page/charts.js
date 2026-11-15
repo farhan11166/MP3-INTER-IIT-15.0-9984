@@ -47,7 +47,12 @@
     const norm = raw / magnitude;
     const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * magnitude;
     const ticks = [];
-    for (let k = Math.floor(min / step); k * step <= max + step * 0.5; k += 1) ticks.push(Number((k * step).toPrecision(12)));
+    // From the last tick at or below the minimum to the first tick at or above the maximum,
+    // so the axis always covers every value.
+    for (let k = Math.floor(min / step); ; k += 1) {
+      ticks.push(Number((k * step).toPrecision(12)));
+      if (k * step >= max) break;
+    }
     return ticks;
   }
 
@@ -245,7 +250,12 @@
       labelled.map(item => ({ item, y: sy(item.values[xs.length - 1]) })).sort((a, b) => a.y - b.y).forEach(({ item, y }) => {
         if (!room || y - lastY < 14) return;
         lastY = y;
-        svgEl('text', { x: right + 10, y: y + 4, class: 'chart-end-label' }, svg).textContent = item.shortName || item.name;
+        const full = item.shortName || item.name;
+        const maxChars = Math.max(6, Math.floor((END_LABEL_ROOM - 14) / 6));  // about 6px a character at 11px
+        const text = full.length > maxChars ? full.slice(0, maxChars - 1) + '…' : full;
+        const label = svgEl('text', { x: right + 10, y: y + 4, class: 'chart-end-label' }, svg);
+        label.textContent = text;
+        if (text !== full) svgEl('title', {}, label).textContent = full;
       });
 
       const guide = svgEl('line', { y1: top, y2: bottom, class: 'chart-guide' }, svg);
