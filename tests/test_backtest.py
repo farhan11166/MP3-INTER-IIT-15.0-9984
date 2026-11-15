@@ -3,6 +3,7 @@
 import csv
 import json
 import math
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 
 from backtest import market_data, prototype
 from backtest.engine import (
-    Holding, Sleeve, breakeven_years, cagr, empirical_breakeven, max_drawdown,
+    Holding, Sleeve, break_even_deadline, breakeven_years, cagr, empirical_breakeven, max_drawdown,
     metrics, run_backtest, sortino_ratio,
 )
 from backtest.market_data import ASSET_CLASS_PROXIES, MarketData, PriceSeries, fixed_rate_series, load_local_sp500_csv
@@ -302,3 +303,107 @@ def test_checked_in_legacy_json_without_proposal(cached_market, tmp_path):
     assert rows[0]["net_wealth_age_60_nominal"]
     assert rows[0]["net_wealth_age_60_real"]
     assert decisions[0]["pi_results_row"] == ""
+
+
+def test_sortino_hurdle_accrues_over_the_days_each_return_spans():
+    dates = [START + timedelta(days=i) for i in range(400)]
+    dates = [day for day in dates if day.weekday() < 5]
+
+    def riskless(rate, guaranteed=False):
+        prices = fixed_rate_series(dates, rate)
+        return metrics(dates, [prices[day] for day in dates], guaranteed=guaranteed).sortino_ratio_10yr
+
+    # A riskless rate above the 3.5% hurdle never falls short of it, weekends included.
+    assert riskless(0.042) is None and riskless(0.043) is None and riskless(0.0351) is None
+    assert riskless(0.042, guaranteed=True) == 5
+    # Below the hurdle it falls short every day, however small the gap.
+    assert riskless(0.0325) < 0 and riskless(0.034) < 0
+    with pytest.raises(ValueError):
+        sortino_ratio([0.01, 0.02], days=[1])
+
+
+def test_retired_client_measures_break_even_against_the_planning_horizon(cached_market):
+    old = Holding("EQUITY_MUTUAL_FUND", 300_000, ticker="VFIAX", expense_ratio=0.015)
+    sleeve = Sleeve("fee_cut", old, replace(old, expense_ratio=0.0003), "LIQUIDATE_AND_REBUY", tx_flat_fee=10)
+
+    def reason(age, retirement, **options):
+        return run_backtest([sleeve], cached_market, START, END, current_age=age,
+                            retirement_age=retirement, **options).decisions[0].reason
+
+    assert reason(60, 65) == "approved"
+    # A 10 dollar ticket is recovered within days; being retired must not make that too slow.
+    assert reason(72, 72) == reason(72, 65) == "approved"
+    assert reason(72, 72, planning_end_age=72) == "break_even_exceeds_limit"
+    assert break_even_deadline(64, 65, 90) == 1
+    assert break_even_deadline(65, 65, 90) == 25
+    assert break_even_deadline(95, 65, 90) == 0
+
+
+def test_guaranteed_income_is_drawn_from_the_contract_that_pays_it():
+    plan = dict(current_age=72, retirement_age=72, eval_ages=[72, 90], annual_income_need=38_000,
+                other_retire_income=32_000, inflation_assumption=0.02)
+    annuity = project_retirement(500_000, 0.042, guaranteed_annuity_income=21_000,
+                                 guaranteed_principal=500_000, guaranteed_cagr=0.042, **plan)
+    account = project_retirement(500_000, 0.042, **plan)
+    # While the contract has value, its income is a withdrawal like any other.
+    assert annuity.snapshots[90] == pytest.approx(account.snapshots[90])
+    assert annuity.snapshots[90] < 500_000 * 1.042 ** 18
+    assert annuity.withdrawals[72] == pytest.approx(6_000)
+    # A contract inside a larger portfolio changes who pays the income, not how wealth grows.
+    mixed = project_retirement(700_000, 0.08, guaranteed_annuity_income=3_000,
+                               guaranteed_principal=100_000, guaranteed_cagr=0.03, **plan)
+    assert mixed.snapshots[90] == pytest.approx(project_retirement(700_000, 0.08, **plan).snapshots[90])
+    # Once the contract is spent the insurer keeps paying, so spending stays funded.
+    spent = project_retirement(100, 0, current_age=60, retirement_age=60, eval_ages=[60, 61, 62, 63],
+                               annual_income_need=60, guaranteed_annuity_income=60, guaranteed_principal=100)
+    assert [spent.snapshots[age] for age in (60, 61, 62, 63)] == [100, 40, 0, 0]
+    assert [spent.withdrawals[age] for age in (60, 61, 62)] == [60, 40, 0]
+    assert spent.survival_prob_age_90 == 1
+    # Spending above the guarantee uses up the contract and then goes unfunded.
+    over = project_retirement(100, 0, current_age=60, retirement_age=60, eval_ages=[61],
+                              annual_income_need=80, guaranteed_annuity_income=60, guaranteed_principal=100)
+    assert over.snapshots[61] == 20 and over.first_unfunded_age == 61
+    with pytest.raises(ValueError):
+        project_retirement(100, 0, current_age=60, retirement_age=60, guaranteed_principal=101)
+
+
+def test_portfolio_separates_the_guaranteed_contract_for_projection(cached_market, tmp_path):
+    annuity = Holding("FIXED_ANNUITY", 100_000, fixed_rate=0.03, guaranteed=True)
+    fund = Holding("EQUITY_MUTUAL_FUND", 300_000)
+    test = run_backtest([Sleeve("a", annuity, annuity), Sleeve("f", fund, fund)],
+                        cached_market, START, END, current_age=50, retirement_age=60)
+    current = test.portfolios["CI"]
+    assert current.guaranteed_principal == 100_000
+    assert current.guaranteed_cagr == pytest.approx(0.03)
+    assert current.projection_cagr == pytest.approx((100_000 * 0.03 + 300_000 * 0.06) / 400_000)
+    # P004 holds only a 4.2% lifetime annuity: its age-90 value is the contract after
+    # paying the spending gap, not the untouched contract plus free income.
+    rows, _ = _run(ROOT / "data" / "sample_clients.csv", tmp_path / "out", cached_market.cache_dir)
+    p004 = next(row for row in rows if row["persona_id"] == "P004")
+    expected = project_retirement(500_000, 0.042, current_age=72, retirement_age=72, eval_ages=[90],
+                                  annual_income_need=38_000, other_retire_income=32_000,
+                                  inflation_assumption=0.02).snapshots[90]
+    assert float(p004["net_wealth_age_90_nominal"]) == pytest.approx(expected, rel=1e-6)
+    assert float(p004["implied_withdrawal_rate_age_80"]) > 0
+
+
+def test_linked_sale_and_purchase_are_judged_as_one_reallocation(cached_market):
+    fund = Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="VFIAX", expense_ratio=0.02)
+    cheaper = Holding("EQUITY_MUTUAL_FUND", 25_000, ticker="FNCMX")
+    sleeves = [Sleeve("h1", fund, replace(fund, value=25_000), "REBALANCE"),
+               Sleeve("new", Holding("OTHER", 0), cheaper, "REBALANCE")]
+    test = run_backtest(sleeves, cached_market, START, END, current_age=50, retirement_age=60)
+    # Judged alone, the sale only loses invested money and the purchase has nothing to pay for it.
+    assert [(d.reason, d.evaluated_with) for d in test.decisions] == [("approved", "h1|new")] * 2
+    assert test.decisions[0].keep_metrics == test.decisions[1].keep_metrics
+    assert test.portfolios["RI"] == test.portfolios["PI"]
+    assert test.portfolios["RI"].values[-1] > test.portfolios["CI"].values[-1]
+    # A reallocation that cannot earn back its costs in time is rejected as a whole.
+    costly = [replace(sleeves[0], current=replace(fund, exit_charge=0.2)), sleeves[1]]
+    test = run_backtest(costly, cached_market, START, END, current_age=50, retirement_age=52)
+    assert [d.reason for d in test.decisions] == ["break_even_exceeds_limit"] * 2
+    assert test.decisions[0].friction.total == pytest.approx(5_000) and test.decisions[1].friction.total == 0
+    assert test.portfolios["RI"] == test.portfolios["CI"]
+    # Selling to cash, or buying with new money, moves nothing between sleeves.
+    alone = run_backtest(sleeves[:1], cached_market, START, END, current_age=50, retirement_age=60)
+    assert alone.decisions[0].evaluated_with == ""

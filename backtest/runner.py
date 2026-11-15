@@ -16,8 +16,8 @@ from typing import Any, Sequence
 
 from .engine import (
     HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, Portfolio, Sleeve,
-    breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
-    sortino_ratio, years_ago,
+    breakeven_years, cagr, covers_window, dated_returns, empirical_breakeven, max_drawdown,
+    run_backtest, sortino_ratio, years_ago,
 )
 from .market_data import ASSET_CLASS_PROXIES, BACKTEST_DIR, CACHE_DIR, MarketData
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
@@ -35,7 +35,7 @@ RESULT_FIELDS = (
 )
 DECISION_FIELDS = (
     "persona_id", "option_id", "option_name", "ci_results_row", "pi_results_row", "ri_results_row",
-    "sleeve_id", "transition_action", "approve_sleeve", "reason", "current_price_source",
+    "sleeve_id", "transition_action", "approve_sleeve", "reason", "evaluated_with", "current_price_source",
     "proposed_price_source", "start_date", "end_date", "observations", "upfront_friction",
     "breakeven_years", "analytical_breakeven_years", "first_breakeven_date", "first_breakeven_years",
     "sustained_breakeven_date", "sustained_breakeven_years",
@@ -283,11 +283,15 @@ def clients_from_data(data: Record | list[Record]) -> list[Client]:
 
 
 def _project(client: Client, portfolio: Portfolio) -> Projection:
+    total = portfolio.values[0]
     return project_retirement(
-        portfolio.values[0], portfolio.projection_cagr, current_age=client.current_age,
+        total, portfolio.projection_cagr, current_age=client.current_age,
         retirement_age=client.retirement_age, eval_ages=client.eval_ages, annual_income_need=client.income_need,
         other_retire_income=client.other_income, inflation_assumption=client.inflation,
         guaranteed_annuity_income=portfolio.guaranteed_income,
+        # The contracts that pay that income are part of the total, so the income is drawn from them.
+        guaranteed_principal=min(portfolio.guaranteed_principal, total),
+        guaranteed_cagr=portfolio.guaranteed_cagr,
     )
 
 
@@ -359,7 +363,7 @@ def _window_rows(
             if complete:
                 net = [portfolio.values[i] for i in indices]
                 before_drag = [portfolio.before_drag_values[i] for i in indices]
-                returns = [b / a - 1 for a, b in zip(net, net[1:]) if a > 0]
+                returns, spans = dated_returns(dates, net)
                 ci_end = test.portfolios["CI"].values[indices[-1]]
                 row.update(
                     opening_wealth=net[0], ending_wealth=net[-1],
@@ -370,7 +374,7 @@ def _window_rows(
                     net_cagr=cagr(dates, net) if name not in STRESS_WINDOWS else None,
                     max_drawdown=max_drawdown(net),
                     sortino_ratio=sortino_ratio(returns, rf_annual=risk_free_rate,
-                                               guaranteed=portfolio.guaranteed_only),
+                                               guaranteed=portfolio.guaranteed_only, days=spans),
                 )
             if name == "observed" and strategy != "CI":
                 first, sustained = empirical_breakeven(test.dates, test.portfolios["CI"].values, portfolio.values)
@@ -405,6 +409,7 @@ def evaluate_client(
             gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
             funding_budget=budget, comparison_holdings=all_proposed,
             max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate,
+            planning_end_age=max(90, *client.eval_ages),
         )
         baseline = test.portfolios["CI"]
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
@@ -437,6 +442,7 @@ def evaluate_client(
                 "ri_results_row": pi_row + 1 if pi_row is not None else None,
                 "sleeve_id": decision.sleeve_id, "transition_action": decision.action,
                 "approve_sleeve": decision.approve_sleeve, "reason": decision.reason,
+                "evaluated_with": decision.evaluated_with,
                 "current_price_source": decision.current_source, "proposed_price_source": decision.proposed_source,
                 "start_date": test.dates[0], "end_date": test.dates[-1], "observations": len(test.dates),
                 "upfront_friction": decision.friction.total, "breakeven_years": decision.breakeven_years,
