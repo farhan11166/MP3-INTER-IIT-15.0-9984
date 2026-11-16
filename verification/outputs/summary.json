@@ -1,0 +1,31 @@
+{
+  "ticker": "VFIAX",
+  "start": "2025-05-16",
+  "end": "2025-12-31",
+  "observations": 158,
+  "reference_source": "https://advisors.vanguard.com/investments/products/vfiax/vanguard-500-index-fund-admiral-shares",
+  "source_captured": "2026-11-15",
+  "run_utc": "2026-11-15T14:35:32.394392+00:00",
+  "engine_end": 11575.437368994557,
+  "reference_end": 11574.957573491534,
+  "end_gap_dollars": 0.47979550302261487,
+  "largest_gap_bps": -110.32342404358685,
+  "largest_gap_date": "2025-06-24",
+  "missing_dates": 0,
+  "internal_max_gap_dollars": 1.8189894035458565e-12,
+  "reference_max_drawdown": 0.05016107488017607,
+  "engine_max_drawdown": 0.05016099697834797,
+  "reference_volatility": 0.10989528945975682,
+  "engine_volatility": 0.1098978960522436,
+  "verdict": "REVIEW: independent differences need finance sign-off; not full-period certification",
+  "scope": "Independent daily 2025-05-16 to 2025-12-31; annual endpoints 2017-2025. 2016 and earlier daily history not verified.",
+  "assumptions": "Buy and hold; fractional shares; reinvest on Vanguard reinvest dates/prices; no extra fees or investor taxes; fund expenses embedded in NAV.",
+  "sha256": {
+    "backtest\\engine.py": "1b00fef04d4a70a71377534e78946fb9424d54b65db8cd7960f4cb1a74e447cc",
+    "backtest\\market_data.py": "b8f6b47fbc6833ae3b223f7cea2c2212630e81822664caef8f657c7132989279",
+    "backtest\\market_cache\\VFIAX.json": "31d9b61680143338be3d5c9cbe926ac1293dce31a23d6bb616379e54776d0246",
+    "verification\\sources\\vanguard_annual_table.txt": "622a511bd297b8ccc39b8710277f195f5f8d4f737a9895926dfc29107e7468be",
+    "verification\\sources\\vanguard_distributions_table.txt": "1a7d2889429d7837ffca9b5d8fd4086667c3cdf8c90766d4119282a141e9f6ae",
+    "verification\\sources\\vanguard_nav_table.txt": "e8cff5f5debcbbbcd1e223f6bebee95090d2f1f36a036a906c6c6b6c8c96683d"
+  }
+}
