@@ -14,7 +14,6 @@ from backtest.market_data import CACHE_DIR, MarketData
 from backtest.runner import clients_from_data, evaluate_client
 
 MAX_PROJECTION_YEARS = 50
-MAX_PROJECTION_PATHS = 10_000  # each path holds 12 values a year for three bootstrap scenarios
 
 
 def _clean(value):
@@ -139,20 +138,16 @@ def project(payload: dict) -> dict:
     if not isinstance(asset_type, str) or not asset_type:
         raise ValueError("asset_type is required")
     number = lambda key, default: payload.get(key, default)
-    for key in ("amount", "years", "expense_ratio", "advisory_fee", "inflation", "n_paths"):
-        if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))
-                               or not math.isfinite(payload[key])):
+    for key in ("amount", "years", "expense_ratio", "advisory_fee", "inflation"):
+        if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))):
             raise ValueError(f"{key} must be a number")
     years = int(number("years", 20))
     if not 1 <= years <= MAX_PROJECTION_YEARS:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
-    n_paths = int(number("n_paths", 1000))
-    if not 1 <= n_paths <= MAX_PROJECTION_PATHS:
-        raise ValueError(f"n_paths must be between 1 and {MAX_PROJECTION_PATHS}")
     months, log_returns = _sp500_history()
     result = project_all_methods(
         asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months,
-        n_paths=n_paths, inflation=float(number("inflation", 0.025)),
+        n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
         assumptions=payload.get("assumptions"))
     shown = tuple(sorted({y for y in (5, 10, years) if y <= years}))

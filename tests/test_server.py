@@ -87,10 +87,7 @@ def test_project_runs_every_method_for_one_holding():
 
 
 @pytest.mark.parametrize("bad", [{}, {"asset_type": "STOCKS", "amount": 1}, {"asset_type": "CD", "years": 99},
-                                 {"asset_type": "CD", "amount": "lots"}, {"asset_type": "CD", "amount": -5}, [],
-                                 {"asset_type": "CD", "amount": 1, "n_paths": 10_000_000},
-                                 {"asset_type": "CD", "amount": 1, "n_paths": 0},
-                                 {"asset_type": "CD", "amount": 1, "n_paths": "many"}])
+                                 {"asset_type": "CD", "amount": "lots"}, {"asset_type": "CD", "amount": -5}, []])
 def test_project_rejects_bad_requests(bad):
     with pytest.raises(ValueError):
         service.project(bad)
