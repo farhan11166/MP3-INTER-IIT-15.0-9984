@@ -19,3 +19,12 @@ export, but "Run analysis" needs `python -m server`.
 **Projection** (a range-of-outcomes chart for each holding, with a real/nominal switch and a log
 scale). Every chart has a table view and works with the keyboard (arrow keys read values).
 
+## Adding asset histories
+
+The projection has real history for the S&P 500 only. For every other asset type it uses a labelled
+placeholder assumption until you add a file: put one price-history CSV per asset type in
+[`data/history/`](data/history/README.md) (for example `BOND_FUND.csv`), record its source in
+`assets.json`, and run `python -m core.history` to check it loaded. Assets with files are resampled
+together with the S&P 500 on the months they share, so the results keep how they moved together, and
+every result states which basis each holding used.
+
