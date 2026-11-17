@@ -44,15 +44,23 @@ const selectChoices = {
   assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
-  boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']]
+  boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
+  industry: [['', 'Select industry']], // filled from /api/industries
+  stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']]
 };
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
+  ['ticker', 'Stock ticker', 'ticker'],
+  ['industry', 'Industry (ticker not found)', 'industry'],
+  ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
   ['holding_id', 'Holding ID (assigned automatically)', 'id']
 ];
 const proposedFields = [
   ['asset_class', 'Proposed investment type', 'assetclass', true],
+  ['ticker', 'Stock ticker', 'ticker'],
+  ['industry', 'Industry (ticker not found)', 'industry'],
+  ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
   ['replaces', 'Replaces current holding', 'id']
 ];
@@ -161,6 +169,9 @@ function draftFromGroup(group, notes) {
     return {
       holding_id: String(entry.holding_id ?? '').trim(),
       asset_class: known ? asset : '',
+      ticker: known && asset === 'INDIVIDUAL_STOCK' ? String(entry.ticker ?? '').trim() : '',
+      industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
+      stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
       current_market_value: importedValue('money', entry.current_market_value, notes)
     };
   });
@@ -172,6 +183,9 @@ function draftFromGroup(group, notes) {
       return {
         replaces: String(entry.replaces ?? '').trim(),
         asset_class: ASSET_TYPES.some(([code]) => code === asset) ? asset : '',
+        ticker: asset === 'INDIVIDUAL_STOCK' ? String(entry.ticker ?? '').trim() : '',
+        industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
+        stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
         proposed_value: importedValue('money', entry.proposed_value, notes),
         pristine: false
       };
@@ -482,6 +496,14 @@ function fanSeries(projection, basis, extra) {
   return out;
 }
 
+function withStock(request, holding) {
+  if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
+  if (holding.ticker) request.ticker = holding.ticker;
+  if (holding.industry) request.industry = holding.industry;
+  if (holding.stock_size) request.size = holding.stock_size;
+  return request;
+}
+
 function portfolioRequest(payload, years, inflation) {
   const seen = new Set();
   const unique = name => {
@@ -492,11 +514,11 @@ function portfolioRequest(payload, years, inflation) {
   };
   const portfolios = [{
     name: unique('Current (CI)'),
-    holdings: payload.current_holdings.map(h => ({ asset_type: h.asset_class, amount: h.current_market_value }))
+    holdings: payload.current_holdings.map(h => withStock({ asset_type: h.asset_class, amount: h.current_market_value }, h))
   }];
   (payload.proposed_options || []).forEach((option, index) => {
     const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0)
-      .map(h => ({ asset_type: h.asset_class, amount: h.proposed_value }));
+      .map(h => withStock({ asset_type: h.asset_class, amount: h.proposed_value }, h));
     if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), holdings });
   });
   return { years, inflation, scenario: 'base', portfolios };
@@ -688,9 +710,9 @@ async function runAnalysis() {
     const [analysis, portfolioRun, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
-      ...payload.current_holdings.map(holding => postJson('/api/project', {
+      ...payload.current_holdings.map(holding => postJson('/api/project', withStock({
         asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
-      }))
+      }, holding)))
     ]);
     renderResults(payload, analysis, projections, portfolioRun);
     setText('status', 'Analysis complete.');
@@ -713,9 +735,18 @@ function createField([key, labelText, type, required = false]) {
   input.dataset.type = type;
   if (input.tagName === 'SELECT') {
     selectChoices[type].forEach(([value, text]) => input.add(new Option(text, value)));
-  } else if (type === 'text' || type === 'agelist' || type === 'id') {
+  } else if (type === 'text' || type === 'agelist' || type === 'id' || type === 'ticker') {
     input.type = 'text';
-    input.maxLength = 160;
+    input.maxLength = type === 'ticker' ? 20 : 160;
+    if (type === 'ticker') {
+      input.placeholder = 'e.g. AAPL';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      const note = document.createElement('small');
+      note.className = 'ticker-note';
+      label.append(input, note);
+      return label;
+    }
     if (type === 'id') input.readOnly = true;
     if (type === 'agelist') input.placeholder = 'e.g. 60, 70, 80, 90';
   } else {
@@ -757,6 +788,99 @@ function nextHoldingId() {
   return 'h' + (highest + 1);
 }
 
+// --- stock ticker: shown only for an individual stock; checked against the industry map on the backend
+const tickerChecks = new Map();
+
+function lookupTicker(ticker) {
+  if (!tickerChecks.has(ticker)) {
+    tickerChecks.set(ticker, postJson('/api/stock_lookup', { ticker }).catch(error => {
+      tickerChecks.delete(ticker);
+      throw error;
+    }));
+  }
+  return tickerChecks.get(ticker);
+}
+
+function tickerMessage(result, chosen) {
+  if (result.status === 'mapped') {
+    const reg = result.proxy.regression;
+    const betas = Object.entries(reg.betas).map(([name, value]) => name + ' ' + value.toFixed(2)).join(', ');
+    return result.ticker + ' → ' + result.industry + ' (' + result.industry_name + '); ' + betas + '. Projected through this industry.';
+  }
+  const why = { not_found: 'not in the ticker list', no_sic: 'no industry code on file', sic_not_in_49: 'its industry is not one of the 49' };
+  const head = (result.ticker || 'Ticker') + ': ' + (why[result.status] || result.status) + '. ';
+  return head + (chosen ? 'Projected through the ' + chosen + ' industry you picked.'
+    : 'Pick an industry to project it through that industry, or a generic single-stock assumption is used.');
+}
+
+function setField(el, value) {
+  if (el.tagName === 'SELECT' && value && !Array.from(el.options).some(option => option.value === value)) el.add(new Option(value, value));
+  el.value = value;
+}
+
+function fillIndustries(select) {
+  const keep = select.value;
+  select.replaceChildren();
+  selectChoices.industry.forEach(([value, text]) => select.add(new Option(text, value)));
+  select.value = keep;
+}
+
+// the 49 industries and the size volatilities come from the backend, so the page never hard-codes them
+postJson('/api/industries', {}).then(data => {
+  selectChoices.industry = [['', 'Select industry'], ...data.industries.map(([tag, name]) => [tag, tag + ' — ' + name])];
+  const label = { large: 'Large (default)', mid: 'Mid-size', small: 'Small' };
+  selectChoices.stocksize = [['', label.large + ', ' + Math.round(data.sizes.large * 100) + '% company-specific volatility'],
+    ...['mid', 'small'].map(name => [name, label[name] + ', ' + Math.round(data.sizes[name] * 100) + '% company-specific volatility'])];
+  document.querySelectorAll('select[name="industry"]').forEach(fillIndustries);
+  document.querySelectorAll('select[name="stock_size"]').forEach(select => {
+    const keep = select.value;
+    select.replaceChildren();
+    selectChoices.stocksize.forEach(([value, text]) => select.add(new Option(text, value)));
+    select.value = keep;
+  });
+}).catch(() => { /* backend not running: the industry list stays empty until the page is reloaded */ });
+
+function syncTicker(fields) {
+  const get = name => fields.querySelector('[name="' + name + '"]');
+  const input = get('ticker');
+  const industry = get('industry');
+  const size = get('stock_size');
+  const tickerLabel = input.closest('label');
+  const note = tickerLabel.querySelector('.ticker-note');
+  const isStock = get('asset_class').value === 'INDIVIDUAL_STOCK';
+  tickerLabel.hidden = !isStock;
+  // industry and company size are only for a stock the ticker list cannot place
+  industry.closest('label').hidden = size.closest('label').hidden = true;
+  if (!isStock) {
+    input.value = industry.value = size.value = '';
+    note.textContent = '';
+    return;
+  }
+  const ticker = input.value.trim();
+  if (!ticker) {
+    industry.value = size.value = '';
+    note.textContent = 'Optional. Enter the ticker to project this stock through its industry.';
+    return;
+  }
+  note.textContent = 'Checking…';
+  lookupTicker(ticker).then(result => {
+    if (input.value.trim() !== ticker) return;
+    const mapped = result.status === 'mapped';
+    if (mapped) industry.value = size.value = '';
+    industry.closest('label').hidden = size.closest('label').hidden = mapped;
+    note.textContent = tickerMessage(result, industry.value);
+  }, error => {
+    if (input.value.trim() === ticker) note.textContent = error && error.name === 'TypeError' ? BACKEND_HINT : error.message;
+  });
+}
+
+function wireTicker(fields) {
+  fields.querySelector('[name="asset_class"]').addEventListener('change', () => syncTicker(fields));
+  fields.querySelector('[name="ticker"]').addEventListener('change', () => { syncTicker(fields); changed(); });
+  fields.querySelector('[name="industry"]').addEventListener('change', () => syncTicker(fields));
+  syncTicker(fields);
+}
+
 function addHolding(assetClass = '', values = null) {
   holdingNumber += 1;
   const section = document.createElement('div');
@@ -782,10 +906,11 @@ function addHolding(assetClass = '', values = null) {
   holdings.append(section);
   const named = name => fields.querySelector('[name="' + name + '"]');
   if (values) {
-    Object.entries(values).forEach(([name, value]) => { if (named(name)) named(name).value = value; });
+    Object.entries(values).forEach(([name, value]) => { if (named(name)) setField(named(name), value); });
   } else {
     named('asset_class').value = assetClass;
   }
+  wireTicker(fields);
   if (!named('holding_id').value) named('holding_id').value = nextHoldingId();
   refreshTitle(section);
   if (!values) {
@@ -800,7 +925,7 @@ function currentById() {
     const id = section.querySelector('[name="holding_id"]').value;
     if (!id) return;
     const amount = section.querySelector('[name="current_market_value"]').value;
-    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, value: amount });
+    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, ticker: section.querySelector('[name="ticker"]').value, industry: section.querySelector('[name="industry"]').value, stock_size: section.querySelector('[name="stock_size"]').value, value: amount });
   });
   return map;
 }
@@ -933,9 +1058,10 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   addFields(fields, proposedFields);
   row.append(heading, fields);
   container.append(row);
-  ['asset_class', 'proposed_value', 'replaces'].forEach(name => {
-    if (values[name] !== undefined) fields.querySelector('[name="' + name + '"]').value = values[name];
+  ['asset_class', 'ticker', 'industry', 'stock_size', 'proposed_value', 'replaces'].forEach(name => {
+    if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
+  wireTicker(fields);
   refreshProposedTitle(row);
   if (focus) {
     changed();
@@ -956,11 +1082,15 @@ function syncProposed() {
       kept.add(id);
       if (row.dataset.pristine === '1') {
         row.querySelector('[name="asset_class"]').value = current.get(id).asset_class;
+        row.querySelector('[name="ticker"]').value = current.get(id).ticker;
+        setField(row.querySelector('[name="industry"]'), current.get(id).industry);
+        row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
         row.querySelector('[name="proposed_value"]').value = current.get(id).value;
+        syncTicker(row.querySelector('.fields'));
       }
     });
     current.forEach((entry, id) => {
-      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, proposed_value: entry.value }, { pristine: true });
+      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, industry: entry.industry, stock_size: entry.stock_size, proposed_value: entry.value }, { pristine: true });
     });
     Array.from(container.children).forEach(refreshProposedTitle);
   });

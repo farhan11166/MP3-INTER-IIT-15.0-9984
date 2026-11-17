@@ -25,7 +25,8 @@ MAX_BODY = 1_000_000
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".json": "application/json", ".ico": "image/x-icon"}
 ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
-          "/api/project_portfolios": service.project_portfolios}
+          "/api/project_portfolios": service.project_portfolios,
+          "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries}
 
 
 class Handler(BaseHTTPRequestHandler):

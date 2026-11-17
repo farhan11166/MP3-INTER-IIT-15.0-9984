@@ -149,6 +149,7 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     if asset_class not in ASSET_CLASS_PROXIES:
         raise ValueError(f"Unknown asset class: {asset_class!r}")
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
+    industry = _text(row, "industry") or None
     if default and asset_class == default.asset_class and (ticker is None or ticker == default.ticker):
         base = default
     else:
@@ -177,6 +178,7 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
         fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
         payout_rate=base.payout_rate if payout is None else payout,
         expense_in_price=_flag(row, "expense_in_price", base.expense_in_price),
+        industry=industry or base.industry,
     )
 
 
