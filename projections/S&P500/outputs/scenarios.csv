@@ -1,0 +1,4 @@
+target_basis,dividend_source,scenario,key,target_sp500,source
+price,none: price-only input (no total-return CSV supplied),Low drift (3.5% price CAGR),low,0.035,Original illustrative assumption (unsourced). Cross-check: Vanguard Dec 2025 ~4%-5% total minus ~1.1% yield = 2.9%-3.9% price
+price,none: price-only input (no total-return CSV supplied),Base drift (5.5% price CAGR),base,0.055,Original illustrative assumption (unsourced). Cross-check: JPM 2026 LTCMA 6.7% minus ~1.1% yield = 5.6% price
+price,none: price-only input (no total-return CSV supplied),Historical drift (as-is),historical,,Sample mean of the resampled history

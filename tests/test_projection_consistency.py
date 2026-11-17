@@ -1,0 +1,124 @@
+"""Keeps core/asset_projection.py (used by the server) in step with projections/S&P500/sp_projection."""
+import csv
+import inspect
+import re
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from core import asset_projection as core
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_DIR = ROOT / "projections" / "S&P500"
+BASELINE = PACKAGE_DIR / "baseline"
+CSV_PATH = ROOT / "data" / "S&P_500_Historical_Data.csv"
+
+
+@pytest.fixture(scope="module")
+def sp():
+    """The research package's calendar and config (needs pandas); skipped if it cannot be imported."""
+    pytest.importorskip("pandas")
+    sys.path.insert(0, str(PACKAGE_DIR))
+    try:
+        from sp_projection import config, trading_calendar
+    except ImportError as error:
+        pytest.skip(f"sp_projection not importable here: {error}")
+    finally:
+        sys.path.remove(str(PACKAGE_DIR))
+    return config, trading_calendar
+
+
+# ----------------------------- is the last month finished? ---------------------------------
+CASES = [  # (last data date, is the month complete?)
+    (date(2026, 10, 30), True),   # Friday; 31 Oct is a Saturday
+    (date(2026, 11, 11), False),  # Wednesday, mid-month
+    (date(2026, 11, 27), False),  # Friday; Monday 30 Nov is a trading day
+    (date(2027, 3, 29), False),   # Monday; the old "+3 days" rule called March finished
+    (date(2027, 4, 29), False),   # Thursday; Friday 30 Apr is still to come
+    (date(2026, 12, 31), True),   # calendar month-end
+    # Known limitation: holidays are ignored, so a finished month is dropped when its last weekday
+    # is a market holiday. It costs one return out of about 440.
+    (date(2027, 5, 28), False),   # Friday; Monday 31 May is Memorial Day
+    (date(2018, 3, 29), False),   # Thursday; Friday 30 Mar was Good Friday
+]
+
+
+@pytest.mark.parametrize("last,complete", CASES)
+def test_month_completeness_rule(last, complete):
+    assert core.month_is_complete(last) is complete
+
+
+def test_never_keeps_an_unfinished_month_and_rarely_drops_a_finished_one(sp):
+    """Against the package's NYSE calendar, over every possible last date from 1990 to 2030."""
+    _, calendar = sp
+    start, end = date(1990, 1, 1), date(2030, 12, 31)
+    sessions = {ts.date() for ts in calendar.nyse_sessions(start, end, "fallback")[0]}
+    kept_unfinished, dropped_finished, total = [], [], 0
+    for i in range((end - start).days + 1):
+        day = start + timedelta(days=i)
+        if day not in sessions:
+            continue
+        total += 1
+        remaining = [day + timedelta(days=k) for k in range(1, 32) if (day + timedelta(days=k)).month == day.month]
+        truly_complete = not any(d in sessions for d in remaining)
+        mine = core.month_is_complete(day)
+        if mine and not truly_complete:
+            kept_unfinished.append(day)
+        if truly_complete and not mine:
+            dropped_finished.append(day)
+    assert kept_unfinished == []
+    assert len(dropped_finished) / total < 0.005, (len(dropped_finished), total)
+
+
+def test_loader_drops_an_unfinished_month_and_keeps_a_finished_one(tmp_path):
+    path = tmp_path / "sp.csv"
+
+    def months_for(*rows):
+        path.write_text('"Date","Price"\n' + "".join(f'"{d}","{p}"\n' for d, p in rows))
+        return core.load_sp500_monthly(path)[0]
+
+    assert months_for(("04/01/2027", 1000), ("04/30/2027", 1010), ("05/12/2027", 1030)) == ["2027-04"]  # mid-May
+    assert months_for(("03/01/2027", 990), ("03/31/2027", 1000), ("04/29/2027", 1010)) == ["2027-03"]  # Thu 29 Apr
+    assert months_for(("09/01/2026", 990), ("09/30/2026", 1000), ("10/30/2026", 1010)) == ["2026-09", "2026-10"]
+
+
+# ----------------------------- scenario and method defaults -------------------------------
+def test_scenario_targets_and_defaults_match_the_research_package(sp):
+    config, _ = sp
+    defaults = config.DEFAULTS
+    assert dict(core.SCENARIOS) == {s["key"]: s["target"] for s in defaults["scenarios"]}
+    assert core.MEAN_BLOCK == defaults["mean_block"]
+    build = inspect.signature(core.build_market).parameters
+    assert build["seed"].default == defaults["seed"]
+    assert build["mean_uncertainty"].default is defaults["mean_uncertainty"]
+
+
+# ----------------------------- the numbers --------------------------------------------------
+def _baseline_matches_the_csv():
+    """The baseline was run on one version of the S&P file; compare only while that file is unchanged."""
+    recorded = re.search(r"-> (\d{4}-\d{2}-\d{2})", (BASELINE / "stdout.txt").read_text(encoding="utf-8"))
+    with open(CSV_PATH, newline="", encoding="utf-8-sig") as stream:
+        last = max(__import__("datetime").datetime.strptime(r["Date"], "%m/%d/%Y") for r in csv.DictReader(stream))
+    return bool(recorded) and recorded.group(1) == last.strftime("%Y-%m-%d")
+
+
+def test_core_reproduces_the_research_packages_baseline_percentiles():
+    if not _baseline_matches_the_csv():
+        pytest.skip("The S&P CSV changed since the baseline was produced; regenerate the baseline.")
+    months, log_returns = core.load_sp500_monthly()
+    assert len(log_returns) == 442 and months[-1] == "2026-10"  # the baseline's stated sample
+    with open(BASELINE / "sp500_future_prices.csv", newline="", encoding="utf-8") as stream:
+        start = float(next(csv.DictReader(stream))["p50"])
+    with open(BASELINE / "projection_percentiles.csv", newline="", encoding="utf-8") as stream:
+        rows = [r for r in csv.DictReader(stream) if r["horizon_years"] == "20"]
+    assert len(rows) == 3
+    for row in rows:
+        scenario = next(key for key in core.SCENARIOS if key in row["scenario"].lower())
+        market = core.build_market(log_returns, 20, scenario=scenario, n_paths=10_000, seed=7)
+        final = core.project(market, "EQUITY_ETF", start).paths[:, -1]
+        for q in (5, 50, 95):
+            assert np.percentile(final, q) == pytest.approx(float(row[f"level_p{q}"]), rel=1e-4), (scenario, q)
+        assert float((final < start).mean()) == pytest.approx(float(row["prob_below_start"]), abs=1e-3)

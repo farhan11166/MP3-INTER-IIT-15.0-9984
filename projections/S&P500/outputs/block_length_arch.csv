@@ -1,0 +1,4 @@
+return_basis,asset,series,stationary,circular
+price,sp500,returns,0.0808,0.0924
+price,sp500,squared_demeaned,12.3009,14.0810
+price,sp500,absolute_demeaned,15.2301,17.4341

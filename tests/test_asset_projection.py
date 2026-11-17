@@ -224,3 +224,113 @@ def test_portfolio_works_on_a_replay_market():
     total, parts = project_portfolio(m, [{"asset_type": "EQUITY_ETF", "amount": 1000},
                                          {"asset_type": "REAL_ESTATE", "amount": 500}])
     assert np.allclose(total.paths, parts[0].paths + parts[1].paths)
+
+
+# ----------------------------- calendar-month steps: a partial first step ---------------------
+from datetime import date  # noqa: E402
+
+from core.asset_projection import stub_fraction  # noqa: E402
+
+
+@pytest.mark.parametrize("last,expected", [
+    (date(2026, 11, 11), 13 / 21),  # Wed 11 Nov: 13 of November's 21 weekdays are still to come
+    (date(2027, 3, 29), 2 / 23),    # Mon 29 Mar: Tue 30 and Wed 31 remain
+    (date(2026, 10, 30), 0.0),      # Fri; 31 Oct is a Saturday
+    (date(2026, 12, 31), 0.0),      # calendar month-end
+])
+def test_stub_fraction(last, expected):
+    assert stub_fraction(last) == pytest.approx(expected)
+
+
+def test_without_a_stub_nothing_changes():
+    m = build_market(NOISY, 5, n_paths=50)
+    assert m.stub == 0 and m.stub_steps == 0 and m.equity_log.shape == (50, 60)
+    assert np.array_equal(m.weights, np.ones(60)) and m.years == 5
+
+
+def test_stub_adds_one_short_first_step_and_still_pins_the_median_to_the_target():
+    m = build_market(NOISY, 10, n_paths=500, stub=0.6)
+    assert m.equity_log.shape == (500, 121) and m.stub_steps == 1 and m.years == 10
+    assert m.weights[0] == 0.6 and m.weights[1:].sum() == 120
+    # total time is 120.6 months, so the horizon median equals the target compounded for 10.05 years
+    assert np.median(m.equity_log.sum(axis=1)) == pytest.approx(np.log(1.055) / 12 * 120.6)
+
+
+def test_first_step_is_shorter_in_drift_and_in_volatility():
+    m = build_market(NOISY, 10, n_paths=6000, stub=0.5, mean_uncertainty=False)
+    first, second = m.equity_log[:, 0], m.equity_log[:, 1]
+    assert first.std() / second.std() == pytest.approx(np.sqrt(0.5), rel=0.08)
+    assert first.mean() == pytest.approx(0.5 * second.mean(), abs=0.002)
+
+
+def test_fixed_growth_reads_each_year_after_the_stub_plus_whole_months():
+    m = build_fixed_market(NOISY, 10, stub=0.5)
+    result = project(m, "EQUITY_ETF", 1000)
+    assert result.paths.shape == (1, 11)
+    for year in (1, 5, 10):
+        assert result.paths[0, year] == pytest.approx(1000 * 1.055 ** (year + 0.5 / 12))
+
+
+def test_replay_and_stress_get_a_scaled_first_step():
+    stub, normal = 0.4, float(HIST.mean())
+    replay = build_replay_market(HIST, MONTHS, 5, stub=stub)
+    assert replay.equity_log.shape[1] == 61 and replay.n_paths == 144 - 61 + 1
+    assert replay.equity_log[0, 0] == pytest.approx(stub * normal + np.sqrt(stub) * (HIST[0] - normal))
+    assert np.array_equal(replay.equity_log[0, 1:], HIST[1:61])
+    first, last = STRESS_EPISODES["gfc"]
+    crash = [i for i, mo in enumerate(MONTHS) if first <= mo <= last]
+    stress = build_stress_market(HIST, MONTHS, 5, "gfc", stub=stub)
+    base = np.log1p(0.055) / 12
+    assert stress.equity_log[0, 0] == pytest.approx(stub * base + np.sqrt(stub) * (HIST[crash[0]] - base))
+    assert np.array_equal(stress.equity_log[0, 1:len(crash)], HIST[crash[1:]])
+
+
+def test_invalid_stub_is_rejected():
+    for bad in (-0.1, 1.0, 1.5):
+        with pytest.raises(ValueError):
+            build_market(NOISY, 5, n_paths=10, stub=bad)
+
+
+def test_other_assets_follow_their_own_median_growth_over_the_stub_horizon():
+    m = build_market(NOISY, 20, n_paths=2000, stub=0.6)
+    bond = project(m, "BOND_FUND", 1000)
+    assert bond.nominal(50)[20] == pytest.approx(1000 * 1.035 ** (20 + 0.6 / 12), rel=0.05)
+    for market in (build_fixed_market(NOISY, 20, stub=0.6), build_replay_market(HIST, MONTHS, 5, stub=0.6)):
+        for asset in ASSET_MODELS:
+            assert np.isfinite(project(market, asset, 1000).paths).all()
+    fixed_bond = project(build_fixed_market(NOISY, 20, stub=0.6), "BOND_FUND", 1000)
+    assert fixed_bond.paths[0, 20] == pytest.approx(1000 * 1.035 ** (20 + 0.6 / 12))  # no shock: exact rate
+
+
+def test_project_all_methods_uses_the_stub_when_the_data_ends_mid_month():
+    out = project_all_methods("EQUITY_ETF", 1000, 5, log_returns=HIST, months=MONTHS, n_paths=100,
+                              last_date=date(2010, 12, 14))
+    assert out.results and all(r.years == 5 for r in out.results.values())
+    assert all(any("first step covers the rest" in n for n in r.notes) for r in out.results.values())
+    assert all(any("2010-12-14" in n for n in r.notes) for r in out.results.values())
+    aligned = project_all_methods("EQUITY_ETF", 1000, 5, log_returns=HIST, months=MONTHS, n_paths=100,
+                                  last_date=date(2010, 12, 31))
+    assert not any("first step" in n for r in aligned.results.values() for n in r.notes)
+
+
+def test_server_projection_reports_where_it_starts():
+    from server import service
+    out = service.project({"asset_type": "EQUITY_ETF", "amount": 1000, "years": 5})
+    ends_mid_month = stub_fraction(date.fromisoformat(out["start_date"])) > 0  # depends on the data file
+    assert any("first step covers the rest" in n for n in out["notes"]) == ends_mid_month
+
+
+def test_every_asset_kind_and_fee_and_inflation_use_the_same_elapsed_time():
+    stub = 0.6
+    m = build_fixed_market(NOISY, 10, stub=stub)
+    elapsed = lambda k: k + stub / 12
+    annuity = project(m, "FIXED_ANNUITY", 1000, expense_ratio=0.01, inflation=0.03, assumptions={"median_cagr": 0.04})
+    for k in (1, 5, 10):
+        assert annuity.paths[0, k] == pytest.approx(1000 * 1.04 ** elapsed(k) * 0.99 ** elapsed(k))
+        assert annuity.real(50)[k] == pytest.approx(annuity.paths[0, k] / 1.03 ** elapsed(k))
+    assert annuity.paths[0, 0] == 1000 and annuity.real(50)[0] == 1000
+    # the S&P path reaches the same date, so a 0% fee ETF and a 4% fixed rate are on one time axis
+    etf = project(m, "EQUITY_ETF", 1000)
+    assert etf.paths[0, 5] == pytest.approx(1000 * 1.055 ** elapsed(5))
+    total, parts = project_portfolio(m, [{"asset_type": "EQUITY_ETF", "amount": 1000}])
+    assert total.offset == pytest.approx(stub / 12) and total.real(50)[5] == pytest.approx(parts[0].real(50)[5])
