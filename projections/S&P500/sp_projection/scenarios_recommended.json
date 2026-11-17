@@ -1,0 +1,15 @@
+{
+  "_comment": "Recommended low/base/high PRICE CAGR scenarios (median, nominal). Use with --config. Values are institutional 10-15y expected total returns minus a ~1.1% dividend yield; see capital_market_assumptions.csv and README section 'Scenario values'. Several sources are secondary - verify before relying on them.",
+  "target_basis": "price",
+  "scenarios": [
+    {"key": "low", "label": "Low drift", "target": 0.03,
+     "source": "Vanguard Dec 2025 outlook ~4%-5% total (secondary) minus ~1.1% yield, rounded down; also 5th pct of historical 20y rolling price CAGR (4.0%) minus a margin"},
+    {"key": "base", "label": "Base drift", "target": 0.05,
+     "source": "Mean of implied price CAGRs: JPM 2026 5.6%, JPM 2027 6.3%, Schwab 2026 4.8% (secondary), Vanguard 3.4% midpoint (secondary) = 5.0%"},
+    {"key": "high", "label": "High drift", "target": 0.065,
+     "source": "JPM 2027 LTCMA 7.5% (published 2026-10-19) minus ~1.1% yield = 6.4%, near the historical 20y rolling median 6.5% (1990-2026)"},
+    {"key": "historical", "label": "Historical drift", "target": null,
+     "source": "Sample mean of the resampled history (1990-2026 price CAGR 8.6%: above every institutional view)"}
+  ],
+  "save_paths_for": "base"
+}

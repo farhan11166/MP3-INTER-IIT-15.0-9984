@@ -1,6 +1,10 @@
-# Tested with Python 3.14, numpy 2.5.3, pandas 2.3.3, matplotlib 3.10.7, pytest 9.0.2
+# Tested with Python 3.14.6, numpy 2.4.6, pandas 3.0.3, scipy 1.18.0, matplotlib 3.11.0,
+# arch 9.0.0, exchange_calendars 4.13.3, pytest 9.0.3
 numpy>=1.26         # core/asset_projection.py and the /api/project endpoint
-pandas>=2.2         # data/S&P_projection.py only
-matplotlib>=3.8     # data/S&P_projection.py only
+pandas>=2.2         # projections/S&P500 only ("ME"/"YE" resample aliases need 2.2+)
+matplotlib>=3.8     # projections/S&P500 only
+scipy>=1.10         # projections/S&P500 (KS test in the arch cross-check; also needed by arch)
+arch>=7.0           # projections/S&P500: optimal_block_length / StationaryBootstrap
+exchange_calendars>=4.5  # projections/S&P500: NYSE calendar (optional; a documented fallback is built in)
 pytest>=8           # tests
 # The server (python -m server) and the backtest runner use only the standard library.

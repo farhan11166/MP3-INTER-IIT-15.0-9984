@@ -1,0 +1,11 @@
+return_basis,block_label,mean_block,metric,real,perm_mean,perm_sd,z_real_vs_perm,n_perms,n_steps
+price (demeaned),1,1.000000,sum_sd,0.662082,0.661439,0.010085,0.063808,50,240
+price (demeaned),1,1.000000,median_max_dd,-0.510572,-0.507606,0.004487,-0.660958,50,240
+price (demeaned),12,12.000000,sum_sd,0.686368,0.663946,0.075006,0.298936,50,240
+price (demeaned),12,12.000000,median_max_dd,-0.523655,-0.509418,0.029027,-0.490473,50,240
+price (demeaned),24,24.000000,sum_sd,0.660331,0.658981,0.103102,0.013097,50,240
+price (demeaned),24,24.000000,median_max_dd,-0.552453,-0.511148,0.037172,-1.111175,50,240
+price (demeaned),36,36.000000,sum_sd,0.647205,0.649353,0.118257,-0.018168,50,240
+price (demeaned),36,36.000000,median_max_dd,-0.559484,-0.512108,0.041536,-1.140614,50,240
+price (demeaned),arch_12.3,12.300858,sum_sd,0.685396,0.664322,0.076453,0.275656,50,240
+price (demeaned),arch_12.3,12.300858,median_max_dd,-0.525987,-0.509267,0.029681,-0.563335,50,240

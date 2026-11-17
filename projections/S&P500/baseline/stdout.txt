@@ -1,0 +1,25 @@
+Rows 9,284 | 1990-01-02 -> 2026-11-11 | last 7,619.38
+Daily Price CAGR 8.64% | Full-Month Sample CAGR 8.63% | Annualised Vol 18.0% | Max DD -56.8% (2009-03-09)
+Daily Skew -0.15 | Daily Excess Kurtosis 10.7 | Monthly Log-Ret Skew -0.71
+Monthly log returns used for bootstrap: 442 (1990-01-31 to 2026-10-31)
+Patton-Politis-White volatility block diagnostic: ~12.5 months (using MEAN_BLOCK=12m, lag-1 sq-ret ACF=0.26)
+10y rolling CAGR: min -5.1% | median 7.9% | max 16.7%
+20y rolling CAGR: min 2.8% | median 6.6% | max 9.3%
+Average-return uncertainty: monthly SE 0.2034% = 2.44% a year (applied)
+
+                     scenario  horizon_years  level_p5  level_p50  mean_level  level_p95  cagr_p5  cagr_p50  cagr_p95  prob_below_start  median_max_dd
+ Low drift (3.5% price CAGR)             10  4152.331  10992.711   12224.499  24533.666   -0.059     0.037     0.124             0.256         -0.322
+ Low drift (3.5% price CAGR)             20  3489.786  15160.957   20743.641  57316.885   -0.038     0.035     0.106             0.208         -0.462
+Base drift (5.5% price CAGR)             10  5028.206  13311.467   14803.083  29708.693   -0.041     0.057     0.146             0.165         -0.300
+Base drift (5.5% price CAGR)             20  5117.302  22231.503   30417.756  84047.496   -0.020     0.055     0.128             0.109         -0.433
+    Historical drift (as-is)             10  6733.997  17827.308   19824.947  39787.204   -0.012     0.089     0.180             0.075         -0.275
+    Historical drift (as-is)             20  9178.269  39873.886   54556.552 150745.555    0.009     0.086     0.161             0.033         -0.396
+
+Future-price CSVs written (723 rows in long file, 241 rows in wide file)
+
+Walk-Forward Calibration (20 overlapping 10y windows, 1996-2015 origins):
+  - Raw History Drift   : inside 10-90% band 65% (ideal 80%), inside 5-95% 75% (ideal 90%), mean PIT 0.41
+  - Shrunk Drift (5.5%) : inside 10-90% band 70% (ideal 80%), inside 5-95% 85% (ideal 90%), mean PIT 0.46
+  - Raw + mean uncertainty    : inside 10-90% band 75% (ideal 80%), inside 5-95% 85% (ideal 90%), mean PIT 0.43
+  - Shrunk + mean uncertainty : inside 10-90% band 85% (ideal 80%), inside 5-95% 90% (ideal 90%), mean PIT 0.48
+Done. All charts and CSVs written to D:\Documents & Studies\BTech\IITM 15.0\Github\MP3-INTER-IIT-15.0-9984\data\outputs
