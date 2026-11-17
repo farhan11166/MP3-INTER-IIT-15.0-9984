@@ -10,6 +10,11 @@ PROTOTYPE. The only market data is the repo's S&P 500 price history, so:
 Everything is price-only (no dividends) and nominal; real values deflate by a fixed inflation.
 All holdings share one Market, so a current and a proposed portfolio see identical shocks.
 
+Time steps follow calendar months. When the data ends mid-month, the first step covers only the rest
+of that month (a fraction of a month), then each step is one whole calendar month. Drift scales with
+the fraction and volatility with its square root. When the data ends on a month-end there is no such
+step and the horizon is exactly years x 12 whole months.
+
 Several methods can be run on the same holding (project_all_methods):
   fixed_<scenario>       one constant growth rate, no randomness;
   bootstrap_<scenario>   thousands of resampled S&P paths;
@@ -24,7 +29,7 @@ import csv
 import sys
 import zlib
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -75,11 +80,61 @@ ASSET_MODELS: dict[str, AssetModel] = {
 _OVERRIDABLE = {"median_cagr", "vol", "corr_equity", "contract_fee", "floor", "cap", "participation"}
 
 
+# ----------------------------- is the last month finished? ------------------
+def month_is_complete(last_day: date) -> bool:
+    """True when no weekday remains after `last_day` in its calendar month.
+
+    Deliberately simple: market holidays are ignored. When a month's last weekday is a holiday
+    (Memorial Day or Good Friday in some years) a finished month is dropped, which costs one
+    return out of about 440. It never keeps an unfinished month.
+    """
+    day = last_day + timedelta(days=1)
+    while day.month == last_day.month:
+        if day.weekday() < 5:
+            return False
+        day += timedelta(days=1)
+    return True
+
+
+def stub_fraction(last_day: date) -> float:
+    """Share of `last_day`'s month still to come: weekdays after it / weekdays in the month.
+
+    0 when the month is finished (the same test as month_is_complete). Holidays are ignored.
+    """
+    total = remaining = 0
+    day = date(last_day.year, last_day.month, 1)
+    while day.month == last_day.month:
+        if day.weekday() < 5:
+            total += 1
+            remaining += day > last_day
+        day += timedelta(days=1)
+    return remaining / total if total else 0.0
+
+
+def load_sp500_last_date(path: Path | str = SP500_CSV) -> date:
+    """The last trading date in the S&P CSV (where the projection starts)."""
+    with open(path, newline="", encoding="utf-8-sig") as stream:
+        return max(datetime.strptime(r["Date"], "%m/%d/%Y") for r in csv.DictReader(stream)).date()
+
+
+def _weights(n_whole: int, stub: float) -> np.ndarray:
+    """Length of each step in months: an optional first step of `stub` months, then whole months."""
+    if not 0 <= stub < 1:
+        raise ValueError("stub must be a fraction of a month between 0 and 1")
+    return np.concatenate([[stub] if stub > 0 else [], np.ones(n_whole)])
+
+
+def _scale_first_step(first, normal: float, stub: float):
+    """A partial month: drift shrinks by the fraction, the deviation from normal by its square root."""
+    return stub * normal + np.sqrt(stub) * (first - normal)
+
+
 # ----------------------------- market data ----------------------------------
 def load_sp500_monthly(path: Path | str = SP500_CSV) -> tuple[list[str], np.ndarray]:
     """Month labels ('YYYY-MM') and month-end log returns from the daily S&P CSV.
 
-    A partial final month is dropped; the first month is measured from the first daily price.
+    The final month is dropped unless the data reaches the end of it (see month_is_complete); the
+    first month is measured from the first daily price.
     """
     with open(path, newline="", encoding="utf-8-sig") as stream:
         rows = [(datetime.strptime(r["Date"], "%m/%d/%Y"), float(r["Price"].replace(",", "")))
@@ -91,8 +146,7 @@ def load_sp500_monthly(path: Path | str = SP500_CSV) -> tuple[list[str], np.ndar
     for day, price in rows:
         month_end[(day.year, day.month)] = (day, price)
     keys = sorted(month_end)
-    last_day = month_end[keys[-1]][0]
-    if (last_day + timedelta(days=3)).month == last_day.month:  # month not finished yet
+    if not month_is_complete(month_end[keys[-1]][0].date()):  # month not finished yet
         keys.pop()
     prices = [month_end[k][1] for k in keys]
     returns = [np.log(prices[0] / rows[0][1])]  # first month measured from the first daily price
@@ -135,36 +189,56 @@ class Market:
     labels: tuple[str, ...] = ()  # one label per path, e.g. the start month of a replayed window
     normal_monthly: float = 0.0  # S&P monthly log return that counts as "no shock"
     ref_std: float = 0.0  # monthly volatility of the S&P history, used to scale other assets
+    stub: float = 0.0  # fraction of a month covered by the first step (0 = no partial first step)
+    start_date: str = ""  # last data date, where the projection starts
 
     @property
     def n_paths(self) -> int:
         return self.equity_log.shape[0]
 
     @property
+    def stub_steps(self) -> int:
+        return 1 if self.stub > 0 else 0
+
+    @property
+    def weights(self) -> np.ndarray:
+        """Length of each step in months (the first is the stub, if any)."""
+        return _weights(self.equity_log.shape[1] - self.stub_steps, self.stub)
+
+    @property
     def years(self) -> int:
-        return self.equity_log.shape[1] // 12
+        return (self.equity_log.shape[1] - self.stub_steps) // 12
 
 
 def build_market(log_returns: np.ndarray, years: int, *, scenario: str = "base", n_paths: int = 2000,
-                 seed: int = 7, mean_uncertainty: bool = True) -> Market:
-    """Bootstrap S&P months, set the median growth to the scenario target, add mean uncertainty."""
+                 seed: int = 7, mean_uncertainty: bool = True, stub: float = 0.0,
+                 start_date: str = "") -> Market:
+    """Bootstrap S&P months, set the median growth to the scenario target, add mean uncertainty.
+
+    `stub` is the fraction of a month left in the current month (see stub_fraction); with stub > 0
+    the path has one extra, shorter first step and then `years * 12` whole months.
+    """
     if scenario not in SCENARIOS:
         raise ValueError(f"Unknown scenario {scenario!r}; choose from {sorted(SCENARIOS)}")
     if years < 1 or n_paths < 1:
         raise ValueError("years and n_paths must be at least 1")
-    n_steps = years * 12
+    w = _weights(years * 12, stub)
+    n_steps = len(w)
     rng = np.random.default_rng(seed)
     target = SCENARIOS[scenario]
     target_monthly = np.log1p(target) / 12 if target is not None else float(log_returns.mean())
     shifted = log_returns - log_returns.mean() + target_monthly
     samp = stationary_bootstrap(shifted, n_paths, n_steps, MEAN_BLOCK, rng)
+    if stub > 0:
+        samp[:, 0] = _scale_first_step(samp[:, 0], target_monthly, stub)
     se = mean_standard_error(log_returns) if mean_uncertainty else 0.0
     if se > 0:
-        samp = samp + rng.normal(0.0, se, size=(n_paths, 1))
-    # Skewed blocks pull the median above the mean; recentre so the horizon median hits the target.
-    samp = samp + (target_monthly * n_steps - np.median(samp.sum(axis=1))) / n_steps
+        samp = samp + rng.normal(0.0, se, size=(n_paths, 1)) * w
+    # Skewed blocks pull the median above the mean; recentre so the horizon median hits the target
+    # (the total time is the sum of the step lengths in months).
+    samp = samp + w * (target_monthly * w.sum() - np.median(samp.sum(axis=1))) / w.sum()
     return Market(samp, scenario, seed, method=f"bootstrap_{scenario}", normal_monthly=target_monthly,
-                  ref_std=_history_std(log_returns))
+                  ref_std=_history_std(log_returns), stub=stub, start_date=start_date)
 
 
 def _history_std(log_returns: np.ndarray) -> float:
@@ -179,28 +253,32 @@ def _scenario_monthly(log_returns: np.ndarray, scenario: str) -> float:
 
 
 def build_fixed_market(log_returns: np.ndarray, years: int, *, scenario: str = "base",
-                       seed: int = 7) -> Market:
+                       seed: int = 7, stub: float = 0.0, start_date: str = "") -> Market:
     """One path that grows by the same amount every month. No randomness."""
     if years < 1:
         raise ValueError("years must be at least 1")
     monthly = _scenario_monthly(log_returns, scenario)
-    return Market(np.full((1, years * 12), monthly), scenario, seed, method=f"fixed_{scenario}",
-                  deterministic=True, normal_monthly=monthly, ref_std=_history_std(log_returns))
+    return Market((monthly * _weights(years * 12, stub))[None, :], scenario, seed, method=f"fixed_{scenario}",
+                  deterministic=True, normal_monthly=monthly, ref_std=_history_std(log_returns),
+                  stub=stub, start_date=start_date)
 
 
 def build_replay_market(log_returns: np.ndarray, months: list[str], years: int, *,
-                        seed: int = 7) -> Market:
+                        seed: int = 7, stub: float = 0.0, start_date: str = "") -> Market:
     """Every actual start month in the history, replayed for the horizon (overlapping windows)."""
-    n_steps = years * 12
     if years < 1:
         raise ValueError("years must be at least 1")
+    n_steps = len(_weights(years * 12, stub))
     if len(log_returns) < n_steps:
         raise ValueError(f"Only {len(log_returns)} months of history; {n_steps} are needed for a "
                          f"{years}-year replay")
     starts = range(len(log_returns) - n_steps + 1)
     windows = np.stack([log_returns[i:i + n_steps] for i in starts])
+    normal = float(log_returns.mean())
+    if stub > 0:
+        windows[:, 0] = _scale_first_step(windows[:, 0], normal, stub)
     return Market(windows, "history", seed, method="replay_history", labels=tuple(months[i] for i in starts),
-                  normal_monthly=float(log_returns.mean()), ref_std=_history_std(log_returns))
+                  normal_monthly=normal, ref_std=_history_std(log_returns), stub=stub, start_date=start_date)
 
 
 STRESS_EPISODES: dict[str, tuple[str, str]] = {
@@ -213,13 +291,14 @@ STRESS_EPISODES: dict[str, tuple[str, str]] = {
 
 
 def build_stress_market(log_returns: np.ndarray, months: list[str], years: int, episode: str, *,
-                        scenario: str = "base", seed: int = 7) -> Market:
+                        scenario: str = "base", seed: int = 7, stub: float = 0.0,
+                        start_date: str = "") -> Market:
     """One path: the real months of a crash first, then steady growth at the scenario rate."""
     if episode not in STRESS_EPISODES:
         raise ValueError(f"Unknown stress episode {episode!r}; choose from {sorted(STRESS_EPISODES)}")
     first, last = STRESS_EPISODES[episode]
     crash = np.array([r for m, r in zip(months, log_returns) if first <= m <= last])
-    n_steps = years * 12
+    n_steps = len(_weights(years * 12, stub))
     if len(crash) == 0:
         raise ValueError(f"No history for stress episode {episode!r} ({first} to {last})")
     if len(crash) > n_steps:
@@ -227,8 +306,11 @@ def build_stress_market(log_returns: np.ndarray, months: list[str], years: int, 
                          f"{-(-len(crash) // 12)} years")
     normal = _scenario_monthly(log_returns, scenario)
     path = np.concatenate([crash, np.full(n_steps - len(crash), normal)])
+    if stub > 0:
+        path[0] = _scale_first_step(path[0], normal, stub)
     return Market(path[None, :], f"{episode}+{scenario}", seed, method=f"stress_{episode}",
-                  deterministic=True, normal_monthly=normal, ref_std=_history_std(log_returns))
+                  deterministic=True, normal_monthly=normal, ref_std=_history_std(log_returns),
+                  stub=stub, start_date=start_date)
 
 
 # ----------------------------- projection -----------------------------------
@@ -243,10 +325,17 @@ class ProjectionResult:
     notes: tuple[str, ...] = ()
     method: str = ""
     labels: tuple[str, ...] = ()
+    offset: float = 0.0  # years added to every year point after today (the partial first step)
 
     @property
     def years(self) -> int:
         return self.paths.shape[1] - 1
+
+    @property
+    def elapsed(self) -> np.ndarray:
+        """Years elapsed at each column: 0, then k + offset (year k is read after the stub plus k years)."""
+        k = np.arange(self.years + 1)
+        return k + self.offset * (k > 0)
 
     def extreme(self, which: str = "worst") -> tuple[str, float]:
         """Label and final value of the lowest or highest path (labels are start months for replays)."""
@@ -258,8 +347,8 @@ class ProjectionResult:
         return np.percentile(self.paths, q, axis=0)
 
     def real(self, q: float = 50) -> np.ndarray:
-        """Percentile in today's dollars: nominal / (1 + inflation) ** year."""
-        return self.nominal(q) / (1 + self.inflation) ** np.arange(self.years + 1)
+        """Percentile in today's dollars: nominal / (1 + inflation) ** elapsed years."""
+        return self.nominal(q) / (1 + self.inflation) ** self.elapsed
 
     def prob_below_start(self, year: int | None = None) -> float:
         year = self.years if year is None else year
@@ -276,10 +365,13 @@ class ProjectionResult:
         } for y in range(self.years + 1)]
 
 
-def _yearly(log_monthly: np.ndarray) -> np.ndarray:
-    """Cumulative growth factor at each year end from monthly log returns, with a leading 1."""
+def _yearly(log_monthly: np.ndarray, stub_steps: int = 0) -> np.ndarray:
+    """Cumulative growth factor at each year end from step log returns, with a leading 1.
+
+    With a partial first step, year k is read after the stub plus 12 k whole months.
+    """
     cum = np.exp(np.cumsum(log_monthly, axis=1))
-    return np.hstack([np.ones((cum.shape[0], 1)), cum[:, 11::12]])
+    return np.hstack([np.ones((cum.shape[0], 1)), cum[:, 11 + stub_steps::12]])
 
 
 def _model_for(asset_type: str, assumptions: dict | None) -> AssetModel:
@@ -307,38 +399,47 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     key = asset_type.upper()
     model = _model_for(key, assumptions)
     n_paths, n_steps = market.equity_log.shape
-    years = n_steps // 12
+    years = (n_steps - market.stub_steps) // 12
     total_fee = expense_ratio + advisory_fee + model.contract_fee
     if total_fee >= 1:
         raise ValueError("total fees must be below 100%")
-    fee_growth = (1 - total_fee) ** np.arange(years + 1)  # applied once per year
+    offset = market.stub / 12  # the partial first step, in years
+    elapsed = np.arange(years + 1) + offset * (np.arange(years + 1) > 0)
+    fee_growth = (1 - total_fee) ** elapsed  # fees accrue with elapsed time
 
     if model.kind in ("equity", "variable"):
-        growth = _yearly(market.equity_log)
+        growth = _yearly(market.equity_log, market.stub_steps)
     elif model.kind == "indexed":
-        annual = _yearly(market.equity_log)
+        annual = _yearly(market.equity_log, market.stub_steps)
         index_return = annual[:, 1:] / annual[:, :-1] - 1
         credited = np.clip(index_return * model.participation, model.floor, model.cap)
         growth = np.hstack([np.ones((n_paths, 1)), np.cumprod(1 + credited, axis=1)])
     elif model.kind == "fixed":
-        growth = np.broadcast_to((1 + model.median_cagr) ** np.arange(years + 1), (n_paths, years + 1))
+        growth = np.broadcast_to((1 + model.median_cagr) ** elapsed, (n_paths, years + 1))
     elif model.kind == "assumption":
         eq = market.equity_log
+        w = market.weights  # step lengths in months
         if market.deterministic or market.method == "replay_history":
             # Systematic part only: the asset moves by beta times the S&P's deviation from normal,
             # beta = correlation * (asset monthly vol / S&P monthly vol). No random noise.
             beta = (model.corr_equity * model.vol / np.sqrt(12) / market.ref_std) if market.ref_std > 0 else 0.0
-            monthly = np.log1p(model.median_cagr) / 12 + beta * (eq - market.normal_monthly)
+            monthly = w * np.log1p(model.median_cagr) / 12 + beta * (eq - w * market.normal_monthly)
         else:
-            z_eq = (eq - eq.mean()) / eq.std() if eq.std() > 0 else np.zeros_like(eq)
+            whole = eq[:, market.stub_steps:]  # standardise on whole months only
+            mu, sd = whole.mean(), whole.std()
+            z_eq = (eq - w * mu) / (np.sqrt(w) * sd) if sd > 0 else np.zeros_like(eq)
             rng = np.random.default_rng([market.seed, zlib.crc32(key.encode())])
             z = model.corr_equity * z_eq + np.sqrt(1 - model.corr_equity ** 2) * rng.standard_normal(eq.shape)
-            monthly = np.log1p(model.median_cagr) / 12 + model.vol / np.sqrt(12) * z
-        growth = _yearly(monthly)
+            monthly = w * np.log1p(model.median_cagr) / 12 + np.sqrt(w) * model.vol / np.sqrt(12) * z
+        growth = _yearly(monthly, market.stub_steps)
     else:  # pragma: no cover - guarded by ASSET_MODELS
         raise ValueError(f"Unknown model kind {model.kind!r}")
 
     notes = [model.note, f"method={market.method}, scenario={market.scenario} (price-only, nominal)"]
+    if market.stub_steps:
+        notes.append(("Starts from the " + market.start_date + " close. " if market.start_date else "")
+                     + f"The first step covers the rest of the current month ({market.stub:.0%} of a month), "
+                       "then each step is one whole calendar month.")
     if market.method == "replay_history":
         independent = max(1, (market.n_paths + n_steps - 1) // n_steps)
         notes.append(f"{market.n_paths} overlapping start months, about {independent} independent "
@@ -354,7 +455,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     if total_fee:
         notes.append(f"fees {total_fee:.2%} a year")
     return ProjectionResult(key, float(amount), amount * growth * fee_growth, inflation,
-                            tuple(n for n in notes if n), method=market.method, labels=market.labels)
+                            tuple(n for n in notes if n), method=market.method, labels=market.labels,
+                            offset=offset)
 
 
 def project_portfolio(market: Market, holdings: list[dict], *, inflation: float = 0.025,
@@ -367,7 +469,7 @@ def project_portfolio(market: Market, holdings: list[dict], *, inflation: float 
         raise ValueError("At least one holding is required")
     total = sum(p.paths for p in parts)
     return ProjectionResult(label, sum(p.amount for p in parts), total, inflation,
-                            (f"scenario={market.scenario}",)), parts
+                            (f"scenario={market.scenario}",), offset=market.stub / 12), parts
 
 
 # ----------------------------- many methods on one holding ------------------
@@ -402,10 +504,17 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
                         log_returns: np.ndarray | None = None, months: list[str] | None = None,
                         n_paths: int = 2000, seed: int = 7, inflation: float = 0.025,
                         expense_ratio: float = 0.0, advisory_fee: float = 0.0,
-                        assumptions: dict | None = None) -> ProjectionSet:
-    """Run fixed, bootstrap, replay and stress projections of one holding with identical inputs."""
+                        assumptions: dict | None = None, last_date: date | None = None) -> ProjectionSet:
+    """Run fixed, bootstrap, replay and stress projections of one holding with identical inputs.
+
+    `last_date` is the last data date. If the data ends mid-month, every method starts with a
+    partial first step covering the rest of that month, then whole calendar months.
+    """
     if log_returns is None or months is None:
         months, log_returns = load_sp500_monthly()
+        last_date = last_date or load_sp500_last_date()
+    timing = dict(stub=stub_fraction(last_date) if last_date else 0.0,
+                  start_date=last_date.isoformat() if last_date else "")
     options = dict(expense_ratio=expense_ratio, advisory_fee=advisory_fee, inflation=inflation,
                    assumptions=assumptions)
     markets: dict[str, "Market | Exception"] = {}
@@ -417,13 +526,15 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
             markets[name] = error
 
     for scenario in SCENARIOS:
-        build(f"fixed_{scenario}", lambda sc=scenario: build_fixed_market(log_returns, years, scenario=sc, seed=seed))
+        build(f"fixed_{scenario}", lambda sc=scenario: build_fixed_market(
+            log_returns, years, scenario=sc, seed=seed, **timing))
     for scenario in SCENARIOS:
         build(f"bootstrap_{scenario}", lambda sc=scenario: build_market(
-            log_returns, years, scenario=sc, n_paths=n_paths, seed=seed))
-    build("replay_history", lambda: build_replay_market(log_returns, months, years, seed=seed))
+            log_returns, years, scenario=sc, n_paths=n_paths, seed=seed, **timing))
+    build("replay_history", lambda: build_replay_market(log_returns, months, years, seed=seed, **timing))
     for episode in STRESS_EPISODES:
-        build(f"stress_{episode}", lambda e=episode: build_stress_market(log_returns, months, years, e, seed=seed))
+        build(f"stress_{episode}", lambda e=episode: build_stress_market(
+            log_returns, months, years, e, seed=seed, **timing))
 
     results, skipped = {}, {}
     for name, market in markets.items():

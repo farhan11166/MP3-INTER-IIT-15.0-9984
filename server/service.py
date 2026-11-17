@@ -122,8 +122,9 @@ def analyze(payload: dict, *, cache_dir: str | Path = CACHE_DIR) -> dict:
 
 @lru_cache(maxsize=1)
 def _sp500_history():
-    from core.asset_projection import load_sp500_monthly
-    return load_sp500_monthly()
+    from core.asset_projection import load_sp500_last_date, load_sp500_monthly
+    months, log_returns = load_sp500_monthly()
+    return months, log_returns, load_sp500_last_date()
 
 
 def project(payload: dict) -> dict:
@@ -144,9 +145,9 @@ def project(payload: dict) -> dict:
     years = int(number("years", 20))
     if not 1 <= years <= MAX_PROJECTION_YEARS:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
-    months, log_returns = _sp500_history()
+    months, log_returns, last_date = _sp500_history()
     result = project_all_methods(
-        asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months,
+        asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
         assumptions=payload.get("assumptions"))
@@ -158,6 +159,7 @@ def project(payload: dict) -> dict:
     return _clean({
         "asset_type": result.asset_type, "amount": result.amount, "years": years, "shown_years": shown,
         "table": result.table(shown), "skipped": result.skipped, "series": curves,
+        "start_date": last_date.isoformat(),
         "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best")},
         "notes": [n for n in notes if not n.startswith("method=")] + [
             "Price-only and nominal; real values use the inflation shown.",
