@@ -3,7 +3,6 @@ from datetime import date
 import numpy as np
 import pytest
 
-from backtest.market_data import ASSET_CLASS_PROXIES
 from core.asset_projection import (
     ASSET_MODELS, Market, build_market, load_sp500_monthly_log_returns, project, project_portfolio,
 )
@@ -15,8 +14,8 @@ def market(scenario="base", years=10, log_r=NOISY, **kw):
     return build_market(log_r, years, scenario=scenario, n_paths=500, **kw)
 
 
-def test_every_backtest_asset_type_has_a_projection_model():
-    assert set(ASSET_MODELS) == set(ASSET_CLASS_PROXIES)
+def test_sp500_has_its_own_projection_model():
+    assert ASSET_MODELS["SP500_INDEX"].kind == "equity"
 
 
 def test_fixed_rate_is_exact_compounding_and_fees_reduce_it():

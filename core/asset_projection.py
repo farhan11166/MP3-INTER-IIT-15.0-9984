@@ -51,8 +51,8 @@ class AssetModel:
 
 
 _PLACEHOLDER = "PLACEHOLDER assumption, replace with sourced data"
-# Growth rates mirror backtest/market_data.ASSET_CLASS_PROXIES fallback rates.
 ASSET_MODELS: dict[str, AssetModel] = {
+    "SP500_INDEX": AssetModel("equity", note="Observed S&P 500 price index"),
     "EQUITY_MUTUAL_FUND": AssetModel("equity", note="S&P 500 history as proxy"),
     "EQUITY_ETF": AssetModel("equity", note="S&P 500 history as proxy"),
     "INDIVIDUAL_STOCK": AssetModel("assumption", 0.07, 0.28, 0.65, note=_PLACEHOLDER + " (single-stock risk)"),
@@ -435,7 +435,7 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
 
 
 # ----------------------------- demo -----------------------------------------
-def _demo(asset_type: str = "EQUITY_MUTUAL_FUND", amount: float = 50_000, years: int = 20) -> None:
+def _demo(asset_type: str = "SP500_INDEX", amount: float = 50_000, years: int = 20) -> None:
     result = project_all_methods(asset_type, amount, years, expense_ratio=0.0075)
     shown = tuple(sorted({y for y in (5, 10, years) if y <= years}))
     print(f"{result.asset_type}  ${result.amount:,.0f}  {years} years  (price-only, nominal; "

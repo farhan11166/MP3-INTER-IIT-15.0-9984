@@ -10,7 +10,8 @@ from typing import Sequence
 
 from core.transition import Position, evaluate
 
-from .market_data import ASSET_CLASS_PROXIES, MarketData, PriceSeries
+from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable
+from .registry import Registry
 
 HORIZONS = (1, 3, 5, 10)
 TAXABLE = "TAXABLE_BROKERAGE"
@@ -36,15 +37,22 @@ class Holding:
     lockup_years: float = 0.0
     payout_rate: float | None = None
     expense_in_price: bool = False
+    mode: str = "observed"
+    confirmed_us_common_stock: bool = False
+    gain_term: str | None = None
+
+    @property
+    def asset(self) -> AssetRequest:
+        identifier = self.ticker or ("SP500" if self.asset_class == "SP500_INDEX" else "")
+        return AssetRequest(self.asset_class, identifier, self.mode, self.confirmed_us_common_stock)
 
     @property
     def annual_drag(self) -> float:
-        """Apply turnover tax to taxable accounts and the specified Roth adjustment."""
+        """Apply supplied costs and taxable turnover drag."""
         tax = self.turnover_tax if self.wrapper == TAXABLE else 0.0
-        roth_bonus = 0.0045 if self.wrapper == "ROTH_IRA" else 0.0
-        fee = ASSET_CLASS_PROXIES[self.asset_class].fee if self.contract_fee is None else self.contract_fee
+        fee = self.contract_fee or 0.0
         expense = 0.0 if self.expense_in_price else self.expense_ratio
-        return expense + self.advisory_fee + fee + tax - roth_bonus
+        return expense + self.advisory_fee + fee + tax
 
     @property
     def guaranteed_rate(self) -> float:
@@ -52,14 +60,11 @@ class Holding:
             return self.payout_rate
         if self.fixed_rate is not None:
             return self.fixed_rate
-        proxy = ASSET_CLASS_PROXIES[self.asset_class]
-        return proxy.fallback_rate if proxy.ticker is None else 0.0
+        return 0.0
 
     @property
     def liquid(self) -> bool:
-        return self.lockup_years == 0 and not self.guaranteed and self.asset_class not in {
-            "FIXED_ANNUITY", "INDEXED_ANNUITY", "VARIABLE_ANNUITY",
-        }
+        return self.lockup_years == 0 and not self.guaranteed
 
 
 @dataclass(frozen=True)
@@ -114,6 +119,7 @@ class Portfolio:
     guaranteed_income: float
     before_drag_values: list[float]
     guaranteed_only: bool
+    gross_values: list[float]
 
 
 @dataclass(frozen=True)
@@ -140,6 +146,36 @@ class Backtest:
     dates: list[date]
     portfolios: dict[str, Portfolio]
     decisions: list[SleeveDecision]
+    periods_per_year: int
+    return_basis: str
+
+
+class IncompleteHistory(ValueError):
+    def __init__(self, issues: list[dict]):
+        super().__init__("; ".join(issue["message"] for issue in issues))
+        self.issues = issues
+
+
+def load_histories(holdings: Sequence[Holding], market: Registry, start: date, end: date,
+                   ) -> tuple[dict[AssetRequest, HistoricalSeries], str]:
+    assets = dict.fromkeys(holding.asset for holding in holdings if holding.value > 0)
+    if not assets:
+        raise ValueError("Provide at least one holding with a positive allocation")
+    frequency = "monthly" if any(market.default_frequency(asset.kind) == "monthly" for asset in assets) else "daily"
+    found = {}
+    issues = []
+    for asset in assets:
+        try:
+            found[asset] = market.history(asset, start, end, frequency)
+        except HistoryUnavailable as error:
+            issues.append({"asset": asset, "code": error.code, "message": str(error)})
+    if not issues and len({series.return_basis for series in found.values()}) > 1:
+        issues.extend({"asset": asset, "code": "different_return_basis",
+                       "message": "Portfolio analysis needs a shared return basis. "
+                       "Price and total return series can be replayed side by side."} for asset in found)
+    if issues:
+        raise IncompleteHistory(issues)
+    return found, frequency
 
 
 def cagr(dates: Sequence[date], values: Sequence[float]) -> float | None:
@@ -161,16 +197,17 @@ def max_drawdown(values: Sequence[float]) -> float:
 
 
 def sortino_ratio(
-    daily_returns: Sequence[float], rf_annual: float = RISK_FREE_RATE, *, guaranteed: bool = False,
+    returns: Sequence[float], rf_annual: float = RISK_FREE_RATE, *, guaranteed: bool = False,
+    periods_per_year: int = 252,
 ) -> float | None:
-    """Annualize mean excess return and downside deviation on a 252-day basis."""
-    if not daily_returns:
+    """Annualize mean excess return and downside deviation at the source frequency."""
+    if not returns:
         return None
-    rf_daily = expm1(log1p(rf_annual) / 252)
-    downside = sqrt(mean(min(0.0, value - rf_daily) ** 2 for value in daily_returns) * 252)
+    hurdle = expm1(log1p(rf_annual) / periods_per_year)
+    downside = sqrt(mean(min(0.0, value - hurdle) ** 2 for value in returns) * periods_per_year)
     if downside == 0:
         return 5.0 if guaranteed else None
-    return mean(value - rf_daily for value in daily_returns) * 252 / downside
+    return mean(value - hurdle for value in returns) * periods_per_year / downside
 
 
 def years_ago(day: date, years: int) -> date:
@@ -188,7 +225,7 @@ def covers_window(dates: Sequence[date], start: date, end: date) -> bool:
 
 def metrics(
     dates: Sequence[date], values: Sequence[float], *, guaranteed: bool = False,
-    risk_free_rate: float = RISK_FREE_RATE,
+    risk_free_rate: float = RISK_FREE_RATE, periods_per_year: int = 252,
 ) -> Metrics:
     """Measure complete horizons and keep the available-period estimate separately."""
     if len(dates) != len(values) or not dates:
@@ -203,11 +240,11 @@ def metrics(
         for years, i in windows.items()
     }
     trailing = values[windows[10]:]
-    daily = [after / before - 1 for before, after in zip(trailing, trailing[1:]) if before > 0]
-    volatility = stdev(daily) * sqrt(252) if len(daily) >= 2 else 0.0
+    returns = [after / before - 1 for before, after in zip(trailing, trailing[1:]) if before > 0]
+    volatility = stdev(returns) * sqrt(periods_per_year) if len(returns) >= 2 else 0.0
     return Metrics(
         annualized, max_drawdown(trailing), volatility,
-        sortino_ratio(daily, rf_annual=risk_free_rate, guaranteed=guaranteed),
+        sortino_ratio(returns, rf_annual=risk_free_rate, guaranteed=guaranteed, periods_per_year=periods_per_year),
         cagr(dates[windows[10]:], trailing),
     )
 
@@ -248,7 +285,20 @@ def empirical_breakeven(
     return first, sustained
 
 
-def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float) -> Friction:
+@dataclass(frozen=True)
+class StockTaxRates:
+    short_term: float | None = None
+    long_term: float | None = None
+    effective_niit: float | None = None
+
+    def __post_init__(self) -> None:
+        if any(rate is not None and not 0 <= rate <= 1
+               for rate in (self.short_term, self.long_term, self.effective_niit)):
+            raise ValueError("Stock tax inputs must be decimal rates between 0 and 1")
+
+
+def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
+              stock_rates: StockTaxRates) -> Friction:
     if sleeve.action == RETAIN:
         return Friction()
     old, new = sleeve.current, sleeve.proposed
@@ -263,6 +313,17 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float) 
     sale = Position("sale", old.value, 0 if full_trade else new.value,
                     old.cost_basis, old.exit_charge, slip_rate,
                     old.wrapper == TAXABLE and sleeve.action not in {"SEC_1035_EXCHANGE", "ROTH_CONVERSION"})
+    if old.asset_class == "LISTED_EQUITY" and sale.taxable and sale.before > sale.after:
+        def incomplete(message: str) -> IncompleteHistory:
+            return IncompleteHistory([{"asset": old.asset, "code": "stock_tax_inputs_required", "message": message}])
+
+        if old.cost_basis is None:
+            raise incomplete("A taxable stock sale needs a cost basis, including an explicit zero if applicable.")
+        if old.cost_basis < old.value:
+            rate = {"short": stock_rates.short_term, "long": stock_rates.long_term}.get(old.gain_term)
+            if rate is None or stock_rates.effective_niit is None:
+                raise incomplete("A taxable stock gain needs a short or long holding term and explicit tax and effective NIIT rates.")
+            gain_tax_rate = rate + stock_rates.effective_niit
     positions = [sale, Position("purchase", 0, new.value, buy_charge_pct=slip_rate)] if full_trade else [sale]
     costs = evaluate(positions, gain_tax_rate)
     taxable_conversion = max(0.0, costs["total_sold"] - (old.cost_basis or 0.0))
@@ -275,27 +336,14 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float) 
     )
 
 
-def _growth(series: PriceSeries, dates: list[date], drag: float = 0.0) -> list[float]:
+def _growth(levels: dict[date, float] | None, dates: list[date], drag: float = 0.0) -> list[float]:
+    if levels is None:
+        return [1.0] * len(dates)
     if not isfinite(drag) or drag >= 1:
         raise ValueError("Combined annual drag must be finite and below 100%")
     start = dates[0]
-    if series.smooth:
-        first, last = min(series.prices), max(series.prices)
-        growth = series.prices[last] / series.prices[first]
-        days = (last - first).days
-        return [
-            growth ** ((day - start).days / days)
-            * (1 - drag) ** ((day - start).days / 365.25)
-            for day in dates
-        ]
-    initial = series.prices[start]
-    return [series.prices[day] / initial * (1 - drag) ** ((day - start).days / 365.25) for day in dates]
-
-
-def _load(holding: Holding, market: MarketData, start: date, end: date) -> PriceSeries:
-    if not holding.value:
-        return market.series("CD", start, end, fixed_rate=0.0)
-    return market.series(holding.asset_class, start, end, ticker=holding.ticker, fixed_rate=holding.fixed_rate)
+    initial = levels[start]
+    return [levels[day] / initial * (1 - drag) ** ((day - start).days / 365.25) for day in dates]
 
 
 def _fund(
@@ -322,13 +370,14 @@ def _fund(
 def _portfolio(
     holdings: list[Holding], growths: list[list[float]], before_drag: list[list[float]],
     costs: list[Friction], budget: float, dates: list[date], changed: set[int], risk_free_rate: float,
+    periods_per_year: int,
 ) -> Portfolio:
     principal, cash = _fund(holdings, costs, budget, changed)
-    def path(paths: list[list[float]]) -> list[float]:
-        return [cash + sum(amount * growth for amount, growth in zip(principal, step, strict=True))
+    def path(paths: list[list[float]], amounts: list[float], reserve: float) -> list[float]:
+        return [reserve + sum(amount * growth for amount, growth in zip(amounts, step, strict=True))
                 for step in zip(*paths, strict=True)]
 
-    values = path(growths)
+    values = path(growths, principal, cash)
     weighted_drag = sum(amount * holding.annual_drag for amount, holding in zip(principal, holdings, strict=True))
     cutoff = next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], 10))
     weighted_cagr = sum(amount * (cagr(dates[cutoff:], path[cutoff:]) or 0.0)
@@ -338,19 +387,22 @@ def _portfolio(
     only_guaranteed = cash == 0 and all(holding.guaranteed for amount, holding in
                                        zip(principal, holdings, strict=True) if amount > 0)
     net = values[0]
-    return Portfolio(values, metrics(dates, values, guaranteed=only_guaranteed, risk_free_rate=risk_free_rate),
+    return Portfolio(values, metrics(dates, values, guaranteed=only_guaranteed, risk_free_rate=risk_free_rate,
+                                     periods_per_year=periods_per_year),
                      sum(costs, Friction()), weighted_drag / net if net else 0.0,
-                     weighted_cagr / net if net else 0.0, income, path(before_drag), only_guaranteed)
+                     weighted_cagr / net if net else 0.0, income, path(before_drag, principal, cash), only_guaranteed,
+                     path(before_drag, [holding.value for holding in holdings], budget - sum(h.value for h in holdings)))
 
 
 def run_backtest(
-    sleeves: Sequence[Sleeve], market: MarketData, start: date, end: date, *,
+    sleeves: Sequence[Sleeve], market: Registry, start: date, end: date, *,
     current_age: int, retirement_age: int, min_liquidity_buffer: float = 0.0,
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24,
     funding_budget: float | None = None,
     comparison_holdings: Sequence[Holding] = (),
     max_drawdown_increase: float = 0.0,
     risk_free_rate: float = RISK_FREE_RATE,
+    stock_rates: StockTaxRates = StockTaxRates(),
 ) -> Backtest:
     """Build CI, full PI, and the RI that applies only approved and funded changes."""
     if not sleeves or len({s.sleeve_id for s in sleeves}) != len(sleeves):
@@ -362,8 +414,6 @@ def run_backtest(
     for holding in current + proposed:
         if not isfinite(holding.value) or holding.value < 0:
             raise ValueError("Holding values must be finite and nonnegative")
-        if holding.asset_class not in ASSET_CLASS_PROXIES:
-            raise ValueError(f"Unknown asset class: {holding.asset_class}")
         amounts = (holding.cost_basis, holding.expense_ratio, holding.advisory_fee, holding.turnover_tax,
                    holding.contract_fee, holding.exit_charge, holding.lockup_years, holding.payout_rate)
         if any(x is not None and (not isfinite(x) or x < 0) for x in amounts):
@@ -380,35 +430,24 @@ def run_backtest(
     if not isfinite(budget) or budget < gross:
         raise ValueError("Funding budget cannot be below the current or proposed allocation")
 
-    ci_series = [_load(h, market, start, end) for h in current]
-    pi_series = [old if s.action == RETAIN else _load(h, market, start, end)
-                 for s, old, h in zip(sleeves, ci_series, proposed, strict=True)]
-    observed = [set(series.prices) for h, series in zip(current + proposed, ci_series + pi_series, strict=True)
-                if h.value > 0 and not series.smooth]
-    for holding in comparison_holdings:
-        series = _load(holding, market, start, end)
-        if holding.value > 0 and not series.smooth:
-            observed.append(set(series.prices))
-    all_dates = observed or [set(ci_series[0].prices)]
-    dates = sorted(set.intersection(*all_dates))
+    histories, frequency = load_histories([*current, *proposed, *comparison_holdings], market, start, end)
+    levels = {asset: dict(history.points) for asset, history in histories.items()}
+    dates = sorted(set.intersection(*(set(prices) for prices in levels.values())))
     if len(dates) < 2:
         raise ValueError("The selected assets need at least two shared market dates")
-    ci_raw = [_growth(series, dates) if h.value else [1.0] * len(dates)
-              for h, series in zip(current, ci_series, strict=True)]
-    pi_raw = [_growth(series, dates) if h.value else [1.0] * len(dates)
-              for h, series in zip(proposed, pi_series, strict=True)]
-    ci_growth = [_growth(series, dates, h.annual_drag) if h.value else raw
-                 for h, series, raw in zip(current, ci_series, ci_raw, strict=True)]
-    pi_growth = [_growth(series, dates, h.annual_drag) if h.value else raw
-                 for h, series, raw in zip(proposed, pi_series, pi_raw, strict=True)]
-    costs = [_friction(s, gain_tax_rate, conversion_tax_rate) for s in sleeves]
+    periods_per_year = 12 if frequency == "monthly" else 252
+    ci_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in current]
+    pi_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in proposed]
+    ci_growth = [_growth(levels.get(h.asset) if h.value else None, dates, h.annual_drag) for h in current]
+    pi_growth = [_growth(levels.get(h.asset) if h.value else None, dates, h.annual_drag) for h in proposed]
+    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates) for s in sleeves]
     no_costs = [Friction() for _ in sleeves]
-    keep = _portfolio(current, ci_growth, ci_raw, no_costs, budget, dates, set(), risk_free_rate)
+    keep = _portfolio(current, ci_growth, ci_raw, no_costs, budget, dates, set(), risk_free_rate, periods_per_year)
     switch = _portfolio(proposed, pi_growth, pi_raw, costs, budget, dates,
-                        {i for i, s in enumerate(sleeves) if s.action != RETAIN}, risk_free_rate)
+                        {i for i, s in enumerate(sleeves) if s.action != RETAIN}, risk_free_rate, periods_per_year)
     decisions = []
     for s, old, new, keep_growth, switch_growth, cost in zip(
-        sleeves, ci_series, pi_series, ci_growth, pi_growth, costs, strict=True,
+        sleeves, current, proposed, ci_growth, pi_growth, costs, strict=True,
     ):
         proposed_value = s.current.value if s.action == RETAIN else s.proposed.value
         principal = max(s.current.value, proposed_value)
@@ -416,8 +455,10 @@ def run_backtest(
         net_investment = max(0.0, proposed_value - cost.total)
         cash = max(0.0, principal - proposed_value - max(0.0, cost.total - proposed_value))
         switch_values = [cash + net_investment * growth for growth in switch_growth]
-        keep_metrics = metrics(dates, keep_values, guaranteed=s.current.guaranteed, risk_free_rate=risk_free_rate)
-        switch_metrics = metrics(dates, switch_values, guaranteed=s.proposed.guaranteed, risk_free_rate=risk_free_rate)
+        keep_metrics = metrics(dates, keep_values, guaranteed=old.guaranteed, risk_free_rate=risk_free_rate,
+                               periods_per_year=periods_per_year)
+        switch_metrics = metrics(dates, switch_values, guaranteed=new.guaranteed, risk_free_rate=risk_free_rate,
+                                 periods_per_year=periods_per_year)
         horizon = break_even_horizon(keep_metrics.observed_cagr, switch_metrics.observed_cagr,
                                      principal, cost.total)
         analytical = 99.0 if horizon is None else min(99.0, round(horizon, 1))
@@ -429,8 +470,8 @@ def run_backtest(
             reason = "retain_as_is"
         elif s.current.guaranteed and not (s.proposed.guaranteed and s.proposed.value > 0):
             reason = "lifetime_guarantee_lost"
-        elif old.source.startswith(("local:", "synthetic:")) or new.source.startswith(("local:", "synthetic:")):
-            reason = "substitute_price_history"
+        elif any(h.value and h.mode == "industry_proxy" for h in (old, new)):
+            reason = "industry_proxy_history"
         elif keep_metrics.cagr[1] is None or switch_metrics.cagr[1] is None:
             reason = "insufficient_shared_history"
         elif horizon is None:
@@ -445,8 +486,10 @@ def run_backtest(
               and (keep_metrics.sortino_ratio_10yr is None
                    or switch_metrics.sortino_ratio_10yr < keep_metrics.sortino_ratio_10yr - 1e-9)):
             reason = "sortino_below_current"
+        old_source = histories[old.asset].source if old.value else "unallocated_cash"
+        new_source = histories[new.asset].source if new.value else "unallocated_cash"
         decisions.append(SleeveDecision(
-            s.sleeve_id, s.action, reason == "approved", reason, old.source, new.source,
+            s.sleeve_id, s.action, reason == "approved", reason, old_source, new_source,
             keep_metrics, switch_metrics, cost, analytical, horizon, first, sustained,
             (first - dates[0]).days / 365.25 if first else None,
             sustained_years,
@@ -475,6 +518,7 @@ def run_backtest(
         [pi_growth[i] if i in selected else ci_growth[i] for i in range(len(sleeves))],
         [pi_raw[i] if i in selected else ci_raw[i] for i in range(len(sleeves))],
         [costs[i] if i in selected else Friction() for i in range(len(sleeves))],
-        budget, dates, selected, risk_free_rate,
+        budget, dates, selected, risk_free_rate, periods_per_year,
     )
-    return Backtest(dates, {"CI": keep, "PI": switch, "RI": recommended}, decisions)
+    return Backtest(dates, {"CI": keep, "PI": switch, "RI": recommended}, decisions, periods_per_year,
+                    next(iter(histories.values())).return_basis)

@@ -22,38 +22,46 @@
       "min_liquidity_buffer": 20000,
       "withdrawal_rate_rule": 0.04,
       "inflation_assumption": 0.025,
-      "client_notes": "Long horizon, comfortable with swings. Wants to simplify two S&P holdings into one."
+      "client_notes": "Long horizon, comfortable with swings. Consolidate two modeled S&P 500 price-index exposures."
     },
     "current_holdings": [
       {
-        "asset_class": "EQUITY_ETF",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 150000,
-        "holding_id": "h1"
+        "holding_id": "h1",
+        "ticker": "SP500"
       },
       {
-        "asset_class": "EQUITY_MUTUAL_FUND",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 50000,
-        "holding_id": "h2"
+        "holding_id": "h2",
+        "ticker": "SP500"
       }
     ],
     "proposed_options": [
       {
         "option_id": "pi1",
-        "option_name": "Consolidate into the ETF",
+        "option_name": "Consolidate the S&P 500 exposure",
         "holdings": [
           {
             "replaces": "h1",
-            "asset_class": "EQUITY_ETF",
-            "proposed_value": 200000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 200000,
+            "ticker": "SP500"
           },
           {
             "replaces": "h2",
-            "asset_class": "EQUITY_MUTUAL_FUND",
-            "proposed_value": 0
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 0,
+            "ticker": "SP500"
           }
         ]
       }
-    ]
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
   },
   {
     "schema_version": 3,
@@ -78,59 +86,73 @@
       "min_liquidity_buffer": 50000,
       "withdrawal_rate_rule": 0.04,
       "inflation_assumption": 0.025,
-      "client_notes": "Mirrors the case's age, retirement age and need. S&P holdings only."
+      "client_notes": "Both options keep the S&P 500 price-index exposure and change the modeled advisory fees."
     },
     "current_holdings": [
       {
-        "asset_class": "EQUITY_MUTUAL_FUND",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 50000,
-        "holding_id": "h1"
+        "holding_id": "h1",
+        "ticker": "SP500",
+        "advisory_fee": 0.0075
       },
       {
-        "asset_class": "EQUITY_ETF",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 200000,
-        "holding_id": "h2"
+        "holding_id": "h2",
+        "ticker": "SP500"
       }
     ],
     "proposed_options": [
       {
         "option_id": "pi1",
-        "option_name": "Swap the fund for an ETF",
+        "option_name": "Lower the advisory fee on the first sleeve",
         "holdings": [
           {
             "replaces": "h1",
-            "asset_class": "EQUITY_ETF",
-            "proposed_value": 50000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 50000,
+            "ticker": "SP500",
+            "advisory_fee": 0.001
           },
           {
             "replaces": "h2",
-            "asset_class": "EQUITY_ETF",
-            "proposed_value": 200000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 200000,
+            "ticker": "SP500"
           }
         ]
       },
       {
         "option_id": "pi2",
-        "option_name": "Move half of the fund",
+        "option_name": "Move half of the first sleeve to a lower advisory fee",
         "holdings": [
           {
             "replaces": "h1",
-            "asset_class": "EQUITY_MUTUAL_FUND",
-            "proposed_value": 25000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 25000,
+            "ticker": "SP500"
           },
           {
             "replaces": "h2",
-            "asset_class": "EQUITY_ETF",
-            "proposed_value": 200000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 200000,
+            "ticker": "SP500"
           },
           {
             "replaces": null,
-            "asset_class": "EQUITY_ETF",
-            "proposed_value": 25000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 25000,
+            "ticker": "SP500",
+            "advisory_fee": 0.001
           }
         ]
       }
-    ]
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
   },
   {
     "schema_version": 3,
@@ -155,38 +177,46 @@
       "min_liquidity_buffer": 60000,
       "withdrawal_rate_rule": 0.04,
       "inflation_assumption": 0.025,
-      "client_notes": "Four years from retirement. Considering moving everything into one ETF."
+      "client_notes": "Four years from retirement. Consider combining two S&P 500 price-index exposures."
     },
     "current_holdings": [
       {
-        "asset_class": "EQUITY_MUTUAL_FUND",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 300000,
-        "holding_id": "h1"
+        "holding_id": "h1",
+        "ticker": "SP500"
       },
       {
-        "asset_class": "EQUITY_ETF",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 150000,
-        "holding_id": "h2"
+        "holding_id": "h2",
+        "ticker": "SP500"
       }
     ],
     "proposed_options": [
       {
         "option_id": "pi1",
-        "option_name": "ETF only",
+        "option_name": "Consolidate the exposures",
         "holdings": [
           {
             "replaces": "h1",
-            "asset_class": "EQUITY_MUTUAL_FUND",
-            "proposed_value": 0
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 0,
+            "ticker": "SP500"
           },
           {
             "replaces": "h2",
-            "asset_class": "EQUITY_ETF",
-            "proposed_value": 450000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 450000,
+            "ticker": "SP500"
           }
         ]
       }
-    ]
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
   },
   {
     "schema_version": 3,
@@ -211,21 +241,27 @@
       "min_liquidity_buffer": 40000,
       "withdrawal_rate_rule": 0.04,
       "inflation_assumption": 0.025,
-      "client_notes": "No proposal yet: shows the current portfolio alone."
+      "client_notes": "Current S&P 500 price-index exposure with no proposal."
     },
     "current_holdings": [
       {
-        "asset_class": "EQUITY_ETF",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 500000,
-        "holding_id": "h1"
+        "holding_id": "h1",
+        "ticker": "SP500"
       },
       {
-        "asset_class": "EQUITY_MUTUAL_FUND",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 100000,
-        "holding_id": "h2"
+        "holding_id": "h2",
+        "ticker": "SP500"
       }
     ],
-    "proposed_options": []
+    "proposed_options": [],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
   },
   {
     "schema_version": 3,
@@ -250,27 +286,33 @@
       "min_liquidity_buffer": 75000,
       "withdrawal_rate_rule": 0.035,
       "inflation_assumption": 0.03,
-      "client_notes": "Wants to sell half of the fund and keep the proceeds as cash."
+      "client_notes": "Tests reducing the S&P 500 allocation by half and leaving the proceeds unallocated."
     },
     "current_holdings": [
       {
-        "asset_class": "EQUITY_MUTUAL_FUND",
+        "asset_class": "SP500_INDEX",
         "current_market_value": 200000,
-        "holding_id": "h1"
+        "holding_id": "h1",
+        "ticker": "SP500"
       }
     ],
     "proposed_options": [
       {
         "option_id": "pi1",
-        "option_name": "Sell half, hold cash",
+        "option_name": "Reduce the index allocation by half",
         "holdings": [
           {
             "replaces": "h1",
-            "asset_class": "EQUITY_MUTUAL_FUND",
-            "proposed_value": 100000
+            "asset_class": "SP500_INDEX",
+            "proposed_value": 100000,
+            "ticker": "SP500"
           }
         ]
       }
-    ]
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
   }
 ]

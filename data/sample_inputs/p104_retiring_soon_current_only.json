@@ -21,19 +21,25 @@
     "min_liquidity_buffer": 40000,
     "withdrawal_rate_rule": 0.04,
     "inflation_assumption": 0.025,
-    "client_notes": "No proposal yet: shows the current portfolio alone."
+    "client_notes": "Current S&P 500 price-index exposure with no proposal."
   },
   "current_holdings": [
     {
-      "asset_class": "EQUITY_ETF",
+      "asset_class": "SP500_INDEX",
       "current_market_value": 500000,
-      "holding_id": "h1"
+      "holding_id": "h1",
+      "ticker": "SP500"
     },
     {
-      "asset_class": "EQUITY_MUTUAL_FUND",
+      "asset_class": "SP500_INDEX",
       "current_market_value": 100000,
-      "holding_id": "h2"
+      "holding_id": "h2",
+      "ticker": "SP500"
     }
   ],
-  "proposed_options": []
+  "proposed_options": [],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
 }

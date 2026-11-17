@@ -1,19 +1,21 @@
-# Portfolio backtest
+# Backtesting
 
-From the repository root in VS Code, with Python 3.10+:
+Run these from the repository root in VS Code.
 
 ```powershell
-python -m backtest data/sample_clients.csv --start 2016-01-01 --end 2025-12-31 --output-dir backtest/outputs/sample
-python -m pytest
+python -m backtest history SP500_INDEX SP500 --start 2024-12-31 --end 2025-12-31
+python -m backtest history FF49_INDUSTRY Softw --start 2024-12-31 --end 2025-12-31 --compare-sp500
+python -m backtest history LISTED_EQUITY MSFT --mode industry_proxy --confirm-us-common-stock --start 2024-12-31 --end 2025-12-31
+python -m backtest model FF49_INDUSTRY Softw --as-of 2025-12-31
+python -m backtest forecast FF49_INDUSTRY Softw --as-of 2025-12-31 --years 5
+python -m backtest data/sample_clients.csv --start 2015-12-31 --end 2025-12-31 --output-dir backtest/outputs/sample
 ```
 
-The same command accepts an intake JSON. Add `--offline` to use the local price cache and configured fallback series.
+History, model and forecast commands accept `--output` for full JSON results. The intake command writes strategy, sleeve and window CSVs and `unavailable_holdings.json`.
 
-- `results.csv` reports the current (CI), full proposal (PI), and selective transition (RI), with day-one costs and retirement projections through age 90.
-- `sleeve_decisions.csv` reports approval reasons, price sources, analytical break-even, and first and sustained historical crossover dates.
-- `backtest_windows.csv` compares the same market dates across strategies for 1, 3, 5, and 10 years, the 2020 crash, and 2022. Missing horizons are blank. Stress rows report period returns.
-- `performance_disclosure.txt` provides the historical performance note for the client report.
+- S&P 500 is a price index. FF49 uses monthly value-weighted industry total returns. A stock proxy uses its mapped industry's returns. Stock actuals need an approved ticker-level source.
+- Copy the four [equity inputs](../data/equity/README.md) into `data/equity/`. Historical mode is offline. Set `enabled: false` for a module in `providers.json` to disable it. Use `--config` or `MP3_PROVIDER_CONFIG` for a separate configuration.
+- The FF3 forecast sets projected alpha to zero. Forecasts beyond five years require `--benchmark-annual-return`, `--benchmark-basis` and `--taper-months`. Single-stock concentration is an explicit volatility input. Pass `--current-age` for the age 70, 80 and 90 balances within the horizon. For a second equity, `--comparison-json` takes an asset object with `kind`, `identifier` and optional `mode` and `confirmed_us_common_stock`. Both assets use shared factor scenarios.
+- The intake compares CI, PI and RI on a common return basis. An unavailable holding makes the comparison incomplete. A stock transition requires actual return history to qualify for approval. Set a taxable stock sale's basis and `gain_term` (`short` or `long`) and supply applicable `--stock-short-term-rate` or `--stock-long-term-rate` and `--stock-effective-niit`. The S&P 500 intake uses a historical CAGR retirement scenario. Run the separate FF3 forecast for industry or stock proxy scenarios.
 
-The window file slices the same buy-and-hold paths. It shows returns before and after modeled account drag, using the same capital after day-one costs. Set `expense_in_price` in JSON or `ci_expense_in_price` / `pi_expense_in_price` in CSV when the adjusted-close series already includes the input expense ratio. A proxy can still carry the modeled expenses of the product it represents.
-
-RI keeps a sleeve if it loses a guarantee, relies on an index or synthetic fallback, lacks a year of shared data, misses break-even by retirement, worsens downside risk, or fails funding and liquidity checks. The default permits zero extra drawdown. Set `--max-drawdown-increase 0.05` to allow five percentage points, or set `max_drawdown_increase` per client. `--risk-free-rate` sets the annual Sortino hurdle (default 3.5%). The age-90 result is a deterministic spending check.
+Run `python -m pytest` to verify the workflow.

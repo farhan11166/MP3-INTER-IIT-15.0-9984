@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from backtest import market_data, prototype
+from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable
 from backtest.engine import (
-    Holding, Sleeve, breakeven_years, cagr, empirical_breakeven, max_drawdown,
-    metrics, run_backtest, sortino_ratio,
+    Holding, IncompleteHistory, Sleeve, StockTaxRates, breakeven_years, cagr,
+    empirical_breakeven, max_drawdown, metrics, run_backtest, sortino_ratio,
 )
-from backtest.market_data import ASSET_CLASS_PROXIES, MarketData, PriceSeries, fixed_rate_series, load_local_sp500_csv
 from backtest.projection import project_retirement
+from backtest.registry import Registry
 from backtest.runner import main
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,26 +22,25 @@ START = date(2016, 1, 4)
 END = date(2025, 12, 31)
 
 
-@pytest.fixture(autouse=True)
-def forbid_network(monkeypatch):
-    def fail(*args, **kwargs):
-        pytest.fail("Offline tests must never attempt an HTTP request")
+class ControlledMarket:
+    """Controlled price paths for decisions whose outcome depends on historical returns."""
 
-    monkeypatch.setattr(market_data, "urlopen", fail)
+    def __init__(self, start=START, end=END, volatile=False):
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        days = [day for day in days if day.weekday() < 5]
+        self.levels = {
+            identifier: {day: 100 * (1 + rate) ** ((day - start).days / 365.25) for day in days}
+            for identifier, rate in (("KEEP", 0.04), ("SWITCH", 0.12))
+        }
+        if volatile:
+            self.levels["SWITCH"][days[10]] *= 0.65
 
+    def default_frequency(self, kind):
+        return "daily"
 
-@pytest.fixture
-def cached_market(tmp_path):
-    dates = [START + timedelta(days=i) for i in range((END - START).days + 1)]
-    dates = [day for day in dates if day.weekday() < 5]
-    cache = tmp_path / "cache"
-    cache.mkdir()
-    for ticker, rate in (("VFIAX", 0.06), ("FNCMX", 0.10), ("BTC-USD", 0.08)):
-        prices = fixed_rate_series(dates, rate)
-        (cache / f"{ticker}.json").write_text(
-            json.dumps({day.isoformat(): value for day, value in prices.items()}), encoding="utf-8",
-        )
-    return MarketData(cache_dir=cache, offline=True)
+    def history(self, request, start, end, frequency):
+        points = tuple((day, value) for day, value in self.levels[request.identifier].items() if start <= day <= end)
+        return HistoricalSeries(request, frequency, "price_return", "controlled test data", points)
 
 
 def test_drawdown_cagr_volatility_and_sortino():
@@ -55,6 +54,7 @@ def test_drawdown_cagr_volatility_and_sortino():
     assert sortino_ratio([0.01, 0.02]) is None
     # Returns of -20% and +25% give sample standard deviation 0.45/sqrt(2).
     assert metrics(dates, [100, 80, 100]).volatility_10yr == pytest.approx(0.45 * math.sqrt(126))
+    assert metrics(dates, [100, 80, 100], periods_per_year=12).volatility_10yr == pytest.approx(0.45 * math.sqrt(6))
 
 
 @pytest.mark.parametrize(("old", "new", "cost", "expected"), [
@@ -72,105 +72,94 @@ def test_empirical_breakeven_after_temporary_lead():
     assert empirical_breakeven(dates, [100] * 5, [98, 101, 99, 100, 98]) == (dates[1], None)
 
 
-def test_sp500_csv_and_fallback_sources(tmp_path):
-    prices = load_local_sp500_csv(ROOT / "data" / "S&P_500_Historical_Data.csv")
-    assert prices[date(1990, 1, 2)] == 359.70
-    assert prices[date(2026, 11, 11)] == 7619.38
-    market = MarketData(cache_dir=tmp_path, offline=True)
-    equity = market.series("EQUITY_ETF", START, END)
-    assert equity.source == "local:S&P_500_price_index"
-    assert equity.prices[START] == prices[START]
-    bond = market.series("BOND_FUND", START, END)
-    assert bond.source.startswith("synthetic:BOND_FUND:")
-    assert cagr(list(bond.prices), list(bond.prices.values())) == pytest.approx(0.035)
-    assert len(ASSET_CLASS_PROXIES) == 17
+def test_sp500_price_path_runs_with_industry_module_removed(tmp_path):
+    config = json.loads((ROOT / "backtest" / "providers.json").read_text(encoding="utf-8"))
+    config["FF49_INDUSTRY"]["module"] = "backtest.providers.removed_industry_module"
+    config["FF49_INDUSTRY"]["files"] = []
+    config["LISTED_EQUITY"]["files"] = []
+    path = tmp_path / "providers.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    market = Registry(path)
+    start, end = date(2024, 12, 31), date(2025, 12, 31)
+    asset = AssetRequest("SP500_INDEX", "SP500")
+    series = market.history(asset, start, end)
+    assert series.return_basis == "price_return"
+    assert len(series.points) == 251
+    assert series.points[0] == (start, 5881.63)
+    assert series.points[-1] == (end, 6845.50)
+    with pytest.raises(HistoryUnavailable) as missing:
+        market.history(AssetRequest("LISTED_EQUITY", "MSFT", "industry_proxy", True), start, end)
+    assert missing.value.code == "dependency_unavailable"
+    with pytest.raises(HistoryUnavailable) as unsupported:
+        market.history(AssetRequest("BOND_FUND", ""), start, end)
+    assert unsupported.value.code == "provider_disabled"
 
 
-def test_cache_hit_and_atomic_download(cached_market, monkeypatch):
-    market = MarketData(cache_dir=cached_market.cache_dir)
-    assert market.series("EQUITY_MUTUAL_FUND", START, END).source == "cache:VFIAX"
-    calls = []
-
-    def fetch(ticker, start, end):
-        calls.append((ticker, start, end))
-        return {start: 100, end: 130}
-
-    monkeypatch.setattr(market_data, "_download", fetch)
-    assert market.series("BOND_FUND", START, END).source == "yahoo:BND"
-    assert calls == [("BND", START, END)]
-    cache = market.cache_dir / "BND.json"
-    assert json.loads(cache.read_text()) == {START.isoformat(): 100, END.isoformat(): 130}
-
-
-def test_guaranteed_annuity_rejected_and_drawdown_zero(cached_market):
-    old = Holding("FIXED_ANNUITY", 100_000, fixed_rate=0.03, guaranteed=True, exit_charge=0.01)
-    new = Holding("FIXED_ANNUITY", 100_000, fixed_rate=0.08, lockup_years=5)
-    test = run_backtest(
-        [Sleeve("annuity", old, new, "SEC_1035_EXCHANGE")],
-        cached_market, START, END, current_age=50, retirement_age=60,
-    )
-    decision = test.decisions[0]
-    assert not decision.approve_sleeve and decision.reason == "lifetime_guarantee_lost"
-    assert decision.keep_metrics.max_drawdown_10yr == 0
-    assert decision.switch_metrics.max_drawdown_10yr == 0
-    assert test.portfolios["CI"].guaranteed_income == 3000
-    assert test.portfolios["PI"].guaranteed_income == 0
-    assert test.portfolios["RI"] == test.portfolios["CI"]
+def test_same_benchmark_fee_and_upfront_friction_path():
+    start, end = date(2024, 12, 31), date(2025, 12, 31)
+    old = Holding("SP500_INDEX", 50_000, cost_basis=42_000, exit_charge=0.01)
+    new = Holding("SP500_INDEX", 50_000, advisory_fee=0.0025)
+    result = run_backtest([Sleeve("index", old, new, "LIQUIDATE_AND_REBUY")], Registry(),
+                          start, end, current_age=50, retirement_age=60)
+    current, proposed = result.portfolios["CI"], result.portfolios["PI"]
+    growth = 6845.50 / 5881.63
+    assert proposed.friction.capital_gains == pytest.approx(1200)
+    assert proposed.friction.exit_cost == pytest.approx(500)
+    assert proposed.values[0] == pytest.approx(48_300)
+    assert proposed.before_drag_values[-1] == pytest.approx(48_300 * growth)
+    assert proposed.values[-1] == pytest.approx(48_300 * growth * (1 - 0.0025) ** (365 / 365.25))
+    assert current.values[-1] == pytest.approx(50_000 * growth)
+    assert result.portfolios["RI"] == current
+    assert result.decisions[0].first_breakeven_date is None
 
 
-def test_variable_annuity_default_fee_and_roth_adjustment():
-    assert Holding("VARIABLE_ANNUITY", 100).annual_drag == pytest.approx(0.0225)
-    roth = Holding("VARIABLE_ANNUITY", 100, wrapper="ROTH_IRA", turnover_tax=0.01, contract_fee=0.02)
-    assert roth.annual_drag == pytest.approx(0.0155)
+def test_expenses_already_in_returns_and_roth_tax_drag():
+    holding = Holding("LISTED_EQUITY", 100, wrapper="ROTH_IRA", turnover_tax=0.01,
+                      expense_ratio=0.02, expense_in_price=True, advisory_fee=0.005)
+    assert holding.annual_drag == pytest.approx(0.005)
 
 
-def test_liquidity_accounts_for_combined_approved_changes(cached_market):
-    old = Holding("EQUITY_MUTUAL_FUND", 100_000)
-    new = Holding("EQUITY_MUTUAL_FUND", 100_000, ticker="FNCMX", lockup_years=5)
+def test_liquidity_accounts_for_combined_approved_changes():
+    old = Holding("TEST_ASSET", 100_000, ticker="KEEP")
+    new = Holding("TEST_ASSET", 100_000, ticker="SWITCH", lockup_years=5)
     test = run_backtest(
         [Sleeve(sleeve_id, old, new, "LIQUIDATE_AND_REBUY") for sleeve_id in ("a", "b")],
-        cached_market, START, END, current_age=50, retirement_age=60, min_liquidity_buffer=75_000,
+        ControlledMarket(), START, END, current_age=50, retirement_age=60, min_liquidity_buffer=75_000,
     )
     assert [decision.reason for decision in test.decisions] == ["approved", "liquidity_buffer"]
     assert test.portfolios["CI"].values[-1] < test.portfolios["RI"].values[-1] < test.portfolios["PI"].values[-1]
 
 
-def test_gate_rejects_higher_return_with_worse_downside(cached_market, monkeypatch):
-    dates = [date(2022, 1, 3) + timedelta(days=i) for i in range(366)]
-    dates = [day for day in dates if day.weekday() < 5]
-    old = fixed_rate_series(dates, 0.04)
-    new = fixed_rate_series(dates, 0.12)
-    new[dates[10]] *= 0.65
-    monkeypatch.setattr(cached_market, "series", lambda asset, start, end, *, ticker, fixed_rate:
-                        PriceSeries(new if ticker == "FNCMX" else old, f"cache:{ticker}"))
-    sleeve = Sleeve("risk", Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="VFIAX"),
-                    Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="FNCMX"), "LIQUIDATE_AND_REBUY")
+def test_gate_rejects_higher_return_with_worse_downside():
+    sleeve = Sleeve("risk", Holding("TEST_ASSET", 50_000, ticker="KEEP"),
+                    Holding("TEST_ASSET", 50_000, ticker="SWITCH"), "LIQUIDATE_AND_REBUY")
     for allowance, reason in ((0.0, "drawdown_limit"), (0.40, "sortino_below_current")):
-        test = run_backtest([sleeve], cached_market, dates[0], dates[-1], current_age=50,
+        test = run_backtest([sleeve], ControlledMarket(volatile=True), START, END, current_age=50,
                             retirement_age=65, max_drawdown_increase=allowance)
         assert test.portfolios["PI"].values[-1] > test.portfolios["CI"].values[-1]
         assert test.decisions[0].reason == reason
         assert test.portfolios["RI"] == test.portfolios["CI"]
 
 
-def test_prototype_parity_with_its_assumptions(cached_market, monkeypatch, capsys):
-    old = Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="VFIAX", cost_basis=42_000, exit_charge=0.01)
-    new = Holding("EQUITY_MUTUAL_FUND", 50_000, ticker="FNCMX", advisory_fee=0.0025)
-    monkeypatch.setattr(prototype, "adjusted_prices", lambda ticker: cached_market.series(
-        "EQUITY_MUTUAL_FUND", START, END, ticker=ticker,
-    ).prices)
-    prototype.main()
-    output = capsys.readouterr().out
-    result = run_backtest(
-        [Sleeve("SLV_01", old, new, "LIQUIDATE_AND_REBUY")],
-        cached_market, START, END, current_age=50, retirement_age=60,
-    )
-    assert result.portfolios["PI"].friction.total == pytest.approx(1700)
-    assert result.portfolios["PI"].values[0] == pytest.approx(48_300)
-    assert result.portfolios["PI"] == result.portfolios["RI"]
-    for strategy, label in (("CI", "Keep VFIAX"), ("PI", "Switch to FNCMX")):
-        assert f"{label}: ends at ${result.portfolios[strategy].values[-1]:,.2f}" in output
-    assert f"First break-even date: {result.decisions[0].first_breakeven_date}" in output
+def test_stock_proxy_tax_inputs_are_explicit_and_proxy_does_not_trigger_approval():
+    stock = {"mode": "industry_proxy", "confirmed_us_common_stock": True}
+    old = Holding("LISTED_EQUITY", 50_000, ticker="MSFT", cost_basis=42_000, gain_term="long", **stock)
+    new = Holding("LISTED_EQUITY", 50_000, ticker="NVDA", **stock)
+    sleeves = [Sleeve("stock", old, new, "LIQUIDATE_AND_REBUY")]
+    market = Registry()
+    if not next(item for item in market.capabilities() if item["kind"] == "LISTED_EQUITY")["available"]:
+        pytest.skip("Install the offline equity source files")
+    args = (sleeves, market, date(2024, 12, 31), END)
+    with pytest.raises(IncompleteHistory) as missing:
+        run_backtest(*args, current_age=50, retirement_age=60)
+    assert [issue["code"] for issue in missing.value.issues] == ["stock_tax_inputs_required"]
+    result = run_backtest(*args, current_age=50, retirement_age=60,
+                          stock_rates=StockTaxRates(long_term=0.15, effective_niit=0.038))
+    assert result.portfolios["PI"].friction.capital_gains == pytest.approx(8_000 * 0.188)
+    assert result.return_basis == "total_return"
+    assert result.periods_per_year == 12
+    assert result.decisions[0].reason == "industry_proxy_history"
+    assert result.portfolios["RI"] == result.portfolios["CI"]
 
 
 def test_projection_inflates_net_spending_and_keeps_paying_annuity():
@@ -208,9 +197,9 @@ def test_projection_real_value_matches_deflated_nominal_and_no_withdrawal_before
     assert projection.withdrawals[60] == pytest.approx(42_000 * 1.025 ** 10)
 
 
-def _run(input_path, output_dir, cache_dir):
+def _run(input_path, output_dir, expected_status=0):
     assert main([str(input_path), "--offline", "--start", str(START), "--end", str(END),
-                 "--cache-dir", str(cache_dir), "--output-dir", str(output_dir)]) == 0
+                 "--output-dir", str(output_dir)]) == expected_status
     outputs = []
     for name in ("results.csv", "sleeve_decisions.csv"):
         with (output_dir / name).open(newline="", encoding="utf-8") as stream:
@@ -232,58 +221,59 @@ def _run(input_path, output_dir, cache_dir):
     return outputs
 
 
-def test_sample_csv_cli_end_to_end(cached_market, tmp_path):
-    rows, decisions = _run(ROOT / "data" / "sample_clients.csv", tmp_path / "out", cached_market.cache_dir)
-    p001 = [row for row in rows if row["persona_id"] == "P001"]
-    assert [row["strategy_type"] for row in p001] == ["CI", "PI", "RI"]
-    assert float(p001[1]["day1_cap_gains_tax"]) == pytest.approx(1200)
-    assert float(p001[1]["day1_conversion_income_tax"]) == pytest.approx(48_000)
-    assert float(p001[0]["net_invested_principal_day1"]) == 700_000
-    assert float(p001[2]["net_invested_principal_day1"]) == pytest.approx(
-        700_000 - float(p001[2]["total_day1_friction"])
+def test_sample_csv_cli_end_to_end(tmp_path):
+    rows, decisions = _run(ROOT / "data" / "sample_clients.csv", tmp_path / "out")
+    benchmark = [row for row in rows if row["persona_id"] == "P202"]
+    assert [row["strategy_type"] for row in benchmark] == ["CI", "PI", "RI"]
+    assert float(benchmark[1]["day1_cap_gains_tax"]) == pytest.approx(6000)
+    assert float(benchmark[1]["day1_exit_surrender_cost"]) == pytest.approx(500)
+    assert float(benchmark[0]["net_invested_principal_day1"]) == 50_000
+    assert float(benchmark[2]["net_invested_principal_day1"]) == pytest.approx(
+        50_000 - float(benchmark[2]["total_day1_friction"])
     )
-    annuity = next(d for d in decisions if d["persona_id"] == "P001" and d["sleeve_id"] == "SLV_02")
-    assert annuity["reason"] == "lifetime_guarantee_lost"
-    assert rows[int(annuity["pi_results_row"]) - 2] == p001[1]
+    decision = next(d for d in decisions if d["persona_id"] == "P202")
+    assert decision["current_price_source"] == "data/S&P_500_Historical_Data.csv"
+    assert rows[int(decision["pi_results_row"]) - 2] == benchmark[1]
     with (tmp_path / "out" / "backtest_windows.csv").open(newline="", encoding="utf-8") as stream:
         windows = list(csv.DictReader(stream))
-    p001_stress = [row for row in windows if row["persona_id"] == "P001" and row["window"] == "calendar_2022"]
-    assert len(p001_stress) == 3
-    assert {(row["actual_start"], row["actual_end"], row["coverage"]) for row in p001_stress} == {
+    benchmark_stress = [row for row in windows if row["persona_id"] == "P202" and row["window"] == "calendar_2022"]
+    assert len(benchmark_stress) == 3
+    assert {(row["actual_start"], row["actual_end"], row["coverage"]) for row in benchmark_stress} == {
         ("2021-12-31", "2022-12-30", "complete"),
     }
-    assert p001_stress[1]["net_cagr"] == ""
-    assert float(p001_stress[1]["before_account_drag_return"]) > float(p001_stress[1]["net_return"])
+    assert benchmark_stress[1]["net_cagr"] == ""
+    assert float(benchmark_stress[1]["before_account_drag_return"]) > float(benchmark_stress[1]["net_return"])
 
 
-def test_short_history_stays_out_of_ten_year_fields(cached_market, tmp_path):
+def test_short_history_stays_out_of_ten_year_fields(tmp_path):
     out = tmp_path / "out"
     assert main([str(ROOT / "data" / "sample_clients.csv"), "--offline", "--start", "2022-01-01",
-                 "--end", str(END), "--cache-dir", str(cached_market.cache_dir), "--output-dir", str(out)]) == 0
+                 "--end", str(END), "--output-dir", str(out)]) == 0
     with (out / "results.csv").open(newline="", encoding="utf-8") as stream:
-        p001 = next(csv.DictReader(stream))
-    assert p001["backtest_3yr_net_cagr"]
-    assert p001["backtest_5yr_net_cagr"] == p001["backtest_10yr_net_cagr"] == p001["max_drawdown_10yr"] == ""
+        benchmark = next(csv.DictReader(stream))
+    assert benchmark["backtest_3yr_net_cagr"]
+    assert (benchmark["backtest_5yr_net_cagr"] == benchmark["backtest_10yr_net_cagr"]
+            == benchmark["max_drawdown_10yr"] == "")
     with (out / "backtest_windows.csv").open(newline="", encoding="utf-8") as stream:
         stress = next(row for row in csv.DictReader(stream) if row["window"] == "covid_crash_2020")
     assert stress["coverage"] == "unavailable"
     assert stress["net_return"] == ""
 
 
-def test_json_v3_multiple_options_and_explicit_zero(cached_market, tmp_path):
+def test_json_v3_multiple_options_and_explicit_zero(tmp_path):
     input_path = tmp_path / "client-intake.json"
     input_path.write_text(json.dumps({
         "schema_version": 3,
         "client": {"persona_id": "T1", "current_age": 50, "retirement_age": 60, "eval_ages": [60, 75, 90]},
-        "current_holdings": [{"holding_id": "h1", "asset_class": "EQUITY_MUTUAL_FUND",
+        "current_holdings": [{"holding_id": "h1", "asset_class": "SP500_INDEX",
                               "current_market_value": 50_000, "cost_basis": 42_000}],
         "proposed_options": [
             {"option_id": "pi1", "holdings": [{"replaces": "h1", "proposed_value": 0},
-                                              {"asset_class": "CD", "proposed_value": 50_000}]},
-            {"option_id": "pi2", "holdings": [{"replaces": "h1", "ticker": "FNCMX", "proposed_value": 50_000}]},
+                                              {"asset_class": "SP500_INDEX", "proposed_value": 50_000}]},
+            {"option_id": "pi2", "holdings": [{"replaces": "h1", "advisory_fee": 0.005, "proposed_value": 50_000}]},
         ],
     }), encoding="utf-8")
-    rows, decisions = _run(input_path, tmp_path / "out", cached_market.cache_dir)
+    rows, decisions = _run(input_path, tmp_path / "out")
     assert [row["strategy_type"] for row in rows] == ["CI", "PI", "RI", "PI", "RI"]
     assert float(rows[1]["day1_cap_gains_tax"]) == 1200
     assert float(rows[1]["net_invested_principal_day1"]) == 48_800
@@ -294,11 +284,33 @@ def test_json_v3_multiple_options_and_explicit_zero(cached_market, tmp_path):
     assert [row["pi_results_row"] for row in decisions] == ["3", "3", "5"]
 
 
-def test_checked_in_legacy_json_without_proposal(cached_market, tmp_path):
-    rows, decisions = _run(ROOT / "input_page" / "tested_csv" / "client-intake.json",
-                           tmp_path / "out", cached_market.cache_dir)
+def test_checked_in_json_without_proposal(tmp_path):
+    rows, decisions = _run(ROOT / "input_page" / "tested_csv" / "client-intake.json", tmp_path / "out")
     assert [row["strategy_type"] for row in rows] == ["CI"]
     assert rows[0]["persona_id"] == "001"
     assert rows[0]["net_wealth_age_60_nominal"]
     assert rows[0]["net_wealth_age_60_real"]
     assert decisions[0]["pi_results_row"] == ""
+
+
+@pytest.mark.parametrize(("proposed", "code"), [
+    ({"asset_class": "BOND_FUND"}, "provider_disabled"),
+    ({"asset_class": "FF49_INDUSTRY", "ticker": "Softw"}, "different_return_basis"),
+])
+def test_cli_withholds_incomplete_portfolio_rows(tmp_path, proposed, code):
+    if code == "different_return_basis" and not next(
+        item for item in Registry().capabilities() if item["kind"] == "FF49_INDUSTRY"
+    )["available"]:
+        pytest.skip("Install the offline French source files")
+    input_path = tmp_path / "client-intake.json"
+    input_path.write_text(json.dumps({
+        "client": {"persona_id": "INCOMPLETE", "current_age": 50, "retirement_age": 60},
+        "current_holdings": [{"holding_id": "h1", "asset_class": "SP500_INDEX", "current_market_value": 10_000}],
+        "proposed_options": [{"holdings": [{"replaces": "h1", "proposed_value": 10_000, **proposed}]}],
+    }), encoding="utf-8")
+    out = tmp_path / "out"
+    rows, decisions = _run(input_path, out, expected_status=2)
+    assert rows == decisions == []
+    issues = json.loads((out / "unavailable_holdings.json").read_text(encoding="utf-8"))
+    assert {issue["persona_id"] for issue in issues} == {"INCOMPLETE"}
+    assert {issue["code"] for issue in issues} == {code}

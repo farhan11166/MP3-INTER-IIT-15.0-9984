@@ -9,17 +9,17 @@ import math
 import re
 import sys
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Sequence
 
 from .engine import (
-    HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, Portfolio, Sleeve,
+    HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, IncompleteHistory, Portfolio, Sleeve, StockTaxRates,
     breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
     sortino_ratio, years_ago,
 )
-from .market_data import ASSET_CLASS_PROXIES, BACKTEST_DIR, CACHE_DIR, MarketData
+from .registry import BACKTEST_DIR, Registry
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
 
 RESULT_FIELDS = (
@@ -52,7 +52,7 @@ DECISION_FIELDS = (
 WINDOW_FIELDS = (
     "persona_id", "option_id", "strategy_type", "window", "requested_start", "requested_end",
     "actual_start", "actual_end", "observations", "coverage", "market_basis",
-    "opening_wealth", "ending_wealth", "ending_wealth_vs_ci",
+    "opening_wealth", "ending_wealth", "ending_wealth_vs_ci", "gross_opening_wealth", "gross_ending_wealth",
     "before_account_drag_return", "net_return", "before_account_drag_cagr", "net_cagr",
     "max_drawdown", "sortino_ratio", "first_breakeven_date", "sustained_breakeven_date",
 )
@@ -66,20 +66,6 @@ PERFORMANCE_NOTE = (
 )
 
 Record = dict[str, Any]
-FIXED_CLASSES = {"FIXED_ANNUITY", "INDEXED_ANNUITY", "CD"}
-TICKER_CLASSES = {
-    "VFIAX": "EQUITY_MUTUAL_FUND", "FNCMX": "EQUITY_MUTUAL_FUND", "VDIGX": "EQUITY_MUTUAL_FUND",
-    "VTI": "EQUITY_ETF", "QQQM": "EQUITY_ETF", "VT": "EQUITY_ETF", "SPY": "EQUITY_ETF",
-    "AAPL": "INDIVIDUAL_STOCK", "VNQ": "REAL_ESTATE", "SHY": "TREASURY", "GOVT": "TREASURY",
-    "BTC-USD": "CRYPTO", "BND": "BOND_FUND", "MUB": "MUNICIPAL_BOND", "LQD": "CORPORATE_BOND",
-    "GLD": "GOLD_COMMODITIES",
-    "TLT": "TREASURY", "HYG": "CORPORATE_BOND",
-}
-CSV_LABELS = {
-    "VANG_ANN_30": "FIXED_ANNUITY", "FID_ANN_325": "FIXED_ANNUITY",
-    "FIA_FIX": "FIXED_ANNUITY", "MYGA_PROP": "FIXED_ANNUITY",
-    "TDF_2050": "TARGET_DATE_FUND", "BAL_OLD": "TARGET_DATE_FUND", "ALT_COMP": "OTHER",
-}
 RISK_WORDS = {"CONSERVATIVE": 3, "MODERATE": 5, "AGGRESSIVE": 8}
 
 
@@ -145,9 +131,7 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
 
 
 def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
-    asset_class = _text(row, "asset_class", default.asset_class if default else "OTHER").upper()
-    if asset_class not in ASSET_CLASS_PROXIES:
-        raise ValueError(f"Unknown asset class: {asset_class!r}")
+    asset_class = _text(row, "asset_class", default.asset_class if default else "UNSPECIFIED").upper()
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
     if default and asset_class == default.asset_class and (ticker is None or ticker == default.ticker):
         base = default
@@ -163,8 +147,6 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     rate = _optional_number(row, "fixed_rate")
     guaranteed = _flag(row, "is_lifetime_guaranteed", base.guaranteed)
     fixed_rate = base.fixed_rate if rate is None else rate
-    if fixed_rate is None and asset_class in FIXED_CLASSES:
-        fixed_rate = ASSET_CLASS_PROXIES[asset_class].fallback_rate
     payout = _optional_number(row, "payout_rate")
     return replace(
         base, value=value, wrapper=_text(row, "account_tax_wrapper", base.wrapper).upper(),
@@ -177,22 +159,27 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
         fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
         payout_rate=base.payout_rate if payout is None else payout,
         expense_in_price=_flag(row, "expense_in_price", base.expense_in_price),
+        mode=_text(row, "mode", base.mode).lower(),
+        confirmed_us_common_stock=_flag(row, "confirmed_us_common_stock", base.confirmed_us_common_stock),
+        gain_term=_text(row, "gain_term", base.gain_term or "").lower() or None,
     )
 
 
 def _csv_holding(row: Record, side: str, value: float, wrapper: str) -> Holding:
     symbol = _text(row, f"{side}_ticker_proxy").upper()
     asset_class = _text(row, f"{side}_asset_class").upper()
-    asset_class = asset_class or CSV_LABELS.get(symbol) or TICKER_CLASSES.get(symbol, "OTHER")
+    asset_class = asset_class or ("SP500_INDEX" if symbol == "SP500" else "UNSPECIFIED")
     rate_field = "ci_fixed_income_rate" if side == "ci" else "pi_fixed_return_rate"
     fields: Record = {
-        "asset_class": asset_class, "ticker": None if symbol in CSV_LABELS else symbol,
+        "asset_class": asset_class, "ticker": symbol, "mode": row.get(f"{side}_mode"),
+        "confirmed_us_common_stock": row.get(f"{side}_confirmed_us_common_stock"),
+        "gain_term": row.get(f"{side}_gain_term"),
         "account_tax_wrapper": wrapper, "expense_ratio": row.get(f"{side}_expense_ratio"),
         "expense_in_price": row.get(f"{side}_expense_in_price"),
         "advisory_fee": row.get("ci_advisory_fee" if side == "ci" else "pi_advisory_wrap_fee"),
         "tax_drag_turnover_pct": row.get(f"{side}_tax_drag_turnover_pct") or row.get("tax_drag_turnover_pct"),
         "is_lifetime_guaranteed": row.get(f"{side}_is_lifetime_guaranteed"),
-        "fixed_rate": row.get(rate_field) if asset_class in FIXED_CLASSES else None,
+        "fixed_rate": row.get(rate_field),
         "payout_rate": row.get("ci_fixed_income_rate" if side == "ci" else "pi_fixed_income_rate"),
         "me_fee": row.get(f"{side}_me_fee"), "rider_fee": row.get(f"{side}_rider_fee"),
         "liquidity_lockup_yrs": row.get("ci_liquidity_lockup_yrs" if side == "ci" else "liquidity_lockup_yrs"),
@@ -297,7 +284,8 @@ def _withdrawal_rate(projection: Projection, age: int) -> float | None:
     return projection.withdrawals[age] / wealth if wealth else None
 
 
-def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portfolio, projection: Projection) -> Record:
+def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portfolio,
+            projection: Projection | None) -> Record:
     risk = portfolio.metrics
     cost = portfolio.friction
     principal = portfolio.values[0]
@@ -305,7 +293,7 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
         baseline.metrics.observed_cagr, risk.observed_cagr, baseline.values[0], cost.total))
     # Use the client's risk score to trade off growth against historical loss.
     weight = (client.risk - 1) / 9
-    utility = 100 * (projection.survival_prob_age_90 + weight * (risk.observed_cagr or 0)
+    utility = 100 * ((projection.survival_prob_age_90 if projection else 0) + weight * (risk.observed_cagr or 0)
                      - (1 - weight) * risk.max_drawdown_10yr)
     return {
         "persona_id": client.persona_id, "strategy_type": strategy,
@@ -317,10 +305,13 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
         **{f"backtest_{year}yr_net_cagr": value for year, value in risk.cagr.items()},
         "max_drawdown_10yr": risk.max_drawdown_10yr if risk.cagr[10] is not None else None,
         "sortino_ratio_10yr": risk.sortino_ratio_10yr if risk.cagr[10] is not None else None,
-        **{f"net_wealth_age_{age}_nominal": projection.snapshots.get(age) for age in DEFAULT_EVAL_AGES},
-        **{f"net_wealth_age_{age}_real": projection.real_snapshots.get(age) for age in DEFAULT_EVAL_AGES},
-        **{f"implied_withdrawal_rate_age_{age}": _withdrawal_rate(projection, age) for age in DEFAULT_EVAL_AGES},
-        "survival_prob_age_90": projection.survival_prob_age_90,
+        **{f"net_wealth_age_{age}_nominal": projection.snapshots.get(age) if projection else None
+           for age in DEFAULT_EVAL_AGES},
+        **{f"net_wealth_age_{age}_real": projection.real_snapshots.get(age) if projection else None
+           for age in DEFAULT_EVAL_AGES},
+        **{f"implied_withdrawal_rate_age_{age}": _withdrawal_rate(projection, age) if projection else None
+           for age in DEFAULT_EVAL_AGES},
+        "survival_prob_age_90": projection.survival_prob_age_90 if projection else None,
         "composite_utility_score": utility, "recommendation_verdict": "NOT_SELECTED",
     }
 
@@ -363,6 +354,8 @@ def _window_rows(
                 ci_end = test.portfolios["CI"].values[indices[-1]]
                 row.update(
                     opening_wealth=net[0], ending_wealth=net[-1],
+                    gross_opening_wealth=portfolio.gross_values[indices[0]],
+                    gross_ending_wealth=portfolio.gross_values[indices[-1]],
                     ending_wealth_vs_ci=net[-1] / ci_end - 1 if ci_end else None,
                     before_account_drag_return=before_drag[-1] / before_drag[0] - 1 if before_drag[0] else None,
                     net_return=net[-1] / net[0] - 1 if net[0] else None,
@@ -370,7 +363,8 @@ def _window_rows(
                     net_cagr=cagr(dates, net) if name not in STRESS_WINDOWS else None,
                     max_drawdown=max_drawdown(net),
                     sortino_ratio=sortino_ratio(returns, rf_annual=risk_free_rate,
-                                               guaranteed=portfolio.guaranteed_only),
+                                               guaranteed=portfolio.guaranteed_only,
+                                               periods_per_year=test.periods_per_year),
                 )
             if name == "observed" and strategy != "CI":
                 first, sustained = empirical_breakeven(test.dates, test.portfolios["CI"].values, portfolio.values)
@@ -380,10 +374,11 @@ def _window_rows(
 
 
 def evaluate_client(
-    client: Client, market: MarketData, start: date, end: date, *,
+    client: Client, market: Registry, start: date, end: date, *,
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24, row_offset: int = 0,
     max_drawdown_increase: float = 0.0, risk_free_rate: float = RISK_FREE_RATE,
     window_rows: list[Record] | None = None, series: list[Record] | None = None,
+    stock_rates: StockTaxRates = StockTaxRates(),
 ) -> tuple[list[Record], list[Record]]:
     """Evaluate all proposals on a common date window and starting budget."""
     budget = max(
@@ -404,7 +399,7 @@ def evaluate_client(
             retirement_age=client.retirement_age, min_liquidity_buffer=client.liquidity,
             gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
             funding_budget=budget, comparison_holdings=all_proposed,
-            max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate,
+            max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
         )
         baseline = test.portfolios["CI"]
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
@@ -413,12 +408,16 @@ def evaluate_client(
         if series is not None:  # daily net portfolio values, for charts
             series.append({"persona_id": client.persona_id, "option_id": proposal.option_id,
                            "option_name": proposal.name, "dates": test.dates,
+                           "return_basis": test.return_basis,
+                           "frequency": "monthly" if test.periods_per_year == 12 else "daily",
+                           "gross_values": {strategy: test.portfolios[strategy].gross_values for strategy in strategies},
                            **{strategy: test.portfolios[strategy].values for strategy in strategies}})
-        projections = {strategy: _project(client, test.portfolios[strategy]) for strategy in strategies}
+        projections = {strategy: _project(client, test.portfolios[strategy]) if test.return_basis == "price_return" else None
+                       for strategy in strategies}
         wealth_by_age = {
             f"{strategy.lower()}_wealth_by_eval_age": json.dumps(
                 {age: round(wealth, 2) for age, wealth in projection.snapshots.items()}, separators=(",", ":"),
-            ) for strategy, projection in projections.items()
+            ) for strategy, projection in projections.items() if projection is not None
         }
         if not results:
             results.append(_result(client, "CI", baseline, baseline, projections["CI"]))
@@ -469,52 +468,69 @@ def _write_csv(path: Path, fields: Sequence[str], rows: list[Record]) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=(
+        "Run `python -m backtest history --help`, `python -m backtest model --help`, or "
+        "`python -m backtest forecast --help` for individual equity workflows."))
     parser.add_argument("input", type=Path, help="Intake JSON or row-per-sleeve CSV")
     parser.add_argument("--start", type=date.fromisoformat, help="First market date (YYYY-MM-DD)")
-    parser.add_argument("--end", type=date.fromisoformat, default=date.today() - timedelta(days=1))
+    parser.add_argument("--end", type=date.fromisoformat, help="Last valuation date, defaults to the latest common observation")
     parser.add_argument("--output-dir", type=Path, default=BACKTEST_DIR / "outputs")
-    parser.add_argument("--cache-dir", type=Path, default=CACHE_DIR)
-    parser.add_argument("--offline", action="store_true", help="Use cached, local, or modeled prices only")
+    parser.add_argument("--config", type=Path, help="Provider configuration JSON")
+    parser.add_argument("--data-dir", type=Path, help="Path containing the local datasets")
+    parser.add_argument("--offline", action="store_true", help="Historical mode always reads local data")
     parser.add_argument("--gain-tax-rate", type=float, default=0.15)
     parser.add_argument("--conversion-tax-rate", type=float, default=0.24)
+    parser.add_argument("--stock-short-term-rate", type=float)
+    parser.add_argument("--stock-long-term-rate", type=float)
+    parser.add_argument("--stock-effective-niit", type=float)
     parser.add_argument("--max-drawdown-increase", type=float, default=0.0,
                         help="Allowed increase in sleeve drawdown as a decimal (default: 0)")
     parser.add_argument("--risk-free-rate", type=float, default=RISK_FREE_RATE,
                         help="Annual Sortino hurdle as a decimal (default: 0.035)")
     args = parser.parse_args(argv)
-    start = args.start or args.end.replace(year=args.end.year - 10, day=min(args.end.day, 28)
-                                          if args.end.month == 2 else args.end.day)
     try:
         clients = load_clients(args.input)
         if not clients:
             raise ValueError("Input contains no clients")
-        market = MarketData(cache_dir=args.cache_dir, offline=args.offline)
+        market = Registry(args.config, args.data_dir)
+        kinds = (holding.asset_class for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+                 for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
+        end = args.end or market.latest_date(kinds, date.today() - timedelta(days=1))
+        start = args.start or years_ago(end, 10)
+        stock_rates = StockTaxRates(args.stock_short_term_rate, args.stock_long_term_rate, args.stock_effective_niit)
+        unavailable_rows = []
         results: list[Record] = []
         decisions: list[Record] = []
         windows: list[Record] = []
         for client in clients:
+            client_windows: list[Record] = []
             try:
                 client_results, client_decisions = evaluate_client(
-                    client, market, start, args.end, gain_tax_rate=args.gain_tax_rate,
+                    client, market, start, end, gain_tax_rate=args.gain_tax_rate,
                     conversion_tax_rate=args.conversion_tax_rate, row_offset=len(results),
                     max_drawdown_increase=args.max_drawdown_increase, risk_free_rate=args.risk_free_rate,
-                    window_rows=windows,
+                    window_rows=client_windows, stock_rates=stock_rates,
                 )
+            except IncompleteHistory as error:
+                unavailable_rows.extend({"persona_id": client.persona_id, **issue, "asset": asdict(issue["asset"])}
+                                        for issue in error.issues)
+                continue
             except ValueError as error:
                 raise ValueError(f"{client.persona_id}: {error}") from error
             results.extend(client_results)
             decisions.extend(client_decisions)
+            windows.extend(client_windows)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         _write_csv(args.output_dir / "results.csv", RESULT_FIELDS, results)
         _write_csv(args.output_dir / "sleeve_decisions.csv", DECISION_FIELDS, decisions)
         _write_csv(args.output_dir / "backtest_windows.csv", WINDOW_FIELDS, windows)
         (args.output_dir / "performance_disclosure.txt").write_text(PERFORMANCE_NOTE + "\n", encoding="utf-8")
+        (args.output_dir / "unavailable_holdings.json").write_text(
+            json.dumps(unavailable_rows, indent=2) + "\n", encoding="utf-8")
+        for issue in unavailable_rows:
+            print(f'{issue["persona_id"]}: {issue["message"]}', file=sys.stderr)
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Backtest failed: {error}", file=sys.stderr)
         return 1
-    if any(row[f"{side}_price_source"].startswith(("local:", "synthetic:"))
-           for row in decisions for side in ("current", "proposed")):
-        print("Some series use offline substitutes. See price sources in sleeve_decisions.csv.", file=sys.stderr)
     print(f"Wrote {len(results)} strategy rows and {len(decisions)} sleeve rows to {args.output_dir.resolve()}")
-    return 0
+    return 2 if unavailable_rows else 0

@@ -2,3 +2,7 @@ __pycache__/
 .pytest_cache/
 /backtest/market_cache/
 /backtest/outputs/
+/data/equity/49_Industry_Portfolios.csv
+/data/equity/F-F_Research_Data_Factors.csv
+/data/equity/Siccodes49.txt
+/data/equity/cik_ticker_sic.csv

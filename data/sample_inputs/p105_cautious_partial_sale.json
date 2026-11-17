@@ -21,26 +21,32 @@
     "min_liquidity_buffer": 75000,
     "withdrawal_rate_rule": 0.035,
     "inflation_assumption": 0.03,
-    "client_notes": "Wants to sell half of the fund and keep the proceeds as cash."
+    "client_notes": "Tests reducing the S&P 500 allocation by half and leaving the proceeds unallocated."
   },
   "current_holdings": [
     {
-      "asset_class": "EQUITY_MUTUAL_FUND",
+      "asset_class": "SP500_INDEX",
       "current_market_value": 200000,
-      "holding_id": "h1"
+      "holding_id": "h1",
+      "ticker": "SP500"
     }
   ],
   "proposed_options": [
     {
       "option_id": "pi1",
-      "option_name": "Sell half, hold cash",
+      "option_name": "Reduce the index allocation by half",
       "holdings": [
         {
           "replaces": "h1",
-          "asset_class": "EQUITY_MUTUAL_FUND",
-          "proposed_value": 100000
+          "asset_class": "SP500_INDEX",
+          "proposed_value": 100000,
+          "ticker": "SP500"
         }
       ]
     }
-  ]
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
 }

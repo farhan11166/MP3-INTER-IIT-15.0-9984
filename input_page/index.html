@@ -1,7 +1,43 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LPL · Client intake</title><link rel="stylesheet" href="styles.css"></head>
 <body><header><a href="#" class="brand">LPL <span>Transition workspace</span></a><span>Advisor investment transition</span></header>
-<main><div class="heading"><div><p class="eyebrow">CLIENT INTAKE</p><h1>The client's current position.</h1><p>Capture client information and existing holdings for a transition assessment.</p></div><div class="heading-actions"><button id="import" type="button">Import CSV / JSON ↑</button><input id="importFile" type="file" accept=".json,.csv,application/json,text/csv" hidden><button id="export" class="primary" type="button">Export client inputs ↓</button></div></div>
+<main><section class="history" aria-labelledby="historyTitle">
+<div class="section-head"><div><h2 id="historyTitle">Historical replay</h2><p class="hint">See how a starting balance changed over a historical window.</p></div></div>
+<form id="historyForm">
+<div class="fields history-controls">
+<label class="field">Start date<input name="start" type="date" value="2024-12-31" required></label>
+<label class="field">End date<input name="end" type="date" value="2025-12-31" required></label>
+<label class="field">Starting balance ($)<input name="amount" type="number" min="0.01" max="1000000000000" step="0.01" value="10000" required></label>
+</div>
+<div id="historyAssets" class="history-assets"></div>
+<div class="history-actions">
+<button type="submit" id="historyRun" class="primary" disabled>Run historical replay</button>
+<button type="button" id="historyCompare" aria-expanded="false" aria-controls="historyComparison" disabled>Add comparison</button>
+</div>
+</form>
+<p id="historyStatus" class="history-status" role="status" aria-live="polite">Checking available data sources…</p>
+<div id="historyResults"></div>
+<details id="equityModel" class="equity-model" hidden>
+<summary>Industry model and forecast</summary>
+<p class="hint">Uses the primary series and end date above. The model form uses the same starting balance.</p>
+<button type="button" id="fitModel" class="model-fit">Fit and evaluate the model</button>
+<form id="forecastForm">
+<div class="fields history-controls">
+<label class="field">Forecast years<input name="years" type="number" min="1" max="72" step="1" value="5" required></label>
+<label class="field" id="concentrationField">Added stock volatility (% per year, optional)<input name="concentration" type="number" min="0" step="any" placeholder="0"></label>
+</div>
+<div id="benchmarkAssumptions" class="fields history-controls" hidden>
+<label class="field">Assumed benchmark return (% per year)<input name="benchmark_return" type="number" min="-99.99" step="any"></label>
+<label class="field">Benchmark return basis<select name="benchmark_basis"><option value="">Select return basis</option><option value="price_return">Price return</option><option value="total_return">Total return</option></select></label>
+<label class="field">Taper length (months after year five)<input name="taper_months" type="number" min="1" step="1"></label>
+</div>
+<button type="submit" id="runForecast" class="primary">Run forecast</button>
+</form>
+<p id="modelStatus" class="history-status" role="status" aria-live="polite"></p>
+<div id="modelResults"></div>
+</details>
+</section>
+<div class="heading"><div><p class="eyebrow">CLIENT INTAKE</p><h1>The client's current position.</h1><p>Capture client information and existing holdings for a transition assessment.</p></div><div class="heading-actions"><button id="import" type="button">Import CSV / JSON ↑</button><input id="importFile" type="file" accept=".json,.csv,application/json,text/csv" hidden><button id="export" class="primary" type="button">Export client inputs ↓</button></div></div>
 <div id="restore" class="restore" hidden><p id="restoreText"></p><div><button type="button" id="restoreYes" class="primary">Restore session</button><button type="button" id="restoreNo">Start fresh</button></div></div>
 <div id="importPick" class="restore" hidden><p>This file contains several clients. Choose one to load:</p><div><select id="importSelect" aria-label="Client to import"></select><button type="button" id="importLoad" class="primary">Load client</button></div></div>
 <div class="layout"><form id="clientForm">
@@ -9,8 +45,11 @@
 <section><h2>Income & retirement needs</h2><p class="hint">Enter annual amounts. Leave information you do not yet have blank.</p><div class="fields" id="income"></div></section>
 <div id="continueRow" class="step-actions"><button type="button" id="continue" class="primary">Continue to current investments →</button></div>
 <section id="holdingsSection" hidden><div class="section-head"><div><h2>Current investments <span class="ci-badge">CI</span></h2><p class="hint">Choose the type of each existing holding from the list, then enter its current amount.</p></div><div id="addSlot"></div></div><div id="holdings"></div><div id="empty"><h3>No holdings entered</h3><p>Add the investments the client currently owns.</p><div id="emptySlot"></div></div><div id="continuePiRow" class="step-actions"><button type="button" id="continuePi" class="primary">Continue to proposed investments →</button></div></section>
-<section id="proposedSection" hidden><div class="section-head"><div><h2>Proposed investments <span class="pi-badge">PI</span></h2><p class="hint">Each proposal starts as a copy of the current holdings, and you can add several proposals to compare. Change a type or amount to propose a transition, set an amount to 0 to sell it all, or add a new purchase. Rows you leave unchanged are retained as they are.</p></div><div id="addPiSlot"></div></div><div id="piTabs" class="pi-tabs"></div><div id="proposed"></div><div class="step-actions"><button type="button" id="run" class="primary">Run analysis →</button></div></section>
+<section id="proposedSection" hidden><div class="section-head"><div><h2>Proposed investments <span class="pi-badge">PI</span></h2><p class="hint">Each proposal starts as a copy of the current holdings, and you can add several proposals to compare. Change a type or amount to propose a transition, set an amount to 0 to sell it all, or add a new purchase. Rows you leave unchanged are retained as they are.</p></div><div id="addPiSlot"></div></div><div id="piTabs" class="pi-tabs"></div><div id="proposed"></div><div class="fields analysis-dates">
+<label class="field">Backtest start date (optional)<input type="date" name="analysis_start"></label>
+<label class="field">Backtest end date (optional)<input type="date" name="analysis_end"></label>
+</div><div class="step-actions"><button type="button" id="run" class="primary">Run analysis →</button></div></section>
 <section id="resultsSection" hidden><div class="section-head"><div><h2>Results</h2><p class="hint" id="resultsHeadline"></p></div></div><p class="stale" id="resultsStale" hidden>Inputs changed since this analysis. Run it again to refresh.</p><div id="resultsBody"></div></section>
 <section><h2>Client notes</h2><label class="notes">Goals, restrictions or additional context<textarea name="client_notes" rows="4" maxlength="4000"></textarea></label></section>
 <button id="clear" type="button">Clear form</button><p id="status" role="status" aria-live="polite"></p>
-</form><aside><div class="snapshot"><h2>Intake summary</h2><div class="client-name" id="summaryName">Client not entered</div><p id="summaryId" class="hint">Add a client reference</p><div class="rule"></div><p class="metric-label">Current portfolio value</p><strong class="total" id="total">—</strong><p class="hint" id="count">0 holdings entered</p><div id="piBox" hidden><div class="rule"></div><p class="metric-label" id="piLabel">Proposed portfolio value</p><strong class="total" id="piTotal">—</strong><p class="hint" id="piDiff"></p></div><div id="summary"></div></div><p class="privacy">Entries are saved in this browser only, so you can return to them later. Nothing is sent anywhere. Clear form removes the saved copy.</p></aside></div><footer>LPL · Advisor Investment Transition Solution</footer></main><script src="charts.js"></script><script src="app.js"></script></body></html>
+</form><aside><div class="snapshot"><h2>Intake summary</h2><div class="client-name" id="summaryName">Client not entered</div><p id="summaryId" class="hint">Add a client reference</p><div class="rule"></div><p class="metric-label">Current portfolio value</p><strong class="total" id="total">—</strong><p class="hint" id="count">0 holdings entered</p><div id="piBox" hidden><div class="rule"></div><p class="metric-label" id="piLabel">Proposed portfolio value</p><strong class="total" id="piTotal">—</strong><p class="hint" id="piDiff"></p></div><div id="summary"></div></div><p class="privacy">Draft entries are saved in this browser. Run analysis sends the current inputs to the local Python server. Clear form removes the saved copy.</p></aside></div><footer>LPL · Advisor Investment Transition Solution</footer></main><script src="charts.js"></script><script src="app.js"></script><script src="history.js"></script></body></html>
