@@ -8,6 +8,7 @@
   POST /api/forecast     equity factor scenarios
   POST /api/analyze      intake JSON -> backtest + retirement projection rows
   POST /api/project      {asset_type, amount, years, ...} -> several projections of one holding
+  POST /api/project_portfolios  {portfolios: [{name, holdings}], years, ...} -> portfolios on shared paths
 
 Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
 """
@@ -28,7 +29,8 @@ MAX_BODY = 1_000_000
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".json": "application/json", ".ico": "image/x-icon"}
 ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
-          "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast}
+          "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
+          "/api/project_portfolios": service.project_portfolios}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -147,9 +147,11 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
 
 
 @lru_cache(maxsize=4)
-def _sp500_history(path):
-    from core.asset_projection import load_sp500_monthly
-    return load_sp500_monthly(path)
+def _sp500_history(path=None):
+    from core.asset_projection import SP500_CSV, load_sp500_last_date, load_sp500_monthly
+    path = path if path is not None else SP500_CSV
+    months, log_returns = load_sp500_monthly(path)
+    return months, log_returns, load_sp500_last_date(path)
 
 
 def project(payload: dict) -> dict:
@@ -157,14 +159,12 @@ def project(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     try:
-        from core.asset_projection import project_all_methods
+        from core.asset_projection import ASSET_MODELS, project_all_methods
     except ImportError as error:  # numpy missing
         raise RuntimeError("Projection needs numpy: pip install numpy") from error
     asset_type = payload.get("asset_type")
-    if asset_type != "SP500_INDEX":
-        raise ValueError("This scenario calculator supports the S&P 500 price index only. Use /api/forecast for FF3.")
-    market = Registry()
-    market.provider(asset_type)
+    if not isinstance(asset_type, str) or asset_type.upper() not in ASSET_MODELS:
+        raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
     for key in ("amount", "years", "expense_ratio", "advisory_fee", "inflation"):
         if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))):
@@ -172,9 +172,9 @@ def project(payload: dict) -> dict:
     years = int(number("years", 20))
     if not 1 <= years <= MAX_PROJECTION_YEARS:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
-    months, log_returns = _sp500_history(market.data_dir / "S&P_500_Historical_Data.csv")
+    months, log_returns, last_date = _sp500_history(Registry().data_dir / "S&P_500_Historical_Data.csv")
     result = project_all_methods(
-        asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months,
+        asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
         assumptions=payload.get("assumptions"))
@@ -182,10 +182,12 @@ def project(payload: dict) -> dict:
     replay = result.results.get("replay_history")
     curves = {name: {basis: {f"p{q}": [round(v, 2) for v in getattr(r, basis)(q).tolist()] for q in (10, 50, 90)}
                      for basis in ("nominal", "real")} for name, r in result.results.items()}
-    notes = next(iter(result.results.values())).notes if result.results else ()
+    reference = result.results.get("bootstrap_base") or next(iter(result.results.values()), None)
+    notes = reference.notes if reference else ()
     return _clean({
         "asset_type": result.asset_type, "amount": result.amount, "years": years, "shown_years": shown,
         "table": result.table(shown), "skipped": result.skipped, "series": curves,
+        "start_date": last_date.isoformat(), "basis": result.basis, "sample": result.sample,
         "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best")},
         "notes": [n for n in notes if not n.startswith("method=")] + [
             "Price-only and nominal; real values use the inflation shown.",
@@ -226,3 +228,79 @@ def forecast(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     return _clean(equity_forecast(payload, Registry()))
+
+
+def _number(payload: dict, key: str, default: float, low: float, high: float) -> float:
+    value = payload.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise ValueError(f"{key} must be a number between {low} and {high}")
+    return float(value)
+
+
+def _holdings(raw, where: str) -> list[dict]:
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{where} needs a non-empty list of holdings")
+    holdings = []
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("asset_type"), str):
+            raise ValueError(f"{where}: every holding needs an asset_type")
+        entry = {"asset_type": item["asset_type"], "amount": _number(item, "amount", 0, 0, 1e13)}
+        for key in ("expense_ratio", "advisory_fee"):
+            if key in item:
+                entry[key] = _number(item, key, 0, 0, 0.99)
+        if isinstance(item.get("assumptions"), dict):
+            entry["assumptions"] = item["assumptions"]
+        holdings.append(entry)
+    return holdings
+
+
+def project_portfolios(payload: dict) -> dict:
+    """Project several named portfolios (for example the current one and each proposal) together.
+
+    Request: {portfolios: [{name, holdings: [{asset_type, amount, expense_ratio?, advisory_fee?}]}],
+    years, scenario ('low'|'base'|'historical'), inflation, n_paths}. All portfolios share one set of
+    market paths, and every asset type with a history file is bootstrapped jointly with the S&P 500.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    try:
+        from core.asset_projection import SCENARIOS, project_portfolios as run_portfolios
+    except ImportError as error:  # numpy missing
+        raise RuntimeError("Projection needs numpy: pip install numpy") from error
+    raw = payload.get("portfolios")
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("portfolios must be a non-empty list")
+    portfolios: dict[str, list[dict]] = {}
+    for position, item in enumerate(raw, 1):
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"portfolio {position} needs a name")
+        if name in portfolios:
+            raise ValueError(f"portfolio names must be unique ({name!r} appears twice)")
+        portfolios[name] = _holdings(item.get("holdings"), f"portfolio {name!r}")
+    years = int(_number(payload, "years", 20, 1, MAX_PROJECTION_YEARS))
+    scenario = payload.get("scenario", "base")
+    if scenario not in SCENARIOS:
+        raise ValueError(f"scenario must be one of {sorted(SCENARIOS)}")
+    inflation = _number(payload, "inflation", 0.025, -0.5, 1.0)
+    months, log_returns, last_date = _sp500_history()
+    run = run_portfolios(portfolios, years, scenario=scenario, n_paths=int(_number(payload, "n_paths", 2000, 100, 5000)),
+                         inflation=inflation, log_returns=log_returns, months=months, last_date=last_date)
+
+    def curves(result):
+        return {basis: {f"p{q}": [round(v, 2) for v in getattr(result, basis)(q).tolist()] for q in (10, 50, 90)}
+                for basis in ("nominal", "real")}
+
+    return _clean({
+        "years": years, "scenario": scenario, "inflation": inflation, "start_date": last_date.isoformat(),
+        "portfolios": [{
+            "name": name, "amount": total.amount, "series": curves(total),
+            "prob_below_start": total.prob_below_start(),
+            "holdings": [{"asset_type": part.label, "amount": part.amount, "basis": part.basis,
+                          "notes": [n for n in part.notes if n.startswith(("own history", "Starts from"))]}
+                         for part in parts],
+        } for name, (total, parts) in run.results.items()],
+        "sample": run.sample, "skipped": run.skipped,
+        "notes": ["Price-only and nominal; real values use the inflation shown.",
+                  "Scenarios are not forecasts. Types without a history file use labelled placeholder assumptions."],
+    })

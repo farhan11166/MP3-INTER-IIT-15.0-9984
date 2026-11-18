@@ -1,0 +1,25 @@
+{
+  "assets": {
+    "BOND_FUND": {
+      "file": "us_aggregate_bond_monthly.csv",
+      "kind": "price",
+      "date_col": "Date",
+      "value_col": "Close",
+      "date_format": "%Y-%m-%d",
+      "thousands": null,
+      "source": "EXAMPLE ONLY: name the index or fund and where it was downloaded",
+      "accessed": "YYYY-MM-DD",
+      "license": "EXAMPLE ONLY: record the data terms"
+    },
+    "GOLD_COMMODITIES": {
+      "file": "gold_monthly_returns.csv",
+      "kind": "return_pct",
+      "date_col": "Date",
+      "value_col": "Gold",
+      "date_format": "%Y%m",
+      "missing": [-99.99, -999],
+      "source": "EXAMPLE ONLY",
+      "accessed": "YYYY-MM-DD"
+    }
+  }
+}

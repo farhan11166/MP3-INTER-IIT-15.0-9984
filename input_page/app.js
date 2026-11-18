@@ -580,7 +580,75 @@ function fanSeries(projection, basis, extra) {
   return out;
 }
 
-function renderProjectionPanel(panel, payload, projections, state) {
+function portfolioRequest(payload, years, inflation) {
+  const seen = new Set();
+  const unique = name => {
+    let candidate = name;
+    for (let n = 2; seen.has(candidate); n += 1) candidate = name + ' (' + n + ')';
+    seen.add(candidate);
+    return candidate;
+  };
+  const portfolios = [{
+    name: unique('Current (CI)'),
+    holdings: payload.current_holdings.map(h => ({ asset_type: h.asset_class, amount: h.current_market_value }))
+  }];
+  (payload.proposed_options || []).forEach((option, index) => {
+    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0)
+      .map(h => ({ asset_type: h.asset_class, amount: h.proposed_value }));
+    if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), holdings });
+  });
+  return { years, inflation, scenario: 'base', portfolios };
+}
+
+function renderPortfolioChart(panel, payload, run, state) {
+  if (!run) return;
+  if (run.error) {
+    panel.append(textBlock('p', 'result-note', 'The whole-portfolio projection could not be computed: ' + run.error));
+    return;
+  }
+  const age = payload.client.current_age;
+  const basis = state.real ? 'real' : 'nominal';
+  const colors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
+  const shown = run.portfolios.slice(0, colors.length);
+  panel.append(textBlock('h4', 'chart-title', 'Whole portfolio, current vs proposals, on the same simulated markets ('
+    + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
+  panel.append(Charts.line({
+    xs: Array.from({ length: run.years + 1 }, (_, y) => y), xKind: 'number',
+    yScale: state.log ? 'log' : 'linear', yZero: !state.log, height: 300,
+    xTick: y => (age === null ? 'Year ' + y : 'Age ' + (age + y)),
+    xLabel: y => (age === null ? 'Year ' + y : 'Age ' + (age + y) + ' (year ' + y + ')'),
+    tableHeading: age === null ? 'Year' : 'Age', tableStep: run.years > 20 ? 5 : 2,
+    yFormat: compactMoney, valueFormat: money, label: 'Projected portfolio value, current and proposals',
+    series: shown.map((portfolio, index) => ({
+      id: 'portfolio' + index, name: portfolio.name, shortName: portfolio.name, color: colors[index],
+      values: portfolio.series[basis].p50,
+      band: index === 0 ? { lo: portfolio.series[basis].p10, hi: portfolio.series[basis].p90 } : undefined, endLabel: true
+    }))
+  }));
+  const lines = ['Each line is the median on the same simulated market paths, so differences come from the holdings, not luck. '
+    + 'The shaded band is the 10th to 90th percentile of the current portfolio (base scenario, price only).'
+    + (state.log ? ' The vertical axis is logarithmic.' : '')];
+  if (run.portfolios.length > colors.length) lines.push('Only the first ' + colors.length + ' portfolios are drawn.');
+  lines.push('Share of paths ending below the starting value: '
+    + shown.map(p => p.name + ' ' + (p.prob_below_start * 100).toFixed(0) + '%').join(', ') + '.');
+  panel.append(textBlock('p', 'chart-caption', lines.join(' ')));
+  const basisByAsset = new Map();
+  run.portfolios.forEach(p => p.holdings.forEach(h => basisByAsset.set(h.asset_type, h.basis)));
+  panel.append(textBlock('p', 'result-note', 'Data basis: ' + Array.from(basisByAsset, ([asset, text]) => assetLabel(asset) + ': ' + text).join('; ') + '.'));
+  if (Array.from(basisByAsset.values()).includes('own history file')) {
+    panel.append(textBlock('p', 'result-note', 'For assets with their own history file, the file sets the shape (volatility, how they move with the S&P 500, the crashes). '
+      + 'The growth level is still the scenario rate (S&P-like types) or the asset\'s assumed median growth, unless the historical scenario is used.'));
+  }
+  const sample = run.sample || {};
+  if (sample.own_range && Object.keys(sample.own_range).length > 1) {
+    const limit = (sample.limits_start || []).join(', ');
+    panel.append(textBlock('p', 'result-note', 'The simulation uses the ' + sample.months + ' months all these histories share (' + sample.start + ' to '
+      + sample.end + ')' + (limit ? '; ' + limit + ' sets the start.' : '.')));
+  }
+  Object.entries(run.skipped || {}).forEach(([asset, reason]) => panel.append(textBlock('p', 'result-note', assetLabel(asset) + ': ' + reason + '.')));
+}
+
+function renderProjectionPanel(panel, payload, projections, state, portfolioRun) {
   panel.replaceChildren();
   if (projections.every(projection => !projection?.series)) {
     panel.append(textBlock('p', 'result-note', 'This panel displays S&P 500 scenarios when an index holding is present.'));
@@ -594,16 +662,18 @@ function renderProjectionPanel(panel, payload, projections, state) {
   const box = document.createElement('input');
   box.type = 'checkbox';
   box.checked = state.real;
-  box.addEventListener('change', () => { state.real = box.checked; renderProjectionPanel(panel, payload, projections, state); Charts.redrawAll(); });
+  box.addEventListener('change', () => { state.real = box.checked; renderProjectionPanel(panel, payload, projections, state, portfolioRun); Charts.redrawAll(); });
   toggle.append(box, "Show in today's dollars");
   const logLabel = document.createElement('label');
   const logBox = document.createElement('input');
   logBox.type = 'checkbox';
   logBox.checked = state.log;
-  logBox.addEventListener('change', () => { state.log = logBox.checked; renderProjectionPanel(panel, payload, projections, state); Charts.redrawAll(); });
+  logBox.addEventListener('change', () => { state.log = logBox.checked; renderProjectionPanel(panel, payload, projections, state, portfolioRun); Charts.redrawAll(); });
   logLabel.append(logBox, 'Log scale (equal steps mean equal growth; easier to read over decades)');
   controls.append(toggle, logLabel);
   panel.append(controls);
+
+  renderPortfolioChart(panel, payload, portfolioRun, state);
 
   const age = payload.client.current_age;
   const basis = state.real ? 'real' : 'nominal';
@@ -627,7 +697,7 @@ function renderProjectionPanel(panel, payload, projections, state) {
       select.add(new Option('Nothing extra', ''));
       options.forEach(([name, text]) => select.add(new Option(text, name)));
       select.value = state.extra[index] || '';
-      select.addEventListener('change', () => { state.extra[index] = select.value; renderProjectionPanel(panel, payload, projections, state); Charts.redrawAll(); });
+      select.addEventListener('change', () => { state.extra[index] = select.value; renderProjectionPanel(panel, payload, projections, state, portfolioRun); Charts.redrawAll(); });
       label.append(select);
       wrap.append(label);
       panel.append(wrap);
@@ -641,7 +711,7 @@ function renderProjectionPanel(panel, payload, projections, state) {
       yFormat: compactMoney, valueFormat: money, label: 'Projected value of ' + assetLabel(holding.asset_class),
       series: fanSeries(projection, basis, state.extra[index])
     }));
-    const caption = ['The shaded band is the 10th to 90th percentile of simulated paths under the base scenario; the line inside is the median.'
+    const caption = ['Basis: ' + (projection.basis || 'S&P 500 history (proxy)') + '. The shaded band is the 10th to 90th percentile of simulated paths under the base scenario; the line inside is the median.'
       + (state.log ? ' The vertical axis is logarithmic.' : '')];
     if (projection.replay) caption.push('Real history: the worst start (' + projection.replay.worst[0] + ') ended at ' + money(projection.replay.worst[1])
       + ' and the best (' + projection.replay.best[0] + ') at ' + money(projection.replay.best[1]) + ' (nominal).');
@@ -654,9 +724,9 @@ function renderProjectionPanel(panel, payload, projections, state) {
     const last = shown[shown.length - 1];
     const cell = (row, y) => (row['median_y' + y] === undefined ? '—' : [money(row['median_y' + y]), money(row['real_median_y' + y]) + ' real']);
     details.append(makeTable(
-      ['Method', ...shown.map(y => 'Median, year ' + y), 'Year ' + last + ' range (10th–90th)', 'Ends below start'],
+      ['Method', 'Basis', ...shown.map(y => 'Median, year ' + y), 'Year ' + last + ' range (10th–90th)', 'Ends below start'],
       projection.table.map(row => ({
-        cells: [row.method, ...shown.map(y => cell(row, y)),
+        cells: [row.method, row.basis || '—', ...shown.map(y => cell(row, y)),
           row.final_p10 === row.final_p90 ? money(row.final_p10) : money(row.final_p10) + ' – ' + money(row.final_p90),
           (row.prob_below_start * 100).toFixed(0) + '%']
       }))
@@ -673,7 +743,7 @@ function renderProjectionPanel(panel, payload, projections, state) {
   });
 }
 
-function renderResults(payload, analysis, projections) {
+function renderResults(payload, analysis, projections, portfolioRun) {
   const body = document.getElementById('resultsBody');
   if (analysis.status === 'incomplete' || analysis.status === 'unavailable') {
     setText('resultsHeadline', 'Historical analysis is incomplete.');
@@ -700,7 +770,7 @@ function renderResults(payload, analysis, projections) {
   const backtest = document.createElement('div');
   renderBacktestPanel(backtest, analysis, state);
   const projection = document.createElement('div');
-  renderProjectionPanel(projection, payload, projections, state);
+  renderProjectionPanel(projection, payload, projections, state, portfolioRun);
 
   const tabs = [['Summary', summary], ['Backtest', backtest], ['Projection', projection]];
   const bar = document.createElement('div');
@@ -754,11 +824,15 @@ async function runAnalysis() {
           return { error: 'S&P 500 projection unavailable. ' + error.message };
         }
       }));
+    const portfolioRun = analysis.status === "ok"
+      ? await postJson("/api/project_portfolios", portfolioRequest(payload, years, inflation))
+        .catch(error => ({ error: error.message }))
+      : null;
     if (JSON.stringify(collectInputs()) !== submitted) {
       setText('status', 'Inputs changed. Run analysis again to see the updated backtest.');
       return;
     }
-    renderResults(payload, analysis, projections);
+    renderResults(payload, analysis, projections, portfolioRun);
     setText('status', analysis.status === 'incomplete' || analysis.status === 'unavailable' ? 'Analysis incomplete.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {

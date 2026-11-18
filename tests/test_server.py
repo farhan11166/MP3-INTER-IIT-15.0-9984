@@ -247,3 +247,53 @@ def test_project_returns_yearly_curves_for_every_method():
         assert curves["real"]["p50"][10] < curves["nominal"]["p50"][10]
     sim = out["series"]["bootstrap_base"]["nominal"]
     assert all(lo <= mid <= hi for lo, mid, hi in zip(sim["p10"], sim["p50"], sim["p90"]))
+
+
+# ----------------------------- several portfolios on shared paths -----------------------------
+PORTFOLIOS = {"years": 10, "n_paths": 300, "portfolios": [
+    {"name": "Current", "holdings": [{"asset_type": "EQUITY_MUTUAL_FUND", "amount": 50000},
+                                     {"asset_type": "FIXED_ANNUITY", "amount": 100000}]},
+    {"name": "Proposal", "holdings": [{"asset_type": "EQUITY_ETF", "amount": 50000},
+                                      {"asset_type": "FIXED_ANNUITY", "amount": 100000}]}]}
+
+
+def test_project_portfolios_returns_one_curve_set_per_portfolio_on_shared_paths():
+    out = service.project_portfolios(PORTFOLIOS)
+    assert [p["name"] for p in out["portfolios"]] == ["Current", "Proposal"]
+    current, proposal = out["portfolios"]
+    assert current["amount"] == proposal["amount"] == 150000
+    for basis in ("nominal", "real"):
+        for curve in current["series"][basis].values():
+            assert len(curve) == 11
+    # a mutual fund and an ETF both follow the S&P with no fee difference, on the same paths
+    assert current["series"]["nominal"] == proposal["series"]["nominal"]
+    assert current["holdings"][1]["basis"] == "assumed rate"
+    assert out["start_date"] and "months" in out["sample"]
+    json.dumps(out, allow_nan=False)
+
+
+@pytest.mark.parametrize("bad", [
+    {}, {"portfolios": []}, {"portfolios": [{"name": "A"}]},
+    {"portfolios": [{"name": "A", "holdings": [{"asset_type": "STOCKS", "amount": 1}]}]},
+    {"portfolios": [{"name": "A", "holdings": [{"asset_type": "CD", "amount": -1}]}]},
+    {"portfolios": [{"name": "A", "holdings": [{"asset_type": "CD", "amount": 1}]},
+                    {"name": "A", "holdings": [{"asset_type": "CD", "amount": 1}]}]},
+    {"portfolios": [{"name": "A", "holdings": [{"asset_type": "CD", "amount": 1}]}], "scenario": "moon"},
+    {"portfolios": [{"name": "A", "holdings": [{"asset_type": "CD", "amount": 1}]}], "years": 99},
+])
+def test_project_portfolios_rejects_bad_requests(bad):
+    with pytest.raises(ValueError):
+        service.project_portfolios(bad)
+
+
+def test_http_project_portfolios_round_trip(live_server):
+    payload = json.dumps(PORTFOLIOS).encode()
+    status, body = request(live_server, "POST", "/api/project_portfolios", payload, {"Content-Length": str(len(payload))})
+    assert status == 200 and len(json.loads(body)["portfolios"]) == 2
+    bad = json.dumps({"portfolios": []}).encode()
+    assert request(live_server, "POST", "/api/project_portfolios", bad, {"Content-Length": str(len(bad))})[0] == 400
+
+
+def test_project_reports_the_data_basis():
+    out = service.project({"asset_type": "BOND_FUND", "amount": 1000, "years": 5})
+    assert out["basis"] == "own history file" or out["basis"].startswith("placeholder")  # depends on data/history
