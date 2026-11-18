@@ -1,0 +1,5 @@
+horizon_years,start_date,end_date,industries_checked,industries_replay_passed,balances_checked,balances_within_tolerance,balances_matched_to_cent,max_absolute_balance_error_usd,publisher_returns_checked,publisher_returns_matched
+1,2024-12-31,2025-12-31,49,49,637,637,637,6.86362363499E-12,588,588
+3,2022-12-31,2025-12-31,49,49,1813,1813,1813,2.181997236213E-11,1764,1764
+5,2020-12-31,2025-12-31,49,49,2989,2989,2988,3.550220739201E-11,2940,2940
+10,2015-12-31,2025-12-31,49,49,5929,5929,5928,1.160043659998E-10,5880,5880

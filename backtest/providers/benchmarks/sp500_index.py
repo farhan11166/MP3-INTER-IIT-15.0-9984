@@ -5,7 +5,8 @@ from datetime import date, datetime, timedelta
 from math import isfinite
 from pathlib import Path
 
-from ..contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
+from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
+from backtest.sources.french import shift_month_end
 
 
 class SP500Index:
@@ -33,6 +34,9 @@ class SP500Index:
 
     def history_end(self) -> date:
         return max(self.daily)
+
+    def monthly_return_dates(self, request: AssetRequest, end: date):
+        return (day for day in self.monthly if shift_month_end(day, -1) in self.monthly)
 
     def history(self, request: AssetRequest, start: date, end: date,
                 frequency: str | None = None) -> HistoricalSeries:

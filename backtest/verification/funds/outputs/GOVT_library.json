@@ -1,0 +1,1186 @@
+{
+  "profile": {
+    "ticker": "GOVT",
+    "class_id": "C000110086",
+    "series": "S000035919",
+    "cik": "0001100663",
+    "name": "iShares U.S. Treasury Bond ETF",
+    "share_name": "iShares U.S. Treasury Bond ETF",
+    "snapshot": "investment-company-series-class-2025.csv",
+    "is_etf": true,
+    "flags": {
+      "IS_ETF": true,
+      "IS_INDEX": true,
+      "IS_MONEY_MARKET": false,
+      "IS_FUND_OF_FUND": false,
+      "IS_TARGET_DATE": false,
+      "IS_MULTI_INVERSE_INDEX": false,
+      "accession": "0001752724-25-001742",
+      "filed": "2025-01-13"
+    },
+    "category": "index",
+    "nmfp_accession": null,
+    "as_of": "2025-12-31",
+    "asset_mix": "debt"
+  },
+  "fees_as_of_end": {
+    "12b1": 0.0,
+    "gross_expense": 0.0005,
+    "expense": 0.0005,
+    "filed": "2025-02-25",
+    "accession": "0001193125-25-033715",
+    "effective": "20250228"
+  },
+  "latest_evaluated_recipe": {
+    "weights": {
+      "TREASURY/long": 0.20210836887640002,
+      "TREASURY/short": 0.32226292780562993,
+      "TREASURY/intermediate": 0.46485408684228,
+      "CASH": 0.010774616475689953
+    },
+    "accession": "0002071691-25-002320",
+    "underlying_series": {},
+    "sources": [
+      "SEC N-PORT holdings, identifiers and debt terms",
+      "SEC ticker / CIK / SIC snapshot",
+      "French SIC industry definitions"
+    ],
+    "report": "2025-07-31",
+    "filed": "2025-09-26",
+    "unclassified_to_cash": 0.0,
+    "net_residual_to_cash": 0.008122026448859954,
+    "omitted_derivative_notional": 0.0,
+    "broad_us_fallback_weight": 0.0,
+    "holdings": 213,
+    "method": "filed_holdings"
+  },
+  "risk": {
+    "months": 22,
+    "alpha_monthly": -0.0004788926560163996,
+    "alpha_used_monthly": 0.0,
+    "annualized_tracking_error": 0.011407848308211642,
+    "status": "ok",
+    "quality_flag": "below configured significance threshold",
+    "alpha_rule": "zero for index or ETF"
+  },
+  "requested_months": 24,
+  "months_with_proxy": 24,
+  "months": [
+    {
+      "month": "2024-01-31",
+      "reported_net_return": -0.0012,
+      "proxy_net_return": 6.830019636017148e-05,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.17927171249080007,
+          "CASH": 0.010250111729639924,
+          "TREASURY/intermediate": 0.44061612833023006,
+          "TREASURY/short": 0.36986204744932993
+        },
+        "accession": "0001752724-23-293855",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.007201925863029923,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 172,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.00010998099828132552,
+      "gross_fund_return": -0.0011583720582376555,
+      "residual": -0.0012683530565189812,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-070963",
+        "filed": "2024-03-27"
+      }
+    },
+    {
+      "month": "2024-02-29",
+      "reported_net_return": -0.0132,
+      "proxy_net_return": -0.010157307168073504,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.17927171249080007,
+          "CASH": 0.010250111729639924,
+          "TREASURY/intermediate": 0.44061612833023006,
+          "TREASURY/short": 0.36986204744932993
+        },
+        "accession": "0001752724-23-293855",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.007201925863029923,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 172,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": -0.010116052548559013,
+      "gross_fund_return": -0.013158872193701376,
+      "residual": -0.0030428196451423636,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-147837",
+        "filed": "2024-06-27"
+      }
+    },
+    {
+      "month": "2024-03-31",
+      "reported_net_return": 0.0054,
+      "proxy_net_return": 0.005760581981650192,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.17927171249080007,
+          "CASH": 0.010250111729639924,
+          "TREASURY/intermediate": 0.44061612833023006,
+          "TREASURY/short": 0.36986204744932993
+        },
+        "accession": "0001752724-23-293855",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.007201925863029923,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 172,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.005802500026237481,
+      "gross_fund_return": 0.0054419030162675686,
+      "residual": -0.00036059700996991274,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-147837",
+        "filed": "2024-06-27"
+      }
+    },
+    {
+      "month": "2024-04-30",
+      "reported_net_return": -0.0223,
+      "proxy_net_return": -0.017398151864985834,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20010704665323004,
+          "TREASURY/short": 0.34364465369205,
+          "TREASURY/intermediate": 0.44225512166331005,
+          "CASH": 0.013993177991409887
+        },
+        "accession": "0001752724-24-070963",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-01-31",
+        "filed": "2024-03-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.003723867447329887,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 177,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": -0.017357199029072935,
+      "gross_fund_return": -0.022259251463094598,
+      "residual": -0.004902052434021663,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-147837",
+        "filed": "2024-06-27"
+      }
+    },
+    {
+      "month": "2024-05-31",
+      "reported_net_return": 0.01450328,
+      "proxy_net_return": 0.011780706132213492,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20010704665323004,
+          "TREASURY/short": 0.34364465369205,
+          "TREASURY/intermediate": 0.44225512166331005,
+          "CASH": 0.013993177991409887
+        },
+        "accession": "0001752724-24-070963",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-01-31",
+        "filed": "2024-03-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.003723867447329887,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 177,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.011822875083265934,
+      "gross_fund_return": 0.014545562422364489,
+      "residual": 0.0027226873390985545,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-222357",
+        "filed": "2024-09-27"
+      }
+    },
+    {
+      "month": "2024-06-30",
+      "reported_net_return": 0.00988409,
+      "proxy_net_return": 0.011069480658255415,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20010704665323004,
+          "TREASURY/short": 0.34364465369205,
+          "TREASURY/intermediate": 0.44225512166331005,
+          "CASH": 0.013993177991409887
+        },
+        "accession": "0001752724-24-070963",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-01-31",
+        "filed": "2024-03-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.003723867447329887,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 177,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.01111161996688442,
+      "gross_fund_return": 0.009926179903969823,
+      "residual": -0.0011854400629145966,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-222357",
+        "filed": "2024-09-27"
+      }
+    },
+    {
+      "month": "2024-07-31",
+      "reported_net_return": 0.021920790000000002,
+      "proxy_net_return": 0.01778766276013788,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.43427107321885994,
+          "TREASURY/short": 0.3631355357978599,
+          "TREASURY/long": 0.19268978938234005,
+          "CASH": 0.009903601600940129
+        },
+        "accession": "0001752724-24-147837",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-04-30",
+        "filed": "2024-06-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.008799091978250129,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 185,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.017830082068860238,
+      "gross_fund_return": 0.021963381569014784,
+      "residual": 0.004133299500154546,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-222357",
+        "filed": "2024-09-27"
+      }
+    },
+    {
+      "month": "2024-08-31",
+      "reported_net_return": 0.012830699999999999,
+      "proxy_net_return": 0.013976442285427382,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.43427107321885994,
+          "TREASURY/short": 0.3631355357978599,
+          "TREASURY/long": 0.19268978938234005,
+          "CASH": 0.009903601600940129
+        },
+        "accession": "0001752724-24-147837",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-04-30",
+        "filed": "2024-06-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.008799091978250129,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 185,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.014018702750273268,
+      "gross_fund_return": 0.012872912712649898,
+      "residual": -0.0011457900376233704,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-296095",
+        "filed": "2024-12-26"
+      }
+    },
+    {
+      "month": "2024-09-30",
+      "reported_net_return": 0.01181085,
+      "proxy_net_return": 0.00897828673005896,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.43427107321885994,
+          "TREASURY/short": 0.3631355357978599,
+          "TREASURY/long": 0.19268978938234005,
+          "CASH": 0.009903601600940129
+        },
+        "accession": "0001752724-24-147837",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-04-30",
+        "filed": "2024-06-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.008799091978250129,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 185,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.009020338882000723,
+      "gross_fund_return": 0.01185302020738721,
+      "residual": 0.002832681325386487,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-296095",
+        "filed": "2024-12-26"
+      }
+    },
+    {
+      "month": "2024-10-31",
+      "reported_net_return": -0.02381593,
+      "proxy_net_return": -0.019640103726897618,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.45265228975055,
+          "TREASURY/long": 0.20028121283768,
+          "TREASURY/short": 0.33766157305532996,
+          "CASH": 0.009404924356440037
+        },
+        "accession": "0001752724-24-222357",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-07-31",
+        "filed": "2024-09-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.007784340154900038,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 202,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": -0.01959924433095433,
+      "gross_fund_return": -0.023775244643957527,
+      "residual": -0.0041760003130031954,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-296095",
+        "filed": "2024-12-26"
+      }
+    },
+    {
+      "month": "2024-11-30",
+      "reported_net_return": 0.00779562,
+      "proxy_net_return": 0.0072300003875187535,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.45265228975055,
+          "TREASURY/long": 0.20028121283768,
+          "TREASURY/short": 0.33766157305532996,
+          "CASH": 0.009404924356440037
+        },
+        "accession": "0001752724-24-222357",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-07-31",
+        "filed": "2024-09-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.007784340154900038,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 202,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.0072719796744605564,
+      "gross_fund_return": 0.0078376228608108,
+      "residual": 0.0005656431863502436,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-068598",
+        "filed": "2025-03-26"
+      }
+    },
+    {
+      "month": "2024-12-31",
+      "reported_net_return": -0.01563945,
+      "proxy_net_return": -0.010515793983986832,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.45265228975055,
+          "TREASURY/long": 0.20028121283768,
+          "TREASURY/short": 0.33766157305532996,
+          "CASH": 0.009404924356440037
+        },
+        "accession": "0001752724-24-222357",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-07-31",
+        "filed": "2024-09-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.007784340154900038,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 202,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": -0.010474554305469836,
+      "gross_fund_return": -0.015598423864989441,
+      "residual": -0.005123869559519606,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-068598",
+        "filed": "2025-03-26"
+      }
+    },
+    {
+      "month": "2025-01-31",
+      "reported_net_return": 0.0054107899999999995,
+      "proxy_net_return": 0.004276574939249933,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20100363735231996,
+          "TREASURY/intermediate": 0.4710037482983599,
+          "TREASURY/short": 0.31692326663561005,
+          "CASH": 0.011069347713710084
+        },
+        "accession": "0001752724-24-296095",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-10-31",
+        "filed": "2024-12-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0071298315235300835,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 184,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.004318431133457923,
+      "gross_fund_return": 0.005452693465972658,
+      "residual": 0.001134262332514735,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-068598",
+        "filed": "2025-03-26"
+      }
+    },
+    {
+      "month": "2025-02-28",
+      "reported_net_return": 0.021614659999999997,
+      "proxy_net_return": 0.01703551162873773,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20100363735231996,
+          "TREASURY/intermediate": 0.4710037482983599,
+          "TREASURY/short": 0.31692326663561005,
+          "CASH": 0.011069347713710084
+        },
+        "accession": "0001752724-24-296095",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-10-31",
+        "filed": "2024-12-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0071298315235300835,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 184,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2023-02-23",
+        "accession": "0001193125-23-046814",
+        "effective": "20230228"
+      },
+      "gross_return": 0.017077899589338738,
+      "gross_fund_return": 0.021657238810142143,
+      "residual": 0.004579339220803405,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-157720",
+        "filed": "2025-06-26"
+      }
+    },
+    {
+      "month": "2025-03-31",
+      "reported_net_return": 0.00221717,
+      "proxy_net_return": 0.005654165231062658,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20100363735231996,
+          "TREASURY/intermediate": 0.4710037482983599,
+          "TREASURY/short": 0.31692326663561005,
+          "CASH": 0.011069347713710084
+        },
+        "accession": "0001752724-24-296095",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-10-31",
+        "filed": "2024-12-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0071298315235300835,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 184,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.005696078840417328,
+      "gross_fund_return": 0.0022589403624209137,
+      "residual": -0.0034371384779964143,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-157720",
+        "filed": "2025-06-26"
+      }
+    },
+    {
+      "month": "2025-04-30",
+      "reported_net_return": 0.00599654,
+      "proxy_net_return": 0.011046212505987807,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.4689622326523901,
+          "TREASURY/long": 0.19658938340380003,
+          "TREASURY/short": 0.32403753898368004,
+          "CASH": 0.010410844960129808
+        },
+        "accession": "0001752724-25-068598",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-01-31",
+        "filed": "2025-03-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.006125312021899809,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 193,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.011088350844847529,
+      "gross_fund_return": 0.0060384678788347745,
+      "residual": -0.0050498829660127545,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-157720",
+        "filed": "2025-06-26"
+      }
+    },
+    {
+      "month": "2025-05-31",
+      "reported_net_return": -0.010268900000000001,
+      "proxy_net_return": -0.007550567121186291,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.4689622326523901,
+          "TREASURY/long": 0.19658938340380003,
+          "TREASURY/short": 0.32403753898368004,
+          "CASH": 0.010410844960129808
+        },
+        "accession": "0001752724-25-068598",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-01-31",
+        "filed": "2025-03-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.006125312021899809,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 193,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": -0.007509203858076654,
+      "gross_fund_return": -0.010227650031446545,
+      "residual": -0.0027184461733698907,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0002071691-25-002320",
+        "filed": "2025-09-26"
+      }
+    },
+    {
+      "month": "2025-06-30",
+      "reported_net_return": 0.01259786,
+      "proxy_net_return": 0.010583755022452568,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.4689622326523901,
+          "TREASURY/long": 0.19658938340380003,
+          "TREASURY/short": 0.32403753898368004,
+          "CASH": 0.010410844960129808
+        },
+        "accession": "0001752724-25-068598",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-01-31",
+        "filed": "2025-03-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.006125312021899809,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 193,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.010625874087030156,
+      "gross_fund_return": 0.012640063008354963,
+      "residual": 0.0020141889213248065,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0002071691-25-002320",
+        "filed": "2025-09-26"
+      }
+    },
+    {
+      "month": "2025-07-31",
+      "reported_net_return": -0.0037379400000000004,
+      "proxy_net_return": -0.0037723166087231252,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.45540770997364005,
+          "TREASURY/long": 0.20222323901856004,
+          "TREASURY/short": 0.33125867881527,
+          "CASH": 0.011110372192529836
+        },
+        "accession": "0001752724-25-157720",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-04-30",
+        "filed": "2025-06-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.009262972574059836,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 201,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": -0.003730795875857467,
+      "gross_fund_return": -0.0036964178343875664,
+      "residual": 3.43780414699007e-05,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0002071691-25-002320",
+        "filed": "2025-09-26"
+      }
+    },
+    {
+      "month": "2025-08-31",
+      "reported_net_return": 0.010168900000000002,
+      "proxy_net_return": 0.013605920929346205,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.45540770997364005,
+          "TREASURY/long": 0.20222323901856004,
+          "TREASURY/short": 0.33125867881527,
+          "CASH": 0.011110372192529836
+        },
+        "accession": "0001752724-25-157720",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-04-30",
+        "filed": "2025-06-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.009262972574059836,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 201,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.013648165951619445,
+      "gross_fund_return": 0.01021100177426848,
+      "residual": -0.003437164177350965,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0002071691-25-009466",
+        "filed": "2025-12-23"
+      }
+    },
+    {
+      "month": "2025-09-30",
+      "reported_net_return": 0.008674610000000001,
+      "proxy_net_return": 0.0028984344660827333,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/intermediate": 0.45540770997364005,
+          "TREASURY/long": 0.20222323901856004,
+          "TREASURY/short": 0.33125867881527,
+          "CASH": 0.011110372192529836
+        },
+        "accession": "0001752724-25-157720",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-04-30",
+        "filed": "2025-06-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.009262972574059836,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 201,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.0029402332222136078,
+      "gross_fund_return": 0.008716649495316586,
+      "residual": 0.005776416273102979,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0002071691-25-009466",
+        "filed": "2025-12-23"
+      }
+    },
+    {
+      "month": "2025-10-31",
+      "reported_net_return": 0.00614033,
+      "proxy_net_return": 0.004621373966104736,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20210836887640002,
+          "TREASURY/short": 0.32226292780562993,
+          "TREASURY/intermediate": 0.46485408684228,
+          "CASH": 0.010774616475689953
+        },
+        "accession": "0002071691-25-002320",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-07-31",
+        "filed": "2025-09-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.008122026448859954,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 213,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.0046632445308309066,
+      "gross_fund_return": 0.006182263871708171,
+      "residual": 0.0015190193408772647,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0002071691-25-009466",
+        "filed": "2025-12-23"
+      }
+    },
+    {
+      "month": "2025-11-30",
+      "reported_net_return": null,
+      "proxy_net_return": 0.00785145736554771,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20210836887640002,
+          "TREASURY/short": 0.32226292780562993,
+          "TREASURY/intermediate": 0.46485408684228,
+          "CASH": 0.010774616475689953
+        },
+        "accession": "0002071691-25-002320",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-07-31",
+        "filed": "2025-09-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.008122026448859954,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 213,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": 0.007893462553545711
+    },
+    {
+      "month": "2025-12-31",
+      "reported_net_return": null,
+      "proxy_net_return": -0.002544684261129193,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "TREASURY/long": 0.20210836887640002,
+          "TREASURY/short": 0.32226292780562993,
+          "TREASURY/intermediate": 0.46485408684228,
+          "CASH": 0.010774616475689953
+        },
+        "accession": "0002071691-25-002320",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-07-31",
+        "filed": "2025-09-26",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.008122026448859954,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.0,
+        "holdings": 213,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0005,
+        "expense": 0.0005,
+        "filed": "2025-02-25",
+        "accession": "0001193125-25-033715",
+        "effective": "20250228"
+      },
+      "gross_return": -0.002503112363057374
+    }
+  ],
+  "filed_calendar_returns_as_of_end": {
+    "2013": [
+      -0.0284,
+      "0001193125-23-046814"
+    ],
+    "2014": [
+      0.0499,
+      "0001193125-23-046814"
+    ],
+    "2015": [
+      0.0076,
+      "0001193125-25-033715"
+    ],
+    "2017": [
+      0.0219,
+      "0001193125-25-033715"
+    ],
+    "2016": [
+      0.0092,
+      "0001193125-25-033715"
+    ],
+    "2018": [
+      0.0074,
+      "0001193125-25-033715"
+    ],
+    "2019": [
+      0.0671,
+      "0001193125-25-033715"
+    ],
+    "2020": [
+      0.0792,
+      "0001193125-25-033715"
+    ],
+    "2021": [
+      -0.0254,
+      "0001193125-25-033715"
+    ],
+    "2022": [
+      -0.1269,
+      "0001193125-25-033715"
+    ],
+    "2023": [
+      0.0421,
+      "0001193125-25-033715"
+    ],
+    "2024": [
+      0.0068,
+      "0001193125-25-033715"
+    ]
+  }
+}

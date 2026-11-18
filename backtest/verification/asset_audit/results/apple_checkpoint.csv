@@ -1,0 +1,2 @@
+ticker,start,end,engine_ending_per_100,reported_ending_per_100,observations,match_to_reported_dollar,source_url
+AAPL,2020-09-25,2025-09-26,233.90186804328613,234,1257,True,https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/aapl-20250927.htm

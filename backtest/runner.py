@@ -148,12 +148,23 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     guaranteed = _flag(row, "is_lifetime_guaranteed", base.guaranteed)
     fixed_rate = base.fixed_rate if rate is None else rate
     payout = _optional_number(row, "payout_rate")
+    yearly_tax = base.distribution_tax_by_year
+    if row.get("distribution_tax_by_year") is not None:
+        entries = row["distribution_tax_by_year"]
+        if not isinstance(entries, dict) or asset_class not in ("MUTUAL_FUND", "ETF"):
+            raise ValueError("distribution_tax_by_year needs a fund and a year-to-rate object")
+        yearly_tax = tuple(sorted((int(y), float(rate)) for y,rate in entries.items()))
+        if any(not 0 <= rate < 1 for _,rate in yearly_tax):
+            raise ValueError("Annual distribution tax drag must be a decimal below one")
+    turnover = _number(row, "tax_drag_turnover_pct", base.turnover_tax)
+    if turnover and yearly_tax:
+        raise ValueError("Select one method for distribution taxes to avoid charging them twice")
     return replace(
         base, value=value, wrapper=_text(row, "account_tax_wrapper", base.wrapper).upper(),
         cost_basis=base.cost_basis if basis is None else basis,
         expense_ratio=_number(row, "expense_ratio", base.expense_ratio),
         advisory_fee=_number(row, "advisory_fee", base.advisory_fee),
-        turnover_tax=_number(row, "tax_drag_turnover_pct", base.turnover_tax),
+        turnover_tax=turnover, distribution_tax_by_year=yearly_tax,
         exit_charge=_number(row, "exit_surrender_pct", base.exit_charge),
         lockup_years=_number(row, "liquidity_lockup_yrs", base.lockup_years),
         fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
@@ -162,6 +173,7 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
         mode=_text(row, "mode", base.mode).lower(),
         confirmed_us_common_stock=_flag(row, "confirmed_us_common_stock", base.confirmed_us_common_stock),
         gain_term=_text(row, "gain_term", base.gain_term or "").lower() or None,
+        purchase_date=_text(row, "purchase_date", base.purchase_date or "") or None,
     )
 
 
@@ -174,6 +186,7 @@ def _csv_holding(row: Record, side: str, value: float, wrapper: str) -> Holding:
         "asset_class": asset_class, "ticker": symbol, "mode": row.get(f"{side}_mode"),
         "confirmed_us_common_stock": row.get(f"{side}_confirmed_us_common_stock"),
         "gain_term": row.get(f"{side}_gain_term"),
+        "purchase_date": row.get(f"{side}_purchase_date"),
         "account_tax_wrapper": wrapper, "expense_ratio": row.get(f"{side}_expense_ratio"),
         "expense_in_price": row.get(f"{side}_expense_in_price"),
         "advisory_fee": row.get("ci_advisory_fee" if side == "ci" else "pi_advisory_wrap_fee"),
@@ -255,18 +268,33 @@ def _json_client(item: Record) -> Client:
 
 def load_clients(path: Path) -> list[Client]:
     """Read the row-per-sleeve CSV or the browser's versioned JSON export."""
+    return [client for client, _ in _load_client_requests(path)]
+
+
+def _load_client_requests(path: Path) -> list[tuple[Client, Record]]:
     if path.suffix.lower() == ".csv":
-        return _load_csv(path)
+        return [(client, {}) for client in _load_csv(path)]
     if path.suffix.lower() != ".json":
         raise ValueError("Input must be a .csv or .json file")
     with path.open(encoding="utf-8-sig") as stream:
         data = json.load(stream)
-    return clients_from_data(data)
+    requests = []
+    for item in data if isinstance(data, list) else [data]:
+        if not isinstance(item, dict):
+            raise ValueError("Each intake entry must be a JSON object")
+        options = item.get("options")
+        if options is not None and not isinstance(options, dict):
+            raise ValueError("options must be an object")
+        requests.append((_json_client(item), options or {}))
+    return requests
 
 
 def clients_from_data(data: Record | list[Record]) -> list[Client]:
     """Build clients from already-parsed browser JSON (one intake object or a list of them)."""
-    return [_json_client(item) for item in (data if isinstance(data, list) else [data])]
+    items = data if isinstance(data, list) else [data]
+    if not all(isinstance(item, dict) for item in items):
+        raise ValueError("Each intake entry must be a JSON object")
+    return [_json_client(item) for item in items]
 
 
 def _project(client: Client, portfolio: Portfolio) -> Projection:
@@ -313,6 +341,7 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
            for age in DEFAULT_EVAL_AGES},
         "survival_prob_age_90": projection.survival_prob_age_90 if projection else None,
         "composite_utility_score": utility, "recommendation_verdict": "NOT_SELECTED",
+        "unpriced_costs": " ".join(dict.fromkeys(cost.unpriced_costs)),
     }
 
 
@@ -392,7 +421,7 @@ def evaluate_client(
         drawdown_limit = max_drawdown_increase
     results: list[Record] = []
     decisions: list[Record] = []
-    winner = 0
+    winner = evaluated = reviewed = 0
     for proposal in client.proposals:
         test = run_backtest(
             proposal.sleeves, market, start, end, current_age=client.current_age,
@@ -410,6 +439,17 @@ def evaluate_client(
                            "option_name": proposal.name, "dates": test.dates,
                            "return_basis": test.return_basis,
                            "frequency": "monthly" if test.periods_per_year == 12 else "daily",
+                           "window_metrics": {
+                               strategy: {
+                                   # Measure from the starting capital, so day-1 costs count against the return.
+                                   "cagr": cagr(test.dates, [baseline.values[0], *test.portfolios[strategy].values[1:]]),
+                                   "max_drawdown": max_drawdown(test.portfolios[strategy].values),
+                               } for strategy in strategies
+                           },
+                           "unpriced_costs": {
+                               strategy: list(dict.fromkeys(test.portfolios[strategy].friction.unpriced_costs))
+                               for strategy in strategies if test.portfolios[strategy].friction.unpriced_costs
+                           },
                            "gross_values": {strategy: test.portfolios[strategy].gross_values for strategy in strategies},
                            **{strategy: test.portfolios[strategy].values for strategy in strategies}})
         projections = {strategy: _project(client, test.portfolios[strategy]) if test.return_basis == "price_return" else None
@@ -426,6 +466,12 @@ def evaluate_client(
             pi_row = row_offset + len(results) + 2
             results.extend(_result(client, strategy, test.portfolios[strategy], baseline, projections[strategy])
                            for strategy in ("PI", "RI"))
+            evaluated += 1
+            if any(d.reason in {"industry_proxy_history", "fund_proxy_history"} for d in test.decisions):
+                results[-2]["recommendation_verdict"] = "HISTORY_REVIEW"
+            if (results[-2]["recommendation_verdict"] == "HISTORY_REVIEW"
+                    or any(row["unpriced_costs"] for row in results[-2:])):
+                reviewed += 1
             if (any(d.approve_sleeve for d in test.decisions)
                     and results[-1]["composite_utility_score"] > results[winner]["composite_utility_score"]):
                 winner = len(results) - 1
@@ -454,7 +500,14 @@ def evaluate_client(
                     row[f"{side}_{name}"] = getattr(metrics, name) if metrics.cagr[10] is not None else None
                     row[f"{side}_observed_{name.removesuffix('_10yr')}"] = getattr(metrics, name)
             decisions.append(row)
-    results[winner]["recommendation_verdict"] = "RECOMMENDED" if winner else "RETAIN_CURRENT"
+    for row in results:
+        if row["unpriced_costs"]:
+            row["recommendation_verdict"] = "COST_REVIEW"
+    if winner:
+        results[winner]["recommendation_verdict"] = "RECOMMENDED"
+    elif reviewed < evaluated or not evaluated:
+        # Keeping the current portfolio is a verdict only if some proposal was fully evaluated against it.
+        results[0]["recommendation_verdict"] = "RETAIN_CURRENT"
     return results, decisions
 
 
@@ -478,8 +531,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, help="Provider configuration JSON")
     parser.add_argument("--data-dir", type=Path, help="Path containing the local datasets")
     parser.add_argument("--offline", action="store_true", help="Historical mode always reads local data")
-    parser.add_argument("--gain-tax-rate", type=float, default=0.15)
-    parser.add_argument("--conversion-tax-rate", type=float, default=0.24)
+    parser.add_argument("--gain-tax-rate", type=float, help="Default: 0.15")
+    parser.add_argument("--conversion-tax-rate", type=float, help="Default: 0.24")
     parser.add_argument("--stock-short-term-rate", type=float)
     parser.add_argument("--stock-long-term-rate", type=float)
     parser.add_argument("--stock-effective-niit", type=float)
@@ -489,25 +542,37 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="Annual Sortino hurdle as a decimal (default: 0.035)")
     args = parser.parse_args(argv)
     try:
-        clients = load_clients(args.input)
-        if not clients:
+        requests = _load_client_requests(args.input)
+        if not requests:
             raise ValueError("Input contains no clients")
         market = Registry(args.config, args.data_dir)
-        kinds = (holding.asset_class for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
-                 for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
-        end = args.end or market.latest_date(kinds, date.today() - timedelta(days=1))
-        start = args.start or years_ago(end, 10)
-        stock_rates = StockTaxRates(args.stock_short_term_rate, args.stock_long_term_rate, args.stock_effective_niit)
         unavailable_rows = []
         results: list[Record] = []
         decisions: list[Record] = []
         windows: list[Record] = []
-        for client in clients:
+        for client, options in requests:
+            def rate(key, default=None):
+                override = getattr(args, key)
+                value = override if override is not None else options.get(key)
+                if value is None:
+                    return default
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                    raise ValueError(f"{key} must be a decimal between 0 and 1")
+                return float(value)
+
+            kinds = (holding.asset_class for proposal in client.proposals for sleeve in proposal.sleeves
+                     for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
+            end = args.end or (date.fromisoformat(options["end"]) if options.get("end")
+                               else market.latest_date(kinds, date.today() - timedelta(days=1)))
+            start = args.start or (date.fromisoformat(options["start"]) if options.get("start") else years_ago(end, 10))
+            if start >= end:
+                raise ValueError(f"{client.persona_id}: start must be before end")
+            stock_rates = StockTaxRates(rate("stock_short_term_rate"), rate("stock_long_term_rate"), rate("stock_effective_niit"))
             client_windows: list[Record] = []
             try:
                 client_results, client_decisions = evaluate_client(
-                    client, market, start, end, gain_tax_rate=args.gain_tax_rate,
-                    conversion_tax_rate=args.conversion_tax_rate, row_offset=len(results),
+                    client, market, start, end, gain_tax_rate=rate("gain_tax_rate", 0.15),
+                    conversion_tax_rate=rate("conversion_tax_rate", 0.24), row_offset=len(results),
                     max_drawdown_increase=args.max_drawdown_increase, risk_free_rate=args.risk_free_rate,
                     window_rows=client_windows, stock_rates=stock_rates,
                 )
@@ -521,10 +586,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             decisions.extend(client_decisions)
             windows.extend(client_windows)
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        _write_csv(args.output_dir / "results.csv", RESULT_FIELDS, results)
+        _write_csv(args.output_dir / "results.csv", RESULT_FIELDS,
+                   [{key: value for key, value in row.items() if key != "unpriced_costs"} for row in results])
         _write_csv(args.output_dir / "sleeve_decisions.csv", DECISION_FIELDS, decisions)
         _write_csv(args.output_dir / "backtest_windows.csv", WINDOW_FIELDS, windows)
-        (args.output_dir / "performance_disclosure.txt").write_text(PERFORMANCE_NOTE + "\n", encoding="utf-8")
+        cost_notes = dict.fromkeys(f'{row["persona_id"]} — {row["unpriced_costs"]}'
+                                   for row in results if row["unpriced_costs"])
+        (args.output_dir / "performance_disclosure.txt").write_text(
+            "\n".join((PERFORMANCE_NOTE, *cost_notes)) + "\n", encoding="utf-8")
         (args.output_dir / "unavailable_holdings.json").write_text(
             json.dumps(unavailable_rows, indent=2) + "\n", encoding="utf-8")
         for issue in unavailable_rows:

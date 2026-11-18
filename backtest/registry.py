@@ -48,15 +48,32 @@ class Registry:
         return instance
 
     def history(self, request: AssetRequest, start: date, end: date,
-                frequency: str | None = None) -> HistoricalSeries:
+                frequency: str | None = None, *, identity_date: date | None = None) -> HistoricalSeries:
         if start >= end:
             raise ValueError("start must be before end")
-        if frequency not in (None, "daily", "monthly"):
-            raise ValueError("frequency must be daily or monthly")
+        if frequency not in (None, "daily", "monthly", "annual"):
+            raise ValueError("frequency must be daily, monthly or annual")
+        provider = self.provider(request.kind)
+        if frequency == "annual" and not hasattr(provider, "longest_history"):
+            raise HistoryUnavailable("unsupported_frequency", f"{request.kind} does not supply annual history.")
+        if request.mode not in self.specs[request.kind]["modes"]:
+            raise HistoryUnavailable("unsupported_mode", f"{request.mode} is unavailable for {request.kind}.")
+        if identity_date is not None and request.kind in ("MUTUAL_FUND", "ETF"):
+            return provider.history(request, start, end, frequency, identity_date=identity_date)
+        return provider.history(request, start, end, frequency)
+
+    def monthly_return_dates(self, request: AssetRequest, end: date):
+        provider = self.provider(request.kind)
+        coverage = getattr(provider, "monthly_return_dates", None)
+        return coverage(request, end) if coverage is not None else None
+
+    def longest_history(self, request: AssetRequest, frequency: str | None = None) -> HistoricalSeries:
         provider = self.provider(request.kind)
         if request.mode not in self.specs[request.kind]["modes"]:
             raise HistoryUnavailable("unsupported_mode", f"{request.mode} is unavailable for {request.kind}.")
-        return provider.history(request, start, end, frequency)
+        if not hasattr(provider, "longest_history"):
+            raise HistoryUnavailable("unsupported_range", "Automatic date ranges are available for funds.")
+        return provider.longest_history(request, frequency)
 
     def default_frequency(self, kind: str) -> str | None:
         return self.specs.get(kind, {}).get("frequency")
@@ -80,7 +97,8 @@ class Registry:
             try:
                 provider = self.provider(kind)
                 if hasattr(provider, "industries"):
-                    item["identifiers"] = list(provider.industries())
+                    item["identifier_labels"] = provider.industries()
+                    item["identifiers"] = list(item["identifier_labels"])
                 elif "identifiers" in spec:
                     item["identifiers"] = spec["identifiers"]
                 item["available"] = True

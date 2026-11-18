@@ -46,27 +46,42 @@ def _replay(series: HistoricalSeries, amount: float) -> dict:
         "metrics": {"ending_value": values[-1], "total_return": levels[-1] / levels[0] - 1,
                     "cagr": cagr(dates, values), "max_drawdown": max_drawdown(values),
                     "volatility": stdev(returns) * sqrt(series.periods_per_year) if len(returns) > 1 else None},
-        "path": [{"date": day, "value": value, "period_return": change}
+        "path": [{"date": day, "value": value, "period_return": change,
+                  **({"evidence": series.evidence[day]} if series.evidence and day in series.evidence else {})}
                  for day, value, change in zip(dates, values, [None, *returns], strict=True)],
     }
 
 
-def historical_replay(market: Registry, asset: AssetRequest, start: date, end: date, amount: float = 10_000,
+def historical_replay(market: Registry, asset: AssetRequest, start: date | None = None, end: date | None = None, amount: float = 10_000,
                       frequency: str | None = None, comparison: AssetRequest | None = None) -> dict:
     amount = positive_amount(amount)
+    longest = start is None and end is None
+    if (start is None) != (end is None):
+        raise ValueError("Supply both dates or choose the longest available range.")
+    if longest and comparison is not None:
+        raise ValueError("Enter a common start and end date to compare two assets.")
     assets = (asset, comparison) if comparison is not None else (asset,)
     if frequency is None and any(market.default_frequency(item.kind) == "monthly" for item in assets):
         frequency = "monthly"
     results = []
     for item in assets:
         try:
-            results.append(_replay(market.history(item, start, end, frequency), amount))
+            series = (market.longest_history(item, frequency) if longest
+                      else market.history(item, start, end, frequency))
+            results.append(_replay(series, amount))
         except HistoryUnavailable as error:
             results.append(unavailable(item, error))
     ok = all(row["status"] == "ok" for row in results)
     notes = []
+    if any((row.get("mapping") or {}).get("proxy_months", 0) for row in results):
+        notes.append("Modeled months use exposure estimates.")
+    if any(point.get("evidence", {}).get("method") == "retrospective_first_holdings"
+           for row in results for point in row.get("path", [])):
+        notes.append("The retrospective backcast uses later-disclosed holdings for earlier months. Published annual returns provide an observed year-end comparison when available.")
     if any(row.get("frequency") == "monthly" for row in results):
         notes.append("Monthly risk measures use month-end observations and can miss declines within a month.")
+    if any(row.get("frequency") == "annual" for row in results):
+        notes.append("Annual replay uses published calendar-year returns. Risk measures use year-end balances and can miss declines within the year.")
     if any(row.get("return_basis") == "price_return" for row in results):
         notes.append("The S&P 500 price index excludes dividends.")
     if any(row["status"] == "ok" and row["asset"]["mode"] == "industry_proxy" for row in results):

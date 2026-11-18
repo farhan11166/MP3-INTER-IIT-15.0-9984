@@ -12,3 +12,7 @@ Copy the four supplied files into this directory for offline equity analysis. Th
 The stock provider accepts an industry proxy after the caller confirms US common stock status. The listing snapshot does not establish security type, issuer domicile, historical membership or stock returns. The provider flags an operating SIC outside the French ranges as an `Other` proxy and rejects missing SIC, unsupported exchanges, and [known out-of-scope SEC classifications](https://www.sec.gov/search-filings/standard-industrial-classification-sic-code-list).
 
 Industry replay uses reported monthly total returns and starts at a calendar month end. Supply December 31, 2024 through December 31, 2025 to include all 12 returns for 2025. Factor and industry percentages are converted to decimal returns once. Missing data codes leave gaps in replay and are excluded from factor fits.
+
+## Ticker-level total returns
+
+For actual US stock replay, supply `data/equity/stock_total_returns/<TICKER>.csv` with `date,total_return_level` columns. Use ISO calendar month ends and positive levels from a series that includes reinvested dividends and accounts for splits. The first row is the starting valuation, so a calendar-year replay also needs the previous December's level. Keep the original provider and methodology with your input data. Select **Ticker-level returns** in the dashboard or pass `--mode actual` on the CLI.

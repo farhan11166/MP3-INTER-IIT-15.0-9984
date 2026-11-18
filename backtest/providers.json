@@ -1,25 +1,69 @@
 {
   "SP500_INDEX": {
     "label": "S&P 500 price index",
-    "module": "backtest.providers.sp500_index",
-    "modes": ["observed"],
+    "module": "backtest.providers.benchmarks.sp500_index",
+    "modes": [
+      "observed"
+    ],
     "frequency": "daily",
-    "identifiers": ["SP500"],
-    "files": ["S&P_500_Historical_Data.csv"]
+    "identifiers": [
+      "SP500"
+    ],
+    "files": [
+      "S&P_500_Historical_Data.csv"
+    ]
   },
   "FF49_INDUSTRY": {
     "label": "Fama–French 49 industry portfolios",
-    "module": "backtest.providers.ff49_industry",
-    "modes": ["observed"],
+    "module": "backtest.providers.equity.ff49_industry",
+    "modes": [
+      "observed"
+    ],
     "frequency": "monthly",
-    "files": ["equity/49_Industry_Portfolios.csv", "equity/Siccodes49.txt"]
+    "files": [
+      "equity/49_Industry_Portfolios.csv",
+      "equity/Siccodes49.txt"
+    ]
   },
   "LISTED_EQUITY": {
     "label": "US listed stock",
-    "module": "backtest.providers.listed_equity",
-    "modes": ["industry_proxy", "actual"],
+    "module": "backtest.providers.equity.listed_equity",
+    "modes": [
+      "industry_proxy",
+      "actual"
+    ],
     "frequency": "monthly",
-    "dependencies": ["FF49_INDUSTRY"],
-    "files": ["equity/cik_ticker_sic.csv"]
+    "dependencies": [
+      "FF49_INDUSTRY"
+    ],
+    "files": [
+      "equity/cik_ticker_sic.csv"
+    ]
+  },
+  "MUTUAL_FUND": {
+    "label": "Mutual fund share class",
+    "module": "backtest.providers.funds.provider",
+    "modes": [
+      "observed",
+      "backcast",
+      "holdings_proxy"
+    ],
+    "frequency": "monthly",
+    "files": [
+      "mf_etf_data/series_class/company_tickers_mf.json"
+    ]
+  },
+  "ETF": {
+    "label": "Exchange-traded fund",
+    "module": "backtest.providers.funds.provider",
+    "modes": [
+      "observed",
+      "backcast",
+      "holdings_proxy"
+    ],
+    "frequency": "monthly",
+    "files": [
+      "mf_etf_data/series_class/company_tickers_mf.json"
+    ]
   }
 }

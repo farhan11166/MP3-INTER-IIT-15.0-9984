@@ -1,4 +1,4 @@
-"""Map listed US common shares to a French industry portfolio."""
+"""Map listed US common shares to a Fama–French industry portfolio."""
 
 from __future__ import annotations
 
@@ -6,11 +6,13 @@ import csv
 import re
 from dataclasses import dataclass, replace
 from datetime import date
-from functools import cached_property
+from functools import cached_property, lru_cache
+from math import isfinite
 from pathlib import Path
 from typing import Protocol
 
-from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, Provider
+from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, Provider, month_end
+from backtest.sources.french import shift_month_end
 
 TICKER_FILE = "cik_ticker_sic.csv"
 TICKER_FIELDS = ("cik", "name", "ticker", "exchange", "sic", "sicDescription")
@@ -22,6 +24,7 @@ NON_OPERATING_CODES = {"6189", "6770", "8880", "8888", "9721", "9995", "9999"}
 class IndustryLookup(Provider, Protocol):
     def classify_sic(self, sic: str) -> str | None: ...
     def history_end(self) -> date: ...
+    def monthly_return_dates(self, request: AssetRequest, end: date): ...
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,37 @@ class ListedEquityProvider:
     def history_end(self) -> date:
         return self._industries.history_end()
 
+    def monthly_return_dates(self, request: AssetRequest, end: date):
+        if request.mode == "actual":
+            levels = self._actual_levels(_ticker_key(request.identifier))
+            return (day for day in levels if shift_month_end(day, -1) in levels)
+        if request.mode != "industry_proxy":
+            return None
+        mapping = self.resolve(request)
+        return self._industries.monthly_return_dates(AssetRequest("FF49_INDUSTRY", mapping["industry"]), end)
+
+    @lru_cache(maxsize=64)
+    def _actual_levels(self, ticker):
+        path = self._data_dir / "stock_total_returns" / f"{ticker}.csv"
+        if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)*", ticker) or not path.is_file():
+            raise HistoryUnavailable("actual_history_unavailable",
+                                     f"Provide ticker-level total returns for {ticker} in data/equity/stock_total_returns.")
+        levels = {}
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if not {"date", "total_return_level"} <= set(reader.fieldnames or ()):
+                raise HistoryUnavailable("invalid_source", f"{path.name} needs date and total_return_level columns.")
+            for row in reader:
+                try:
+                    day = date.fromisoformat(row["date"])
+                    level = float(row["total_return_level"])
+                    if day != month_end(day) or day in levels or not isfinite(level) or level <= 0:
+                        raise ValueError()
+                except (ValueError, TypeError) as error:
+                    raise HistoryUnavailable("invalid_source", f"{path.name} has an invalid observation on line {reader.line_num}.") from error
+                levels[day] = level
+        return levels
+
     def resolve(self, request: AssetRequest) -> dict[str, str]:
         ticker = _ticker_key(request.identifier)
         listing = self._listings.get(ticker)
@@ -125,9 +159,20 @@ class ListedEquityProvider:
         self, request: AssetRequest, start: date, end: date, frequency: str | None = None
     ) -> HistoricalSeries:
         if request.mode == "actual":
-            raise HistoryUnavailable(
-                "actual_history_unavailable", "Provide ticker-level total returns or prices with splits and dividends"
-            )
+            ticker = _ticker_key(request.identifier)
+            levels = self._actual_levels(ticker)
+            mapping = self.resolve(request)
+            if frequency not in (None, "monthly"):
+                raise HistoryUnavailable("unsupported_frequency", "Ticker-level replay uses month-end observations.")
+            first = month_end(start)
+            last = month_end(end)
+            if last > end:
+                last = shift_month_end(last, -1)
+            points = tuple((day, levels[day]) for day in sorted(levels) if first <= day <= last)
+            if not points or (points[0][0], points[-1][0]) != (first, last):
+                raise HistoryUnavailable("partial_coverage", f"{ticker} total-return levels do not cover {first} to {last}.")
+            return HistoricalSeries(request, "monthly", "total_return",
+                                    f"data/equity/stock_total_returns/{ticker}.csv", points, mapping)
         if request.mode != "industry_proxy":
             raise HistoryUnavailable("unsupported_mode", "Select industry_proxy for a historical stock proxy")
 

@@ -48,6 +48,8 @@ def _chart_series(row: dict) -> dict:
     return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
             "dates": [row["dates"][i] for i in keep], "frequency": row["frequency"],
             "return_basis": row["return_basis"],
+            "window_metrics": row["window_metrics"],
+            "unpriced_costs": row["unpriced_costs"],
             "values": {key: [round(row[key][i], 2) for i in keep] for key in strategies},
             "gross_values": {key: [round(row["gross_values"][key][i], 2) for i in keep] for key in strategies}}
 
@@ -113,16 +115,25 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
         results.extend(client_results)
         decisions.extend(client_decisions)
     notes = []
+    for first, last in sorted({(row["dates"][0], row["dates"][-1]) for row in value_series
+                               if row["frequency"] == "monthly"}):
+        if (first, last) != (start, end):
+            notes.append(f"Backtest used the shared monthly range {first} to {last} within the requested dates {start} to {end}.")
     if any(row["return_basis"] == "price_return" for row in value_series):
         notes.append("S&P 500 retirement values in intake use a historical CAGR scenario.")
-    if any(row["return_basis"] == "total_return" for row in value_series):
+    if any(holding.mode == "industry_proxy" or holding.asset_class == "FF49_INDUSTRY"
+           for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+           for holding in (sleeve.current, sleeve.proposed) if holding.value > 0):
         notes.append("Use the separate FF3 forecast for industry and stock proxy scenarios with explicit long-term assumptions.")
     if any(row["reason"] == "industry_proxy_history" for row in decisions):
         notes.append("The decision rule requires actual stock returns to approve a stock transition.")
-    if results and results[0].get("backtest_10yr_net_cagr") is None:
-        notes.append("The shared price history is shorter than 10 years, so the 10-year metrics are blank. "
-                     "Choose an earlier start date.")
-    if any(row["strategy_type"] != "CI" for row in results) and all(
+    if any(row["reason"] == "fund_proxy_history" for row in decisions):
+        notes.append("One or more fund months are estimates. The fund transition requires review.")
+    unpriced = list(dict.fromkeys(row["unpriced_costs"] for row in results if row["unpriced_costs"]))
+    if unpriced:
+        notes.append("Proposals marked Costs need review include the costs we could calculate. Their balances and break-even depend on the missing costs.")
+        notes.extend(unpriced)
+    if not unpriced and any(row["strategy_type"] != "CI" for row in results) and all(
             row["total_day1_friction"] == 0 for row in results):
         notes.append("All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
                      "were supplied. Real costs will be higher, so do not read this as a cost-free transition.")
@@ -192,8 +203,14 @@ def history(payload: dict) -> dict:
         raise ValueError("Request body must be a JSON object")
     asset = asset_from_data(payload.get("asset"))
     comparison = asset_from_data(payload["comparison"]) if payload.get("comparison") is not None else None
-    return _clean(historical_replay(Registry(), asset, date.fromisoformat(payload["start"]),
-                                    date.fromisoformat(payload["end"]), payload.get("amount", 10_000),
+    longest = payload.get("longest", False)
+    if not isinstance(longest, bool):
+        raise ValueError("longest must be true or false.")
+    if longest and ("start" in payload or "end" in payload):
+        raise ValueError("Omit start and end when requesting the longest range.")
+    start = None if longest else date.fromisoformat(payload["start"])
+    end = None if longest else date.fromisoformat(payload["end"])
+    return _clean(historical_replay(Registry(), asset, start, end, payload.get("amount", 10_000),
                                     payload.get("frequency"), comparison))
 
 

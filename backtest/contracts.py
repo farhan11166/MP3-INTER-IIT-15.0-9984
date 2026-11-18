@@ -32,10 +32,11 @@ class HistoricalSeries:
     return_basis: str
     source: str
     points: tuple[tuple[date, float], ...]
-    mapping: dict[str, str] | None = None
+    mapping: dict | None = None
+    evidence: dict[date, dict] | None = None
 
     def __post_init__(self) -> None:
-        if self.frequency not in {"daily", "monthly"} or self.return_basis not in {"price_return", "total_return"}:
+        if self.frequency not in {"daily", "monthly", "annual"} or self.return_basis not in {"price_return", "total_return"}:
             raise ValueError("Unsupported observation frequency or return basis")
         if len(self.points) < 2:
             raise HistoryUnavailable("insufficient_history", "At least two valuation dates are needed.")
@@ -49,10 +50,15 @@ class HistoricalSeries:
                 or (after.year - before.year) * 12 + after.month - before.month != 1
             ):
                 raise HistoryUnavailable("history_gap", "Monthly history needs consecutive calendar month ends.")
+            if self.frequency == "annual" and (
+                (before.month, before.day) != (12, 31) or (after.month, after.day) != (12, 31)
+                or after.year != before.year + 1
+            ):
+                raise HistoryUnavailable("history_gap", "Annual history needs consecutive calendar year ends.")
 
     @property
     def periods_per_year(self) -> int:
-        return 12 if self.frequency == "monthly" else 252
+        return {"daily": 252, "monthly": 12, "annual": 1}[self.frequency]
 
 
 class Provider(Protocol):

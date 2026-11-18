@@ -16,8 +16,8 @@ def main(argv: Sequence[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("history", "model", "forecast"):
         command = commands.add_parser(name)
-        command.add_argument("kind", help="SP500_INDEX, FF49_INDUSTRY or LISTED_EQUITY")
-        command.add_argument("identifier", help="SP500, an industry code such as Softw, or a stock ticker")
+        command.add_argument("kind", help="Registered provider, e.g. MUTUAL_FUND, ETF, FF49_INDUSTRY or SP500_INDEX")
+        command.add_argument("identifier", help="Fund ticker or SEC Class ID, stock ticker, industry code or SP500")
         command.add_argument("--mode", default="observed")
         command.add_argument("--confirm-us-common-stock", dest="confirmed_us_common_stock", action="store_true")
         command.add_argument("--config", type=Path)
@@ -26,9 +26,10 @@ def main(argv: Sequence[str]) -> int:
         if name != "model":
             command.add_argument("--amount", type=float, default=10_000)
         if name == "history":
-            command.add_argument("--start", type=date.fromisoformat, required=True)
-            command.add_argument("--end", type=date.fromisoformat, required=True)
-            command.add_argument("--frequency", choices=("daily", "monthly"))
+            command.add_argument("--start", type=date.fromisoformat)
+            command.add_argument("--end", type=date.fromisoformat)
+            command.add_argument("--longest", action="store_true", help="Use the longest uninterrupted reported fund history")
+            command.add_argument("--frequency", choices=("daily", "monthly", "annual"))
             command.add_argument("--compare-sp500", action="store_true")
         else:
             command.add_argument("--as-of")
@@ -48,6 +49,11 @@ def main(argv: Sequence[str]) -> int:
             command.add_argument("--comparison-json", type=Path, help="Asset JSON object for a shared-scenario comparison")
             command.add_argument("--comparison-concentration-annual-volatility", type=float, default=0.0)
     options = parser.parse_args(argv)
+    if options.command == "history":
+        if options.longest and (options.start is not None or options.end is not None):
+            parser.error("--longest determines the date range. Omit --start and --end.")
+        if not options.longest and (options.start is None or options.end is None):
+            parser.error("Supply --start and --end, or use --longest for reported fund returns.")
     try:
         market = Registry(options.config, options.data_dir)
         asset = {key: getattr(options, key) for key in ("kind", "identifier", "mode", "confirmed_us_common_stock")}
@@ -85,6 +91,8 @@ def _print_result(result: dict, command: str) -> None:
                       f"{row['metrics']['total_return']:+.4%} ({basis}, {row['frequency']}; {row['start']} to {row['end']})")
             else:
                 print(f"{symbol}: {row['message']}")
+            if row.get("mapping", {}) and "proxy_months" in row["mapping"]:
+                print(f"  {row['mapping']['observed_months']} observed months, {row['mapping']['proxy_months']} modeled months")
         for note in result["notes"]:
             print(note)
     elif result["status"] != "ok":

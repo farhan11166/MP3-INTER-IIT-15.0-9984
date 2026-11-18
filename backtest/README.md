@@ -1,8 +1,23 @@
 # Backtesting
 
+## Layout
+
+| Folder | Role |
+|---|---|
+| `backtest/providers/benchmarks/` | Benchmark histories, including S&P 500. |
+| `backtest/providers/equity/` | Fama–French industries, listed-stock mapping and equity input readers. |
+| `backtest/providers/funds/` | Mutual fund and ETF share-class histories, holdings proxies and fees. |
+| `backtest/contracts.py`, `backtest/registry.py`, `backtest/workflow.py`, `backtest/engine.py` | Shared interfaces, provider loading, replay and portfolio calculations. |
+| `data/`, `backtest/verification/` | Source files and verification evidence, organized by asset family. |
+
+To add another asset family, create its package under `backtest/providers/`, implement `build(data_dir, dependencies)` and the provider history contract, then register the module and its inputs in `backtest/providers.json`. Add the corresponding input and verification folders as needed. Each provider returns a `HistoricalSeries` with dated levels, frequency, return basis and source.
+
+## Run
+
 Run these from the repository root in VS Code.
 
 ```powershell
+python -m backtest history MUTUAL_FUND VFIAX --start 2024-12-31 --end 2025-12-31
 python -m backtest history SP500_INDEX SP500 --start 2024-12-31 --end 2025-12-31
 python -m backtest history FF49_INDUSTRY Softw --start 2024-12-31 --end 2025-12-31 --compare-sp500
 python -m backtest history LISTED_EQUITY MSFT --mode industry_proxy --confirm-us-common-stock --start 2024-12-31 --end 2025-12-31
@@ -18,4 +33,4 @@ History, model and forecast commands accept `--output` for full JSON results. Th
 - The FF3 forecast sets projected alpha to zero. Forecasts beyond five years require `--benchmark-annual-return`, `--benchmark-basis` and `--taper-months`. Single-stock concentration is an explicit volatility input. Pass `--current-age` for the age 70, 80 and 90 balances within the horizon. For a second equity, `--comparison-json` takes an asset object with `kind`, `identifier` and optional `mode` and `confirmed_us_common_stock`. Both assets use shared factor scenarios.
 - The intake compares CI, PI and RI on a common return basis. An unavailable holding makes the comparison incomplete. A stock transition requires actual return history to qualify for approval. Set a taxable stock sale's basis and `gain_term` (`short` or `long`) and supply applicable `--stock-short-term-rate` or `--stock-long-term-rate` and `--stock-effective-niit`. The S&P 500 intake uses a historical CAGR retirement scenario. Run the separate FF3 forecast for industry or stock proxy scenarios.
 
-Run `python -m pytest` to verify the workflow.
+[Fund methods](providers/funds/README.md) and [fund verification](verification/funds/README.md). Run `python -m pytest` to verify the workflow.

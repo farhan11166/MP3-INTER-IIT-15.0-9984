@@ -15,7 +15,7 @@ from backtest.engine import (
 )
 from backtest.projection import project_retirement
 from backtest.registry import Registry
-from backtest.runner import main
+from backtest.runner import clients_from_data, evaluate_client, main
 
 ROOT = Path(__file__).resolve().parents[1]
 START = date(2016, 1, 4)
@@ -314,3 +314,70 @@ def test_cli_withholds_incomplete_portfolio_rows(tmp_path, proposed, code):
     issues = json.loads((out / "unavailable_holdings.json").read_text(encoding="utf-8"))
     assert {issue["persona_id"] for issue in issues} == {"INCOMPLETE"}
     assert {issue["code"] for issue in issues} == {code}
+
+
+def _verdict_client(*options):
+    holding = {"holding_id": "h1", "asset_class": "TEST_ASSET", "ticker": "KEEP", "current_market_value": 100_000}
+    return clients_from_data({
+        "client": {"persona_id": "V1", "current_age": 50, "retirement_age": 60, "risk_tolerance": 5},
+        "current_holdings": [holding],
+        "proposed_options": [{"option_id": f"pi{i}", "holdings": [{"replaces": "h1", **row}]}
+                             for i, row in enumerate(options, 1)],
+    })[0]
+
+
+PROXY_SWITCH = {"ticker": "SWITCH", "mode": "industry_proxy"}
+COSTLY_KEEP = {"ticker": "KEEP", "transition_action": "LIQUIDATE_AND_REBUY", "tx_flat_fee": 5_000}
+
+
+@pytest.mark.parametrize(("options", "verdicts"), [
+    ((PROXY_SWITCH,), ["NOT_SELECTED", "HISTORY_REVIEW", "NOT_SELECTED"]),
+    ((PROXY_SWITCH, COSTLY_KEEP), ["RETAIN_CURRENT", "HISTORY_REVIEW", "NOT_SELECTED", "NOT_SELECTED", "NOT_SELECTED"]),
+    ((COSTLY_KEEP,), ["RETAIN_CURRENT", "NOT_SELECTED", "NOT_SELECTED"]),
+])
+def test_retain_current_needs_one_fully_evaluated_proposal(options, verdicts):
+    results, _ = evaluate_client(_verdict_client(*options), ControlledMarket(), START, END)
+    assert [row["recommendation_verdict"] for row in results] == verdicts
+
+
+def test_summary_return_counts_day1_costs_from_starting_capital():
+    series = []
+    evaluate_client(_verdict_client(COSTLY_KEEP), ControlledMarket(), START, END, series=series)
+    row = series[0]
+    metrics_by_strategy = row["window_metrics"]
+    assert metrics_by_strategy["PI"]["cagr"] == pytest.approx(cagr(row["dates"], [100_000, *row["PI"][1:]]))
+    assert metrics_by_strategy["PI"]["cagr"] < metrics_by_strategy["CI"]["cagr"]
+    assert metrics_by_strategy["CI"]["cagr"] == pytest.approx(cagr(row["dates"], row["CI"]))
+
+
+def test_cli_uses_intake_dates_and_rates_and_flags_take_precedence(tmp_path):
+    input_path = tmp_path / "intake.json"
+    input_path.write_text(json.dumps([{
+        "client": {"persona_id": "OPT", "current_age": 50, "retirement_age": 60},
+        "current_holdings": [{"holding_id": "h1", "asset_class": "SP500_INDEX", "current_market_value": 10_000,
+                              "cost_basis": 6_000}],
+        "proposed_options": [{"option_id": "pi1", "holdings": [
+            {"replaces": "h1", "asset_class": "SP500_INDEX", "proposed_value": 10_000,
+             "transition_action": "LIQUIDATE_AND_REBUY"}]}],
+        "options": {"start": "2020-12-31", "end": "2024-12-31", "gain_tax_rate": 0.2},
+    }]), encoding="utf-8")
+
+    def run(*flags):
+        out = tmp_path / str(len(flags))
+        assert main([str(input_path), "--output-dir", str(out), *flags]) == 0
+        with (out / "results.csv").open(newline="", encoding="utf-8") as stream:
+            pi = next(row for row in csv.DictReader(stream) if row["strategy_type"] == "PI")
+        with (out / "sleeve_decisions.csv").open(newline="", encoding="utf-8") as stream:
+            decision = next(csv.DictReader(stream))
+        return float(pi["day1_cap_gains_tax"]), decision["start_date"], decision["end_date"]
+
+    assert run() == (pytest.approx(800), "2020-12-31", "2024-12-31")
+    assert run("--gain-tax-rate", "0.1", "--end", "2023-12-29")[0::2] == (pytest.approx(400), "2023-12-29")
+
+
+def test_intake_entries_must_be_objects(tmp_path):
+    input_path = tmp_path / "intake.json"
+    input_path.write_text("[1]", encoding="utf-8")
+    assert main([str(input_path), "--output-dir", str(tmp_path / "out")]) == 1
+    with pytest.raises(ValueError, match="JSON object"):
+        clients_from_data([1])

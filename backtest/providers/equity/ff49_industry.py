@@ -7,7 +7,7 @@ from functools import cached_property
 from pathlib import Path
 
 from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
-from backtest.providers.french_data import (
+from backtest.sources.french import (
     FACTOR_FILE,
     INDUSTRY_FILE,
     SIC_FILE,
@@ -59,6 +59,9 @@ class IndustryProvider:
 
     def history_end(self) -> date:
         return next(reversed(self._industry_returns))
+
+    def monthly_return_dates(self, request: AssetRequest, end: date):
+        return (day for day, value in self.returns(request.identifier).items() if value is not None)
 
     def history(
         self, request: AssetRequest, start: date, end: date, frequency: str | None = None

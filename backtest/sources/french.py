@@ -1,4 +1,4 @@
-"""Read the original monthly tables and SIC ranges from the French Data Library."""
+"""Read the Fama–French monthly equity tables and SIC ranges."""
 
 from __future__ import annotations
 

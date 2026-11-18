@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 from backtest.contracts import AssetRequest, HistoryUnavailable
-from backtest.providers import ff49_industry, listed_equity
-from backtest.providers.french_data import FACTOR_FILE, INDUSTRY_FILE, SIC_FILE, read_factors
+from backtest.providers.equity import ff49_industry, listed_equity
+from backtest.providers.equity.french_data import FACTOR_FILE, INDUSTRY_FILE, SIC_FILE, read_factors
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 START, END = date(2024, 12, 31), date(2025, 12, 31)
@@ -87,3 +87,49 @@ def test_stock_proxy_preserves_ticker_cik_sic_and_requires_confirmation(industry
     with pytest.raises(HistoryUnavailable) as unavailable:
         provider.history(AssetRequest("LISTED_EQUITY", "MSFT", "actual", True), START, END)
     assert unavailable.value.code == "actual_history_unavailable"
+
+
+class _Industries:
+    def classify_sic(self, sic):
+        return {"3571": "Hardw"}.get(sic)
+
+    def history_end(self):
+        return date(2025, 12, 31)
+
+
+def _actual_provider(tmp_path, rows):
+    equity = tmp_path / "equity"
+    (equity / "stock_total_returns").mkdir(parents=True)
+    (equity / listed_equity.TICKER_FILE).write_text(
+        "cik,name,ticker,exchange,sic,sicDescription\n320193,Apple Inc.,AAPL,Nasdaq,3571,Electronic Computers\n",
+        encoding="utf-8")
+    (equity / "stock_total_returns" / "AAPL.csv").write_text(
+        "date,total_return_level\n" + "".join(f"{day},{level}\n" for day, level in rows), encoding="utf-8")
+    return listed_equity.ListedEquityProvider(tmp_path, _Industries())
+
+
+ACTUAL = AssetRequest("LISTED_EQUITY", "aapl", "actual", True)
+MONTHS = [date(2024, 12, 31), date(2025, 1, 31), date(2025, 2, 28), date(2025, 3, 31)]
+
+
+def test_ticker_level_returns_replay_month_end_levels(tmp_path):
+    provider = _actual_provider(tmp_path, [(day, 100 * 1.01 ** i) for i, day in enumerate(MONTHS)])
+    series = provider.history(ACTUAL, MONTHS[0], MONTHS[-1])
+    assert series.return_basis == "total_return" and series.frequency == "monthly"
+    assert series.points[-1][1] / series.points[0][1] == pytest.approx(1.01 ** 3)
+    assert series.mapping["cik"] == "0000320193"
+    assert list(provider.monthly_return_dates(ACTUAL, MONTHS[-1])) == MONTHS[1:]
+
+
+@pytest.mark.parametrize(("rows", "request_", "code"), [
+    ([(day, 100) for day in MONTHS if day.month != 2], ACTUAL, "history_gap"),
+    ([(date(2024, 12, 15), 100), (MONTHS[1], 101)], ACTUAL, "invalid_source"),
+    ([(day, 100) for day in MONTHS], AssetRequest("LISTED_EQUITY", "AAPL", "actual"), "eligibility_unconfirmed"),
+    ([(day, 100) for day in MONTHS], AssetRequest("LISTED_EQUITY", "MSFT", "actual", True), "actual_history_unavailable"),
+    ([(day, 100) for day in MONTHS[:2]], ACTUAL, "partial_coverage"),
+])
+def test_ticker_level_returns_reject_unusable_files(tmp_path, rows, request_, code):
+    provider = _actual_provider(tmp_path, rows)
+    with pytest.raises(HistoryUnavailable) as error:
+        provider.history(request_, MONTHS[0], MONTHS[-1])
+    assert error.value.code == code

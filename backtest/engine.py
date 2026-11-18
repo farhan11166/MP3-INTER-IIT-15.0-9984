@@ -10,8 +10,9 @@ from typing import Sequence
 
 from core.transition import Position, evaluate
 
-from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable
+from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
 from .registry import Registry
+from .sources.french import shift_month_end
 
 HORIZONS = (1, 3, 5, 10)
 TAXABLE = "TAXABLE_BROKERAGE"
@@ -40,6 +41,8 @@ class Holding:
     mode: str = "observed"
     confirmed_us_common_stock: bool = False
     gain_term: str | None = None
+    purchase_date: str | None = None
+    distribution_tax_by_year: tuple[tuple[int, float], ...] = ()
 
     @property
     def asset(self) -> AssetRequest:
@@ -51,7 +54,8 @@ class Holding:
         """Apply supplied costs and taxable turnover drag."""
         tax = self.turnover_tax if self.wrapper == TAXABLE else 0.0
         fee = self.contract_fee or 0.0
-        expense = 0.0 if self.expense_in_price else self.expense_ratio
+        fee_embedded = self.expense_in_price or self.asset_class in ('MUTUAL_FUND', 'ETF')
+        expense = 0.0 if fee_embedded else self.expense_ratio
         return expense + self.advisory_fee + fee + tax
 
     @property
@@ -85,6 +89,7 @@ class Friction:
     early_penalty: float = 0.0
     exit_cost: float = 0.0
     transaction_cost: float = 0.0
+    unpriced_costs: tuple[str, ...] = ()
 
     @property
     def total(self) -> float:
@@ -97,6 +102,7 @@ class Friction:
             self.early_penalty + other.early_penalty,
             self.exit_cost + other.exit_cost,
             self.transaction_cost + other.transaction_cost,
+            self.unpriced_costs + other.unpriced_costs,
         )
 
 
@@ -156,17 +162,58 @@ class IncompleteHistory(ValueError):
         self.issues = issues
 
 
+def _shared_monthly_range(assets, coverage, start: date, end: date) -> tuple[date, date]:
+    start_month = month_end(start)
+    dates = None
+    issues = []
+    for asset in assets:
+        try:
+            available = coverage(asset, end)
+        except HistoryUnavailable as error:
+            issues.append({"asset": asset, "code": error.code, "message": str(error)})
+            continue
+        if available is None:
+            continue
+        in_range = {day for day in available if start_month < day <= end}
+        if not in_range:
+            issues.append({"asset": asset, "code": "no_history_in_range",
+                           "message": f"No reported monthly returns between {start} and {end}."})
+        dates = in_range if dates is None else dates & in_range
+    if issues:
+        raise IncompleteHistory(issues)
+    if dates is None:
+        return start, end
+    if not dates:
+        raise IncompleteHistory([{"asset": asset, "code": "no_shared_history",
+                                  "message": "The selected holdings have no shared monthly returns in this date range."}
+                                 for asset in assets])
+    runs: list[list[date]] = []
+    for day in sorted(dates):
+        if not runs or shift_month_end(runs[-1][-1], 1) != day:
+            runs.append([])
+        runs[-1].append(day)
+    longest = max(runs, key=lambda run: (len(run), run[-1]))
+    return shift_month_end(longest[0], -1), longest[-1]
+
+
 def load_histories(holdings: Sequence[Holding], market: Registry, start: date, end: date,
                    ) -> tuple[dict[AssetRequest, HistoricalSeries], str]:
     assets = dict.fromkeys(holding.asset for holding in holdings if holding.value > 0)
     if not assets:
         raise ValueError("Provide at least one holding with a positive allocation")
     frequency = "monthly" if any(market.default_frequency(asset.kind) == "monthly" for asset in assets) else "daily"
+    identity_date = end
+    coverage = getattr(market, "monthly_return_dates", None)
+    if frequency == "monthly" and coverage is not None:
+        start, end = _shared_monthly_range(assets, coverage, start, end)
     found = {}
     issues = []
     for asset in assets:
         try:
-            found[asset] = market.history(asset, start, end, frequency)
+            if end != identity_date and asset.kind in ("MUTUAL_FUND", "ETF"):
+                found[asset] = market.history(asset, start, end, frequency, identity_date=identity_date)
+            else:
+                found[asset] = market.history(asset, start, end, frequency)
         except HistoryUnavailable as error:
             issues.append({"asset": asset, "code": error.code, "message": str(error)})
     if not issues and len({series.return_basis for series in found.values()}) > 1:
@@ -298,13 +345,17 @@ class StockTaxRates:
 
 
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
-              stock_rates: StockTaxRates) -> Friction:
+              stock_rates: StockTaxRates, market=None, day=None, histories=None) -> Friction:
     if sleeve.action == RETAIN:
         return Friction()
     old, new = sleeve.current, sleeve.proposed
+    unpriced = []
+    def identifier(holding):
+        history = (histories or {}).get(holding.asset)
+        return (history.mapping or {}).get("class_id", holding.ticker) if history else holding.ticker
     same_investment = (
-        (old.asset_class, old.ticker, old.wrapper, old.fixed_rate)
-        == (new.asset_class, new.ticker, new.wrapper, new.fixed_rate)
+        (old.asset_class, identifier(old), old.wrapper, old.fixed_rate)
+        == (new.asset_class, identifier(new), new.wrapper, new.fixed_rate)
     )
     full_trade = not same_investment or sleeve.action in {
         "LIQUIDATE_AND_REBUY", "ROTH_CONVERSION", "SEC_1035_EXCHANGE",
@@ -313,26 +364,54 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     sale = Position("sale", old.value, 0 if full_trade else new.value,
                     old.cost_basis, old.exit_charge, slip_rate,
                     old.wrapper == TAXABLE and sleeve.action not in {"SEC_1035_EXCHANGE", "ROTH_CONVERSION"})
-    if old.asset_class == "LISTED_EQUITY" and sale.taxable and sale.before > sale.after:
-        def incomplete(message: str) -> IncompleteHistory:
-            return IncompleteHistory([{"asset": old.asset, "code": "stock_tax_inputs_required", "message": message}])
-
+    if old.asset_class in ("LISTED_EQUITY", "MUTUAL_FUND", "ETF") and sale.taxable and sale.before > sale.after:
+        missing_tax = None
         if old.cost_basis is None:
-            raise incomplete("A taxable stock sale needs a cost basis, including an explicit zero if applicable.")
-        if old.cost_basis < old.value:
-            rate = {"short": stock_rates.short_term, "long": stock_rates.long_term}.get(old.gain_term)
-            if rate is None or stock_rates.effective_niit is None:
-                raise incomplete("A taxable stock gain needs a short or long holding term and explicit tax and effective NIIT rates.")
-            gain_tax_rate = rate + stock_rates.effective_niit
+            missing_tax = "A taxable sale needs a cost basis, including an explicit zero if applicable."
+        elif old.cost_basis < old.value:
+            term = old.gain_term
+            if old.purchase_date and day and not term:
+                purchase = date.fromisoformat(old.purchase_date)
+                if purchase > day:
+                    missing_tax = "Purchase date follows the trade date."
+                else:
+                    term = "long" if purchase < years_ago(day, 1) else "short"
+            rate = {"short": stock_rates.short_term, "long": stock_rates.long_term}.get(term)
+            if missing_tax is None:
+                if rate is None or stock_rates.effective_niit is None:
+                    missing_tax = "A taxable gain needs a short or long holding term and explicit tax and effective NIIT rates."
+                else:
+                    gain_tax_rate = rate + stock_rates.effective_niit
+        if missing_tax:
+            if old.asset_class == "LISTED_EQUITY":
+                raise IncompleteHistory([{"asset": old.asset, "code": "stock_tax_inputs_required", "message": missing_tax}])
+            unpriced.append(f"{old.ticker} capital gains tax is unavailable. {missing_tax}")
+            sale = replace(sale, taxable=False)
     positions = [sale, Position("purchase", 0, new.value, buy_charge_pct=slip_rate)] if full_trade else [sale]
     costs = evaluate(positions, gain_tax_rate)
+    entry, exit_cost = 0.0, 0.0
+    for holding, buying, amount in ((old, False, costs["total_sold"]), (new, True, costs["total_bought"])):
+        if holding.asset_class in ("MUTUAL_FUND", "ETF") and amount:
+            try:
+                identified = replace(holding, ticker=identifier(holding))
+                history = (histories or {}).get(holding.asset)
+                charge = market.provider(holding.asset_class).trade_charge(
+                    identified, amount, buying, day, profile=history.mapping if history else None, unpriced=unpriced,
+                )
+            except HistoryUnavailable as error:
+                raise IncompleteHistory([{"asset": holding.asset, "code": error.code, "message": str(error)}]) from error
+            if buying:
+                entry = charge
+            else:
+                exit_cost = charge
     taxable_conversion = max(0.0, costs["total_sold"] - (old.cost_basis or 0.0))
     return Friction(
         capital_gains=costs["total_capital_gains_tax"],
         conversion_tax=taxable_conversion * conversion_tax_rate if sleeve.action == "ROTH_CONVERSION" else 0.0,
         early_penalty=costs["total_sold"] * sleeve.early_penalty_rate,
-        exit_cost=costs["total_surrender_charges"],
-        transaction_cost=costs["total_buy_charges"] + sleeve.tx_flat_fee,
+        exit_cost=costs["total_surrender_charges"] + exit_cost,
+        transaction_cost=costs["total_buy_charges"] + sleeve.tx_flat_fee + entry,
+        unpriced_costs=tuple(unpriced),
     )
 
 
@@ -344,6 +423,18 @@ def _growth(levels: dict[date, float] | None, dates: list[date], drag: float = 0
     start = dates[0]
     initial = levels[start]
     return [levels[day] / initial * (1 - drag) ** ((day - start).days / 365.25) for day in dates]
+
+
+def _net_growth(holding, levels, dates):
+    values = _growth(levels.get(holding.asset) if holding.value else None, dates, holding.annual_drag)
+    if holding.wrapper == TAXABLE and holding.distribution_tax_by_year:
+        rates = dict(holding.distribution_tax_by_year)
+        factor = 1.0
+        for i, day in enumerate(dates[1:], 1):
+            if day.month == 12 and day.day == 31:
+                factor *= 1 - rates.get(day.year, 0.0)
+            values[i] *= factor
+    return values
 
 
 def _fund(
@@ -438,9 +529,9 @@ def run_backtest(
     periods_per_year = 12 if frequency == "monthly" else 252
     ci_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in current]
     pi_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in proposed]
-    ci_growth = [_growth(levels.get(h.asset) if h.value else None, dates, h.annual_drag) for h in current]
-    pi_growth = [_growth(levels.get(h.asset) if h.value else None, dates, h.annual_drag) for h in proposed]
-    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates) for s in sleeves]
+    ci_growth = [_net_growth(h, levels, dates) for h in current]
+    pi_growth = [_net_growth(h, levels, dates) for h in proposed]
+    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates, market, dates[0], histories) for s in sleeves]
     no_costs = [Friction() for _ in sleeves]
     keep = _portfolio(current, ci_growth, ci_raw, no_costs, budget, dates, set(), risk_free_rate, periods_per_year)
     switch = _portfolio(proposed, pi_growth, pi_raw, costs, budget, dates,
@@ -468,10 +559,14 @@ def run_backtest(
         reason = "approved"
         if s.action == RETAIN:
             reason = "retain_as_is"
+        elif cost.unpriced_costs:
+            reason = "unpriced_transition_costs"
         elif s.current.guaranteed and not (s.proposed.guaranteed and s.proposed.value > 0):
             reason = "lifetime_guarantee_lost"
         elif any(h.value and h.mode == "industry_proxy" for h in (old, new)):
             reason = "industry_proxy_history"
+        elif any(h.value and (histories[h.asset].mapping or {}).get('proxy_months') for h in (old,new)):
+            reason = "fund_proxy_history"
         elif keep_metrics.cagr[1] is None or switch_metrics.cagr[1] is None:
             reason = "insufficient_shared_history"
         elif horizon is None:

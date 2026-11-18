@@ -1,0 +1,72 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "MIX002",
+    "persona_name": "Stock and NWAJX demo",
+    "current_age": 40,
+    "retirement_age": 65,
+    "eval_ages": [
+      65,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 6,
+    "client_notes": "The stock sleeves use reported industry portfolio returns as proxies. The fund sleeves use reported returns for the exact share class. This demo uses a Roth IRA."
+  },
+  "current_holdings": [
+    {
+      "holding_id": "stock",
+      "asset_class": "LISTED_EQUITY",
+      "ticker": "MSFT",
+      "mode": "industry_proxy",
+      "confirmed_us_common_stock": true,
+      "account_tax_wrapper": "ROTH_IRA",
+      "current_market_value": 6000
+    },
+    {
+      "holding_id": "mutual-fund",
+      "asset_class": "MUTUAL_FUND",
+      "ticker": "NWAJX",
+      "mode": "observed",
+      "account_tax_wrapper": "ROTH_IRA",
+      "current_market_value": 4000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "swppx",
+      "option_name": "Keep MSFT and switch the mutual fund to SWPPX",
+      "holdings": [
+        {
+          "replaces": "mutual-fund",
+          "asset_class": "MUTUAL_FUND",
+          "ticker": "SWPPX",
+          "mode": "observed",
+          "account_tax_wrapper": "ROTH_IRA",
+          "proposed_value": 4000
+        }
+      ]
+    },
+    {
+      "option_id": "nvda",
+      "option_name": "Keep NWAJX and replace MSFT with NVDA",
+      "holdings": [
+        {
+          "replaces": "stock",
+          "asset_class": "LISTED_EQUITY",
+          "ticker": "NVDA",
+          "mode": "industry_proxy",
+          "confirmed_us_common_stock": true,
+          "account_tax_wrapper": "ROTH_IRA",
+          "proposed_value": 6000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2020-12-31",
+    "end": "2025-07-31"
+  }
+}
