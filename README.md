@@ -4,7 +4,7 @@
 python -m server
 ```
 
-Open [the local dashboard](http://127.0.0.1:8000) for historical replay, equity factor analysis, forecasts and client intake. Install `requirements.txt` for the S&P 500 scenario calculator and the test suite.
+Open [the local dashboard](http://127.0.0.1:8000) for client intake. Use the backtest CLI for historical replay and equity factor analysis. Install `requirements.txt` for the S&P 500 scenario calculator and the test suite.
 
 See the [backtest commands](backtest/README.md) and [local equity data setup](data/equity/README.md).
 

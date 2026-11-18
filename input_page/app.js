@@ -6,19 +6,6 @@ const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: '
 let holdingNumber = 0;
 let dirty = false;
 let pendingDraft = null;
-let intakeProviders = [];
-let assetDetailsNumber = 0;
-let analysisOptions = {};
-const importedDetails = new WeakMap();
-const importedDetailLabels = {
-  purchase_date: 'Purchase date', distribution_tax_by_year: 'Year-end distribution tax drag',
-  account_tax_wrapper: 'Tax wrapper', cost_basis: 'Cost basis', gain_term: 'Holding term',
-  advisory_fee: 'Annual advisory fee', expense_ratio: 'Annual expense ratio', expense_in_price: 'Expense included in returns',
-  tax_drag_turnover_pct: 'Turnover tax drag', exit_surrender_pct: 'Exit charge', liquidity_lockup_yrs: 'Liquidity lockup years',
-  transition_action: 'Transition action', tx_flat_fee: 'Transaction fee', tx_slippage_bps: 'Slippage (basis points)',
-  early_penalty_rate: 'Early penalty rate', contract_fee: 'Annual contract fee', fixed_rate: 'Fixed rate', rider_fee: 'Rider fee',
-  me_fee: 'Mortality and expense fee', payout_rate: 'Payout rate', is_lifetime_guaranteed: 'Lifetime guarantee'
-};
 const DRAFT_KEY = 'lpl_intake_draft_v1';
 const holdingsSection = document.getElementById('holdingsSection');
 const continueRow = document.getElementById('continueRow');
@@ -45,7 +32,7 @@ const incomeFields = [
   ['inflation_assumption', 'Inflation assumption (% / year)', 'percent']
 ];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
-const LEGACY_ASSET_TYPES = [
+const ASSET_TYPES = [
   ['EQUITY_MUTUAL_FUND', 'Equity mutual fund'], ['EQUITY_ETF', 'Equity ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
   ['TARGET_DATE_FUND', 'Target-date fund'], ['BOND_FUND', 'Bond mutual fund / ETF'], ['TREASURY', 'US Treasury / T-bill'],
   ['CORPORATE_BOND', 'Corporate bond'], ['MUNICIPAL_BOND', 'Municipal bond'], ['FIXED_ANNUITY', 'Fixed annuity'],
@@ -53,38 +40,27 @@ const LEGACY_ASSET_TYPES = [
   ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'], ['CRYPTO', 'Crypto'],
   ['GOLD_COMMODITIES', 'Gold / commodities'], ['OTHER', 'Other']
 ];
-const EQUITY_ASSET_TYPES = [
-  ['SP500_INDEX', 'S&P 500 price index'],
-  ['FF49_INDUSTRY', 'Fama–French industry portfolio'],
-  ['LISTED_EQUITY', 'US listed stock (industry proxy)'],
-  ['MUTUAL_FUND', 'Mutual fund share class'], ['ETF', 'Exchange-traded fund']
-];
 const selectChoices = {
-  assetclass: [['', 'Select asset type']],
+  assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
-  wrapper: [['', 'Default (taxable brokerage)'], ['TAXABLE_BROKERAGE', 'Taxable brokerage'], ['ROTH_IRA', 'Roth IRA'],
-    ['TRAD_IRA', 'Traditional IRA']],
-  gainTerm: [['', 'Use purchase date if supplied'], ['short', 'Short-term'], ['long', 'Long-term']]
+  industry: [['', 'Select industry']], // filled from /api/industries
+  stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']]
 };
-const taxRateFields = [
-  ['stock_short_term_rate', 'Short-term capital gains rate (%)', 'percent'],
-  ['stock_long_term_rate', 'Long-term capital gains rate (%)', 'percent'],
-  ['stock_effective_niit', 'Effective net investment income tax rate (%)', 'percent']
-];
-const holdingTaxFields = [
-  ['account_tax_wrapper', 'Account type', 'wrapper'],
-  ['cost_basis', 'Cost basis ($)', 'money'],
-  ['gain_term', 'Holding term for gains', 'gainTerm']
-];
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
+  ['ticker', 'Stock ticker', 'ticker'],
+  ['industry', 'Industry (ticker not found)', 'industry'],
+  ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
   ['holding_id', 'Holding ID (assigned automatically)', 'id']
 ];
 const proposedFields = [
   ['asset_class', 'Proposed investment type', 'assetclass', true],
+  ['ticker', 'Stock ticker', 'ticker'],
+  ['industry', 'Industry (ticker not found)', 'industry'],
+  ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
   ['replaces', 'Replaces current holding', 'id']
 ];
@@ -154,8 +130,7 @@ function groupsFromJson(data) {
     return {
       client: item.client,
       holdings: Array.isArray(item.current_holdings) ? item.current_holdings : [],
-      proposals: proposalsFromItem(item),
-      options: item.options && typeof item.options === 'object' && !Array.isArray(item.options) ? item.options : {}
+      proposals: proposalsFromItem(item)
     };
   });
 }
@@ -189,13 +164,15 @@ function draftFromGroup(group, notes) {
   });
   const entries = group.holdings.map(entry => {
     const asset = String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_');
-    if (!asset) notes.untyped += 1;
+    const known = ASSET_TYPES.some(([code]) => code === asset);
+    if (!known) notes.untyped += 1;
     return {
       holding_id: String(entry.holding_id ?? '').trim(),
-      asset_class: asset,
-      current_market_value: importedValue('money', entry.current_market_value, notes),
-      ...importedAssetDetails(entry),
-      ...retainedDetails(entry)
+      asset_class: known ? asset : '',
+      ticker: known && asset === 'INDIVIDUAL_STOCK' ? String(entry.ticker ?? '').trim() : '',
+      industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
+      stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
+      current_market_value: importedValue('money', entry.current_market_value, notes)
     };
   });
   const proposals = (group.proposals || []).map(option => ({
@@ -205,10 +182,11 @@ function draftFromGroup(group, notes) {
       const asset = String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_');
       return {
         replaces: String(entry.replaces ?? '').trim(),
-        asset_class: asset,
+        asset_class: ASSET_TYPES.some(([code]) => code === asset) ? asset : '',
+        ticker: asset === 'INDIVIDUAL_STOCK' ? String(entry.ticker ?? '').trim() : '',
+        industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
+        stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
         proposed_value: importedValue('money', entry.proposed_value, notes),
-        ...importedAssetDetails(entry),
-        ...retainedDetails(entry),
         pristine: false
       };
     })
@@ -218,29 +196,9 @@ function draftFromGroup(group, notes) {
     notes: group.client.client_notes ? String(group.client.client_notes) : '',
     holdings: entries,
     proposals,
-    analysisOptions: group.options,
-    analysisStart: group.options?.start,
-    analysisEnd: group.options?.end,
     unlocked: entries.length > 0,
     unlockedPi: proposals.length > 0
   };
-}
-
-function importedAssetDetails(entry) {
-  return {
-    ticker: String(entry.ticker ?? entry.identifier ?? entry.ticker_proxy ?? '').trim(),
-    mode: String(entry.mode ?? '').trim(),
-    industry: String(entry.industry ?? '').trim(),
-    stock_size: String(entry.stock_size ?? entry.size ?? '').trim(),
-    confirmed_us_common_stock: entry.confirmed_us_common_stock === true || entry.confirmed_us_common_stock === 'true'
-  };
-}
-
-function retainedDetails(entry) {
-  return Object.fromEntries(Object.keys(importedDetailLabels)
-    .filter(key => (['number', 'string', 'boolean'].includes(typeof entry[key]) && entry[key] !== '') ||
-      (key === 'distribution_tax_by_year' && entry[key] && typeof entry[key] === 'object' && !Array.isArray(entry[key])))
-    .map(key => [key, entry[key]]));
 }
 
 function loadGroup(group) {
@@ -333,80 +291,46 @@ function makeTable(headers, rows) {
   return wrap;
 }
 
-function holdingNames(entries) {
-  return [...new Set(entries.map(entry => entry.ticker || assetLabel(entry.asset_class)).filter(Boolean))].join(' + ');
-}
-
-function proposalLabel(payload, option, index) {
-  const allocations = new Map(payload.current_holdings.map(entry => [entry.holding_id, entry]));
-  const purchases = [];
-  (option.holdings || []).forEach(entry => {
-    if (entry.transition_action === 'RET_AS_IS') return;
-    if (entry.replaces) {
-      const current = allocations.get(entry.replaces);
-      const value = entry.proposed_value ?? current?.current_market_value;
-      if (value > 0) allocations.set(entry.replaces, { ...current, ...entry });
-      else allocations.delete(entry.replaces);
-    } else if (entry.proposed_value > 0) purchases.push(entry);
-  });
-  const names = holdingNames([...allocations.values(), ...purchases]);
-  return 'Proposal ' + (index + 1) + (names ? ' · ' + names : ' · Cash');
-}
-
-function strategyLabels(payload, proposals) {
-  const labels = ['Current (CI) · ' + holdingNames(payload.current_holdings)];
-  proposals.forEach((name, index) => {
-    labels.push('Full proposal (PI) · ' + name, 'Selective (RI) · Proposal ' + (index + 1));
+function strategyLabels(payload) {
+  const labels = ['Current (CI)'];
+  (payload.proposed_options || []).forEach(option => {
+    labels.push('Full proposal (PI) · ' + option.option_name, 'Selective (RI) · ' + option.option_name);
   });
   return labels;
 }
 
-function renderStrategies(payload, analysis, proposals) {
+function renderStrategies(payload, analysis) {
   const rows = analysis.results;
-  const labels = strategyLabels(payload, proposals);
-  const ages = [60, 70, 80, 90].filter(age => rows.some(row => Number.isFinite(row['net_wealth_age_' + age + '_nominal'])));
-  const hasSpendingProjection = rows.some(row => Number.isFinite(row.survival_prob_age_90));
-  const chartRows = analysis.series || [];
-  const windowMetrics = [chartRows[0]?.window_metrics?.CI, ...chartRows.filter(row => row.option_id)
-    .flatMap(row => [row.window_metrics?.PI, row.window_metrics?.RI])];
-  const percentText = value => Number.isFinite(value) ? (100 * value).toFixed(1) + '%' : '—';
-  const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', COST_REVIEW: 'Costs need review',
-    HISTORY_REVIEW: 'Uses modeled returns', NOT_SELECTED: '—' };
+  const labels = strategyLabels(payload);
+  const ages = [60, 70, 80, 90].filter(age => rows.some(row => row['net_wealth_age_' + age + '_nominal'] !== null));
+  const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—' };
   const table = makeTable(
-    ['Strategy', 'Known day-1 costs', 'Ending balance', 'Break-even', 'Annualized return after costs', 'Max drawdown',
-      ...ages.map(age => 'Wealth at ' + age + ' (real)'), ...(hasSpendingProjection ? ['Funds spending to 90'] : []), 'Verdict'],
+    ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', '10-yr net CAGR', 'Max drawdown',
+      ...ages.map(age => 'Wealth at ' + age + ' (real)'), 'Funds spending to 90', 'Verdict'],
     rows.map((row, index) => ({
       picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
       cells: [
-        [labels[index] || row.strategy_type,
-          index > 0 && payload.proposed_options[Math.floor((index - 1) / 2)]?.option_name
-            ? 'Saved name · ' + payload.proposed_options[Math.floor((index - 1) / 2)].option_name : null],
+        labels[index] || row.strategy_type,
         money(row.total_day1_friction),
-        money(chartRows[index === 0 ? 0 : Math.floor((index - 1) / 2)]?.values[row.strategy_type]?.at(-1)),
-        row.unpriced_costs ? 'Costs need review' : index === 0 || !Number.isFinite(row.breakeven_years) ? '—' : (row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs'),
-        percentText(windowMetrics[index]?.cagr),
-        percentText(windowMetrics[index]?.max_drawdown),
+        money(row.net_invested_principal_day1),
+        index === 0 ? '—' : (row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs'),
+        row.backtest_10yr_net_cagr === null ? '—' : (row.backtest_10yr_net_cagr * 100).toFixed(1) + '%',
+        row.max_drawdown_10yr === null ? '—' : (row.max_drawdown_10yr * 100).toFixed(1) + '%',
         ...ages.map(age => [money(row['net_wealth_age_' + age + '_nominal']), money(row['net_wealth_age_' + age + '_real']) + ' real']),
-        ...(hasSpendingProjection ? [Number.isFinite(row.survival_prob_age_90) ? (row.survival_prob_age_90 >= 1 ? 'Yes' : 'No') : '—'] : []),
-        verdict[row.recommendation_verdict] || row.recommendation_verdict || '—'
+        row.survival_prob_age_90 >= 1 ? 'Yes' : 'No',
+        verdict[row.recommendation_verdict] || row.recommendation_verdict
       ]
     }))
   );
   const block = document.createElement('div');
   block.className = 'result-block';
   const title = document.createElement('h3');
-  const dates = analysis.series?.[0]?.dates;
-  title.textContent = dates?.length ? 'Strategy comparison (backtest ' + dates[0] + ' to ' + dates[dates.length - 1] + ')'
-    : 'Strategy comparison';
+  title.textContent = 'Strategy comparison (backtest ' + analysis.options_used.start + ' to ' + analysis.options_used.end + ')';
   block.append(title, table);
   const winner = rows.findIndex(row => row.recommendation_verdict === 'RECOMMENDED');
-  const needsReview = rows.some(row => row.unpriced_costs);
-  const usesProxy = rows.some(row => row.recommendation_verdict === 'HISTORY_REVIEW');
   setText('resultsHeadline', rows.length === 1
     ? 'No proposal entered, so only the current portfolio is shown.'
-    : needsReview ? 'Historical results are available. Review the missing costs before relying on the affected proposals.'
-      : winner > 0 ? 'Best after costs on this backtest: ' + labels[winner] + '.'
-      : usesProxy ? 'Some proposals use modeled returns and require review.'
+    : winner > 0 ? 'Best after costs on this backtest: ' + labels[winner] + '.'
       : 'Retain the current portfolio: no proposal beat it after costs on this backtest.');
   return block;
 }
@@ -478,7 +402,7 @@ function renderBacktestPanel(panel, analysis, state) {
     const label = document.createElement('label');
     label.append('Proposal ');
     const select = document.createElement('select');
-    rows.forEach((row, index) => select.add(new Option(state.proposals[index] || 'Proposal ' + (index + 1), String(index))));
+    rows.forEach((row, index) => select.add(new Option(row.option_name || 'Proposal ' + (index + 1), String(index))));
     select.value = String(state.optionIndex);
     select.addEventListener('change', () => { state.optionIndex = Number(select.value); renderBacktestPanel(panel, analysis, state); Charts.redrawAll(); });
     label.append(select);
@@ -487,25 +411,16 @@ function renderBacktestPanel(panel, analysis, state) {
   if (controls.children.length) panel.append(controls);
 
   const row = rows[Math.min(state.optionIndex, rows.length - 1)];
-  const costNotes = [...new Set(Object.values(row.unpriced_costs || {}).flat())];
-  if (costNotes.length) {
-    panel.append(textBlock('p', 'result-note', 'Estimated balances after known costs. ' + costNotes.join(' ')));
-  }
-  const first = row.dates[0];
-  const last = row.dates[row.dates.length - 1];
-  if (row.frequency === 'monthly' && (first !== analysis.options_used.start || last !== analysis.options_used.end)) {
-    panel.append(textBlock('p', 'result-note', 'Using shared monthly history from ' + first + ' to ' + last + '.'));
-  }
   const xs = row.dates.map(toMs);
   const values = row.values;
   const drawn = ['CI'];
   const notes = [];
   if ('PI' in values) {
-    if (sameSeries(values.PI, values.CI)) notes.push('The full proposal and current portfolio have the same balance at every date shown.');
+    if (sameSeries(values.PI, values.CI)) notes.push('The full proposal has the same history as the current portfolio here (no cost or fee difference was entered, and both are tracked by the same market series), so it is not drawn separately.');
     else drawn.push('PI');
   }
   if ('RI' in values) {
-    if (sameSeries(values.RI, values.CI) || sameSeries(values.RI, values.PI || [])) notes.push('The selective portfolio has the same balances as another strategy.');
+    if (sameSeries(values.RI, values.CI) || sameSeries(values.RI, values.PI || [])) notes.push('The selective option matches another line, so it is not drawn separately.');
     else drawn.push('RI');
   }
   const base = {
@@ -514,7 +429,7 @@ function renderBacktestPanel(panel, analysis, state) {
   };
   const span = monthYear(xs[0]) + ' to ' + monthYear(xs[xs.length - 1]);
 
-  panel.append(textBlock('h4', 'chart-title', 'What the portfolio would have been worth, ' + span + ' (after known day-1 costs, nominal dollars)'));
+  panel.append(textBlock('h4', 'chart-title', 'What the portfolio would have been worth, ' + span + ' (after day-1 costs, nominal dollars)'));
   panel.append(Charts.line({
     ...base, label: 'Historical portfolio value', yFormat: compactMoney, valueFormat: money,
     series: drawn.map(key => ({ id: key, name: STRATEGY[key].name, shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: values[key], endLabel: true }))
@@ -531,8 +446,7 @@ function renderBacktestPanel(panel, analysis, state) {
   if (compared.length) {
     panel.append(textBlock('h4', 'chart-title', 'Proposal minus current: when is the day-1 cost recovered?'));
     const diffs = Object.fromEntries(compared.map(key => [key, values[key].map((value, index) => value - values.CI[index])]));
-    const priced = compared.filter(key => !row.unpriced_costs?.[key]);
-    const points = priced.flatMap(key => {
+    const points = compared.flatMap(key => {
       const result = breakEven(diffs[key], xs);
       return result.startsBehind && result.first > 0 ? [{ series: key, i: result.first, text: STRATEGY[key].name + ' catches up in ' + monthYear(xs[result.first]) }] : [];
     });
@@ -541,15 +455,15 @@ function renderBacktestPanel(panel, analysis, state) {
       yFormat: compactMoney, valueFormat: money, points,
       series: compared.map(key => ({ id: key, name: STRATEGY[key].name + ' minus current', shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: diffs[key], endLabel: true }))
     }));
-    priced.forEach(key =>
-      panel.append(textBlock('p', 'chart-caption', breakEvenSentence(STRATEGY[key].name, diffs[key], xs))));
+    compared.forEach(key => panel.append(textBlock('p', 'chart-caption', breakEvenSentence(STRATEGY[key].name, diffs[key], xs))));
   } else if ('PI' in values) {
     panel.append(textBlock('p', 'chart-caption', 'Nothing to compare: the proposal and the current portfolio have identical histories in this test.'));
   } else {
     panel.append(textBlock('p', 'chart-caption', 'Add a proposal to compare it with the current portfolio.'));
   }
   notes.forEach(text => panel.append(textBlock('p', 'result-note', text)));
-  panel.append(textBlock('p', 'result-note', 'The chart shows monthly balances and applies transition costs at the start.'));
+  (analysis.notes || []).filter(text => /offline/i.test(text)).forEach(text => panel.append(textBlock('p', 'result-note', text)));
+  panel.append(textBlock('p', 'result-note', 'Historical results are evidence of how this mix behaved in the past, not a promise about the future. Monthly points; costs are applied on day one.'));
 }
 
 const EXTRA_CURVES = [
@@ -582,10 +496,12 @@ function fanSeries(projection, basis, extra) {
   return out;
 }
 
-function projectionHolding(holding, amount) {
-  const stock = ['LISTED_EQUITY', 'INDIVIDUAL_STOCK'].includes(holding.asset_class);
-  return { asset_type: stock ? 'INDIVIDUAL_STOCK' : holding.asset_class, amount,
-    ...(stock ? { ticker: holding.ticker, industry: holding.industry, size: holding.stock_size } : {}) };
+function withStock(request, holding) {
+  if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
+  if (holding.ticker) request.ticker = holding.ticker;
+  if (holding.industry) request.industry = holding.industry;
+  if (holding.stock_size) request.size = holding.stock_size;
+  return request;
 }
 
 function portfolioRequest(payload, years, inflation) {
@@ -598,11 +514,11 @@ function portfolioRequest(payload, years, inflation) {
   };
   const portfolios = [{
     name: unique('Current (CI)'),
-    holdings: payload.current_holdings.map(h => projectionHolding(h, h.current_market_value))
+    holdings: payload.current_holdings.map(h => withStock({ asset_type: h.asset_class, amount: h.current_market_value }, h))
   }];
   (payload.proposed_options || []).forEach((option, index) => {
     const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0)
-      .map(h => projectionHolding(h, h.proposed_value));
+      .map(h => withStock({ asset_type: h.asset_class, amount: h.proposed_value }, h));
     if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), holdings });
   });
   return { years, inflation, scenario: 'base', portfolios };
@@ -658,12 +574,6 @@ function renderPortfolioChart(panel, payload, run, state) {
 
 function renderProjectionPanel(panel, payload, projections, state, portfolioRun) {
   panel.replaceChildren();
-  if (projections.every(projection => !projection?.series)) {
-    panel.append(textBlock('p', 'result-note', 'This panel displays S&P 500 scenarios when an index holding is present.'));
-    projections.filter(projection => projection?.error).forEach(projection =>
-      panel.append(textBlock('p', 'result-note', projection.error)));
-    return;
-  }
   const controls = document.createElement('div');
   controls.className = 'chart-controls';
   const toggle = document.createElement('label');
@@ -687,10 +597,6 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
   const basis = state.real ? 'real' : 'nominal';
   projections.forEach((projection, index) => {
     const holding = payload.current_holdings[index];
-    if (!projection?.series) {
-      if (projection?.error) panel.append(textBlock('p', 'result-note', projection.error));
-      return;
-    }
     const years = Array.from({ length: projection.years + 1 }, (_, y) => y);
     panel.append(textBlock('h4', 'chart-title', assetLabel(holding.asset_class) + ' · ' + money(holding.current_market_value)
       + ': where it could be (' + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
@@ -743,8 +649,8 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
   });
 
   const seen = new Set();
-  [...projections.flatMap(projection => Object.entries(projection?.skipped || {}).map(([name, reason]) => 'Skipped ' + name + ': ' + reason)),
-    ...projections.flatMap(projection => projection?.notes || [])].forEach(text => {
+  [...projections.flatMap(projection => Object.entries(projection.skipped || {}).map(([name, reason]) => 'Skipped ' + name + ': ' + reason)),
+    ...projections.flatMap(projection => projection.notes)].forEach(text => {
     if (seen.has(text)) return;
     seen.add(text);
     panel.append(textBlock('p', 'result-note', text));
@@ -753,28 +659,10 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
 
 function renderResults(payload, analysis, projections, portfolioRun) {
   const body = document.getElementById('resultsBody');
-  if (analysis.status === 'incomplete' || analysis.status === 'unavailable') {
-    setText('resultsHeadline', 'Historical analysis is incomplete.');
-    body.replaceChildren();
-    const issues = analysis.holdings || analysis.issues || [];
-    if (issues.length) {
-      const list = document.createElement('ul');
-      issues.forEach(issue => {
-        const name = issue.asset?.identifier || issue.asset?.kind || issue.holding_id;
-        list.append(textBlock('li', '', [name, issue.message].filter(Boolean).join(' · ')));
-      });
-      body.append(list);
-    }
-    (analysis.notes || []).forEach(note => body.append(textBlock('p', 'result-note', note)));
-    document.getElementById('resultsStale').hidden = true;
-    resultsSection.hidden = false;
-    return;
-  }
-  const proposals = (payload.proposed_options || []).map((option, index) => proposalLabel(payload, option, index));
-  const state = { optionIndex: 0, real: false, log: true, extra: {}, proposals };
+  const state = { optionIndex: 0, real: false, log: true, extra: {} };
   const summary = document.createElement('div');
-  summary.append(renderStrategies(payload, analysis, proposals));
-  (analysis.notes || []).forEach(text => summary.append(textBlock('p', 'result-note', text)));
+  summary.append(renderStrategies(payload, analysis));
+  analysis.notes.forEach(text => summary.append(textBlock('p', 'result-note', text)));
   const backtest = document.createElement('div');
   renderBacktestPanel(backtest, analysis, state);
   const projection = document.createElement('div');
@@ -816,32 +704,18 @@ async function runAnalysis() {
   button.disabled = true;
   setText('status', 'Running analysis…');
   const payload = collectInputs();
-  const submitted = JSON.stringify(payload);
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   try {
-    const analysis = await postJson('/api/analyze', payload);
-    const projections = analysis.status === 'incomplete' || analysis.status === 'unavailable' ? []
-      : await Promise.all(payload.current_holdings.map(async holding => {
-        if (!['SP500_INDEX', 'LISTED_EQUITY', 'INDIVIDUAL_STOCK'].includes(holding.asset_class)) return null;
-        try {
-          return await postJson('/api/project', {
-            ...projectionHolding(holding, holding.current_market_value), years, inflation
-          });
-        } catch (error) {
-          return { error: 'S&P 500 projection unavailable. ' + error.message };
-        }
-      }));
-    const portfolioRun = analysis.status === "ok"
-      ? await postJson("/api/project_portfolios", portfolioRequest(payload, years, inflation))
-        .catch(error => ({ error: error.message }))
-      : null;
-    if (JSON.stringify(collectInputs()) !== submitted) {
-      setText('status', 'Inputs changed. Run analysis again to see the updated backtest.');
-      return;
-    }
+    const [analysis, portfolioRun, ...projections] = await Promise.all([
+      postJson('/api/analyze', payload),
+      postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
+      ...payload.current_holdings.map(holding => postJson('/api/project', withStock({
+        asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
+      }, holding)))
+    ]);
     renderResults(payload, analysis, projections, portfolioRun);
-    setText('status', analysis.status === 'incomplete' || analysis.status === 'unavailable' ? 'Analysis incomplete.' : 'Analysis complete.');
+    setText('status', 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
     setText('status', error && error.name === 'TypeError' ? BACKEND_HINT : 'Analysis failed: ' + error.message);
@@ -861,9 +735,18 @@ function createField([key, labelText, type, required = false]) {
   input.dataset.type = type;
   if (input.tagName === 'SELECT') {
     selectChoices[type].forEach(([value, text]) => input.add(new Option(text, value)));
-  } else if (type === 'text' || type === 'agelist' || type === 'id') {
+  } else if (type === 'text' || type === 'agelist' || type === 'id' || type === 'ticker') {
     input.type = 'text';
-    input.maxLength = 160;
+    input.maxLength = type === 'ticker' ? 20 : 160;
+    if (type === 'ticker') {
+      input.placeholder = 'e.g. AAPL';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      const note = document.createElement('small');
+      note.className = 'ticker-note';
+      label.append(input, note);
+      return label;
+    }
     if (type === 'id') input.readOnly = true;
     if (type === 'agelist') input.placeholder = 'e.g. 60, 70, 80, 90';
   } else {
@@ -881,142 +764,10 @@ function addFields(target, definitions) {
 }
 addFields(document.querySelector('#identity'), clientFields);
 addFields(document.querySelector('#income'), incomeFields);
-addFields(document.getElementById('stockTaxFields'), taxRateFields);
-document.querySelectorAll('#stockTaxFields input').forEach(input => { input.step = 'any'; });
 
 function assetLabel(value) {
-  const provider = intakeProviders.find(item => item.kind === value);
-  if (provider) return provider.label;
-  const match = [...EQUITY_ASSET_TYPES, ...LEGACY_ASSET_TYPES].find(([code]) => code === value);
-  return match ? match[1] : value;
-}
-
-function enabledIntakeProviders() {
-  return intakeProviders.filter(provider => provider.available && provider.modes.length);
-}
-
-function fillAssetOptions(select, value = select.value) {
-  const providers = enabledIntakeProviders();
-  select.options.length = 1;
-  providers.forEach(provider => select.add(new Option(assetLabel(provider.kind), provider.kind)));
-  if (value && !providers.some(provider => provider.kind === value)) {
-    select.add(new Option(assetLabel(value) + ' · unavailable for analysis', value));
-  }
-  select.value = value;
-}
-
-function setIntakeProviders(providers) {
-  intakeProviders = providers;
-  form.querySelectorAll('.holding select[name="asset_class"], select[data-add-asset]').forEach(select => fillAssetOptions(select));
-  form.querySelectorAll('.holding').forEach(refreshHoldingSource);
-}
-
-function appendHoldingSource(fields) {
-  const details = document.createElement('div');
-  details.className = 'holding-source';
-  const label = createField(['ticker', 'Ticker', 'text']);
-  const ticker = label.querySelector('input');
-  const list = document.createElement('datalist');
-  list.id = 'holding-industries-' + (++assetDetailsNumber);
-  const mode = document.createElement('select');
-  mode.name = 'mode';
-  const modeLabel = textBlock('label', 'field', 'History');
-  modeLabel.append(mode);
-  const confirmation = document.createElement('input');
-  confirmation.type = 'checkbox';
-  confirmation.name = 'confirmed_us_common_stock';
-  const confirmLabel = textBlock('label', 'asset-confirm', '');
-  confirmLabel.append(confirmation, 'I verified this ticker is a US common stock listed on NYSE or Nasdaq.');
-  const manualIndustry = createField(['industry', 'Projection industry override', 'text']);
-  const stockSize = createField(['stock_size', 'Projection company size (large, mid, small)', 'text']);
-  details.append(label, list, modeLabel, confirmLabel, manualIndustry, stockSize);
-  fields.append(details);
-}
-
-function refreshHoldingSource(section) {
-  const kind = section.querySelector('[name="asset_class"]').value;
-  const source = section.querySelector('.holding-source');
-  const ticker = source.querySelector('[name="ticker"]');
-  const confirmation = source.querySelector('[name="confirmed_us_common_stock"]');
-  const stock = kind === 'LISTED_EQUITY';
-  const legacyStock = kind === 'INDIVIDUAL_STOCK';
-  const industry = kind === 'FF49_INDUSTRY';
-  const fund = ['MUTUAL_FUND', 'ETF'].includes(kind);
-  const mode = source.querySelector('[name="mode"]');
-  const selectedMode = mode.dataset.imported || mode.value;
-  delete mode.dataset.imported;
-  const provider = intakeProviders.find(item => item.kind === kind);
-  const modeLabels = {observed: 'Reported returns', backcast: 'Earlier proxy + reported returns', holdings_proxy: 'Holdings estimate',
-    industry_proxy: 'Industry proxy', actual: 'Ticker-level returns'};
-  mode.replaceChildren(...(provider?.modes || []).map(key => new Option(modeLabels[key] || key, key)));
-  if (provider?.modes.includes(selectedMode)) mode.value = selectedMode;
-  mode.parentElement.hidden = !fund && (provider?.modes.length || 0) < 2;
-  const needsIdentifier = kind !== 'SP500_INDEX' && intakeProviders.some(provider => provider.available && provider.kind === kind);
-  source.hidden = !needsIdentifier && !legacyStock;
-  source.querySelector('[name="industry"]').closest('label').hidden = !legacyStock;
-  source.querySelector('[name="stock_size"]').closest('label').hidden = !stock && !legacyStock;
-  ticker.required = needsIdentifier;
-  ticker.maxLength = 20;
-  ticker.placeholder = fund ? (kind === 'ETF' ? 'e.g. VOO' : 'e.g. VFIAX') : stock ? 'e.g. MSFT' : 'e.g. Softw';
-  ticker.parentElement.firstChild.textContent = fund ? 'Fund ticker or Class ID *' : industry ? 'Industry code *' : 'Ticker or identifier *';
-  confirmation.required = stock;
-  confirmation.parentElement.hidden = !stock && !legacyStock;
-  const list = source.querySelector('datalist');
-  list.replaceChildren();
-  if (industry) {
-    const provider = intakeProviders.find(item => item.kind === kind);
-    (provider?.identifiers || []).forEach(item => {
-      const value = typeof item === 'string' ? item : item.identifier;
-      const label = typeof item === 'string' ? provider.identifier_labels?.[item] || item : item.label || value;
-      list.append(new Option(label, value));
-    });
-    ticker.setAttribute('list', list.id);
-  } else {
-    ticker.removeAttribute('list');
-  }
-}
-
-function setHoldingSource(section, values) {
-  const kind = section.querySelector('[name="asset_class"]');
-  fillAssetOptions(kind, values.asset_class ?? kind.value);
-  section.querySelector('[name="ticker"]').value = values.ticker ?? '';
-  section.querySelector('[name="mode"]').dataset.imported = values.mode ?? '';
-  section.querySelector('[name="industry"]').value = values.industry ?? '';
-  section.querySelector('[name="stock_size"]').value = values.stock_size ?? '';
-  section.querySelector('[name="confirmed_us_common_stock"]').checked = values.confirmed_us_common_stock === true;
-  refreshHoldingSource(section);
-}
-
-function showImportedDetails(section, values) {
-  const details = retainedDetails(values);
-  importedDetails.set(section, details);
-  section.querySelector('.holding-imported')?.remove();
-  const readOnlyDetails = Object.entries(details).filter(([key]) => !section.querySelector('[name="' + key + '"]'));
-  if (!readOnlyDetails.length) return;
-  const disclosure = document.createElement('details');
-  disclosure.className = 'chart-table holding-imported';
-  disclosure.append(textBlock('summary', '', 'Imported account and cost details'));
-  disclosure.append(makeTable(['Input', 'Value'], readOnlyDetails.map(([key, value]) => ({
-    cells: [importedDetailLabels[key], typeof value === 'object' ? JSON.stringify(value) : String(value)]
-  }))));
-  section.append(disclosure);
-}
-
-function collectHolding(section, useRawValues = false) {
-  const get = input => useRawValues && input.type !== 'checkbox' ? input.value : readValue(input);
-  const entry = { ...importedDetails.get(section) };
-  section.querySelectorAll('input[name], select[name]').forEach(input => { entry[input.name] = get(input); });
-  if (useRawValues) return entry;
-  if (entry.asset_class === 'SP500_INDEX') entry.ticker = 'SP500';
-  if (entry.asset_class === 'LISTED_EQUITY' && !entry.mode) entry.mode = 'industry_proxy';
-  if (!entry.mode) delete entry.mode;
-  if (!entry.ticker) delete entry.ticker;
-  if (!['LISTED_EQUITY', 'INDIVIDUAL_STOCK'].includes(entry.asset_class)) {
-    delete entry.confirmed_us_common_stock;
-    delete entry.stock_size;
-  }
-  if (entry.asset_class !== 'INDIVIDUAL_STOCK' || !entry.industry) delete entry.industry;
-  return entry;
+  const match = ASSET_TYPES.find(([code]) => code === value);
+  return match ? match[1] : '';
 }
 
 function refreshTitle(section) {
@@ -1026,11 +777,6 @@ function refreshTitle(section) {
 
 function changed() {
   dirty = true;
-  if (!resultsSection.hidden) {
-    document.getElementById('resultsBody').replaceChildren();
-    setText('resultsHeadline', '');
-    document.getElementById('resultsStale').hidden = false;
-  }
   syncProposed();
   updateSummary();
   saveDraft();
@@ -1040,6 +786,99 @@ function nextHoldingId() {
   const used = Array.from(holdings.querySelectorAll('[name="holding_id"]'), field => /^h(\d+)$/.exec(field.value));
   const highest = used.reduce((max, match) => (match ? Math.max(max, Number(match[1])) : max), 0);
   return 'h' + (highest + 1);
+}
+
+// --- stock ticker: shown only for an individual stock; checked against the industry map on the backend
+const tickerChecks = new Map();
+
+function lookupTicker(ticker) {
+  if (!tickerChecks.has(ticker)) {
+    tickerChecks.set(ticker, postJson('/api/stock_lookup', { ticker }).catch(error => {
+      tickerChecks.delete(ticker);
+      throw error;
+    }));
+  }
+  return tickerChecks.get(ticker);
+}
+
+function tickerMessage(result, chosen) {
+  if (result.status === 'mapped') {
+    const reg = result.proxy.regression;
+    const betas = Object.entries(reg.betas).map(([name, value]) => name + ' ' + value.toFixed(2)).join(', ');
+    return result.ticker + ' → ' + result.industry + ' (' + result.industry_name + '); ' + betas + '. Projected through this industry.';
+  }
+  const why = { not_found: 'not in the ticker list', no_sic: 'no industry code on file', sic_not_in_49: 'its industry is not one of the 49' };
+  const head = (result.ticker || 'Ticker') + ': ' + (why[result.status] || result.status) + '. ';
+  return head + (chosen ? 'Projected through the ' + chosen + ' industry you picked.'
+    : 'Pick an industry to project it through that industry, or a generic single-stock assumption is used.');
+}
+
+function setField(el, value) {
+  if (el.tagName === 'SELECT' && value && !Array.from(el.options).some(option => option.value === value)) el.add(new Option(value, value));
+  el.value = value;
+}
+
+function fillIndustries(select) {
+  const keep = select.value;
+  select.replaceChildren();
+  selectChoices.industry.forEach(([value, text]) => select.add(new Option(text, value)));
+  select.value = keep;
+}
+
+// the 49 industries and the size volatilities come from the backend, so the page never hard-codes them
+postJson('/api/industries', {}).then(data => {
+  selectChoices.industry = [['', 'Select industry'], ...data.industries.map(([tag, name]) => [tag, tag + ' — ' + name])];
+  const label = { large: 'Large (default)', mid: 'Mid-size', small: 'Small' };
+  selectChoices.stocksize = [['', label.large + ', ' + Math.round(data.sizes.large * 100) + '% company-specific volatility'],
+    ...['mid', 'small'].map(name => [name, label[name] + ', ' + Math.round(data.sizes[name] * 100) + '% company-specific volatility'])];
+  document.querySelectorAll('select[name="industry"]').forEach(fillIndustries);
+  document.querySelectorAll('select[name="stock_size"]').forEach(select => {
+    const keep = select.value;
+    select.replaceChildren();
+    selectChoices.stocksize.forEach(([value, text]) => select.add(new Option(text, value)));
+    select.value = keep;
+  });
+}).catch(() => { /* backend not running: the industry list stays empty until the page is reloaded */ });
+
+function syncTicker(fields) {
+  const get = name => fields.querySelector('[name="' + name + '"]');
+  const input = get('ticker');
+  const industry = get('industry');
+  const size = get('stock_size');
+  const tickerLabel = input.closest('label');
+  const note = tickerLabel.querySelector('.ticker-note');
+  const isStock = get('asset_class').value === 'INDIVIDUAL_STOCK';
+  tickerLabel.hidden = !isStock;
+  // industry and company size are only for a stock the ticker list cannot place
+  industry.closest('label').hidden = size.closest('label').hidden = true;
+  if (!isStock) {
+    input.value = industry.value = size.value = '';
+    note.textContent = '';
+    return;
+  }
+  const ticker = input.value.trim();
+  if (!ticker) {
+    industry.value = size.value = '';
+    note.textContent = 'Optional. Enter the ticker to project this stock through its industry.';
+    return;
+  }
+  note.textContent = 'Checking…';
+  lookupTicker(ticker).then(result => {
+    if (input.value.trim() !== ticker) return;
+    const mapped = result.status === 'mapped';
+    if (mapped) industry.value = size.value = '';
+    industry.closest('label').hidden = size.closest('label').hidden = mapped;
+    note.textContent = tickerMessage(result, industry.value);
+  }, error => {
+    if (input.value.trim() === ticker) note.textContent = error && error.name === 'TypeError' ? BACKEND_HINT : error.message;
+  });
+}
+
+function wireTicker(fields) {
+  fields.querySelector('[name="asset_class"]').addEventListener('change', () => syncTicker(fields));
+  fields.querySelector('[name="ticker"]').addEventListener('change', () => { syncTicker(fields); changed(); });
+  fields.querySelector('[name="industry"]').addEventListener('change', () => syncTicker(fields));
+  syncTicker(fields);
 }
 
 function addHolding(assetClass = '', values = null) {
@@ -1063,31 +902,15 @@ function addHolding(assetClass = '', values = null) {
   const fields = document.createElement('div');
   fields.className = 'fields';
   addFields(fields, holdingFields);
-  appendHoldingSource(fields);
-  const tax = document.createElement('details');
-  tax.append(textBlock('summary', '', 'Account and cost basis'));
-  const taxFields = document.createElement('div');
-  taxFields.className = 'fields';
-  addFields(taxFields, holdingTaxFields);
-  tax.append(taxFields);
-  section.append(heading, fields, tax);
+  section.append(heading, fields);
   holdings.append(section);
   const named = name => fields.querySelector('[name="' + name + '"]');
   if (values) {
-    for (const name of ['holding_id', 'current_market_value']) {
-      if (values[name] !== undefined) named(name).value = values[name];
-    }
-    holdingTaxFields.forEach(([name]) => {
-      const input = taxFields.querySelector('[name="' + name + '"]');
-      const value = values[name] ?? '';
-      if (input.tagName === 'SELECT' && !Array.from(input.options).some(option => option.value === value)) {
-        input.add(new Option(value, value));
-      }
-      input.value = value;
-    });
+    Object.entries(values).forEach(([name, value]) => { if (named(name)) setField(named(name), value); });
+  } else {
+    named('asset_class').value = assetClass;
   }
-  setHoldingSource(section, values || { asset_class: assetClass });
-  if (values) showImportedDetails(section, values);
+  wireTicker(fields);
   if (!named('holding_id').value) named('holding_id').value = nextHoldingId();
   refreshTitle(section);
   if (!values) {
@@ -1101,8 +924,8 @@ function currentById() {
   Array.from(holdings.children).forEach(section => {
     const id = section.querySelector('[name="holding_id"]').value;
     if (!id) return;
-    const entry = collectHolding(section, true);
-    map.set(id, { ...entry, value: entry.current_market_value });
+    const amount = section.querySelector('[name="current_market_value"]').value;
+    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, ticker: section.querySelector('[name="ticker"]').value, industry: section.querySelector('[name="industry"]').value, stock_size: section.querySelector('[name="stock_size"]').value, value: amount });
   });
   return map;
 }
@@ -1139,7 +962,13 @@ function panelName(panel) {
 }
 
 function panelHoldings(panel) {
-  return Array.from(rowsOf(panel).children, row => collectHolding(row));
+  return Array.from(rowsOf(panel).children, row => {
+    const entry = {};
+    row.querySelectorAll('input, select').forEach(input => {
+      entry[input.name] = readValue(input);
+    });
+    return entry;
+  });
 }
 
 function renderTabs() {
@@ -1227,14 +1056,12 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   const fields = document.createElement('div');
   fields.className = 'fields';
   addFields(fields, proposedFields);
-  appendHoldingSource(fields);
   row.append(heading, fields);
   container.append(row);
-  ['proposed_value', 'replaces'].forEach(name => {
-    if (values[name] !== undefined) fields.querySelector('[name="' + name + '"]').value = values[name];
+  ['asset_class', 'ticker', 'industry', 'stock_size', 'proposed_value', 'replaces'].forEach(name => {
+    if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
-  setHoldingSource(row, values);
-  if (!pristine && !values.pristine) showImportedDetails(row, values);
+  wireTicker(fields);
   refreshProposedTitle(row);
   if (focus) {
     changed();
@@ -1254,13 +1081,16 @@ function syncProposed() {
       if (!current.has(id)) { row.remove(); return; }
       kept.add(id);
       if (row.dataset.pristine === '1') {
-        const entry = current.get(id);
-        setHoldingSource(row, entry);
-        row.querySelector('[name="proposed_value"]').value = entry.value;
+        row.querySelector('[name="asset_class"]').value = current.get(id).asset_class;
+        row.querySelector('[name="ticker"]').value = current.get(id).ticker;
+        setField(row.querySelector('[name="industry"]'), current.get(id).industry);
+        row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
+        row.querySelector('[name="proposed_value"]').value = current.get(id).value;
+        syncTicker(row.querySelector('.fields'));
       }
     });
     current.forEach((entry, id) => {
-      if (!kept.has(id)) addProposed(container, { ...entry, replaces: id, proposed_value: entry.value }, { pristine: true });
+      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, industry: entry.industry, stock_size: entry.stock_size, proposed_value: entry.value }, { pristine: true });
     });
     Array.from(container.children).forEach(refreshProposedTitle);
   });
@@ -1304,7 +1134,6 @@ function applyAgeRules() {
 }
 
 function readValue(input) {
-  if (input.type === 'checkbox') return input.checked;
   if (input.value.trim() === '') return null;
   if (input.dataset.type === 'agelist') return parseAges(input.value);
   if (input.dataset.type === 'boolean') return input.value === 'true';
@@ -1314,36 +1143,25 @@ function readValue(input) {
   return input.value.trim();
 }
 
-function currentAnalysisOptions() {
-  const options = { ...analysisOptions };
-  taxRateFields.forEach(([name]) => {
-    const rate = readValue(form.elements[name]);
-    if (rate === null) delete options[name];
-    else options[name] = rate;
-  });
-  return options;
-}
-
 function collectInputs() {
   const client = {};
   document.querySelectorAll('#identity input, #identity select, #income input').forEach(input => {
     client[input.name] = readValue(input);
   });
   client.client_notes = form.elements.client_notes.value.trim() || null;
-  const currentHoldings = Array.from(holdings.children, section => collectHolding(section));
+  const currentHoldings = Array.from(holdings.children, section => {
+    const holding = {};
+    section.querySelectorAll('input, select').forEach(input => {
+      holding[input.name] = readValue(input);
+    });
+    return holding;
+  });
   const proposedOptions = panels().map(panel => ({
     option_id: 'pi' + panel.dataset.number,
     option_name: panelName(panel),
     holdings: panelHoldings(panel)
   }));
-  const options = currentAnalysisOptions();
-  delete options.start;
-  delete options.end;
-  if (form.elements.analysis_start.value) options.start = form.elements.analysis_start.value;
-  if (form.elements.analysis_end.value) options.end = form.elements.analysis_end.value;
-  const payload = { schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions };
-  if (Object.keys(options).length) payload.options = options;
-  return payload;
+  return { schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions };
 }
 
 function setText(id, value) {
@@ -1368,7 +1186,7 @@ function updateSummary() {
     const difference = piSum - currentSum;
     setText('piTotal', piEntries.length ? currency.format(piSum) : '—');
     setText('piDiff', Math.abs(difference) < 0.005 ? 'Matches the current portfolio value.'
-      : (difference > 0 ? currency.format(difference) + ' more than current (new money needed)' : currency.format(-difference) + ' less than current'));
+      : (difference > 0 ? currency.format(difference) + ' more than current (new money needed)' : currency.format(-difference) + ' less than current (left as cash)'));
   }
   const summary = document.getElementById('summary');
   summary.replaceChildren();
@@ -1401,7 +1219,7 @@ function validate() {
   const identifiers = new Set();
   form.querySelectorAll('input').forEach(input => {
     input.setCustomValidity('');
-    if (input.required && input.type !== 'checkbox' && !input.value.trim()) input.setCustomValidity('Enter the required information.');
+    if (input.required && !input.value.trim()) input.setCustomValidity('Enter this information before exporting.');
     if (input.name === 'holding_id' && input.value.trim()) {
       const identifier = input.value.trim();
       if (identifiers.has(identifier)) input.setCustomValidity('Each holding needs a unique ID.');
@@ -1409,9 +1227,6 @@ function validate() {
     }
   });
   applyAgeRules();
-  const start = form.elements.analysis_start.value;
-  const end = form.elements.analysis_end.value;
-  if (start && end && start >= end) form.elements.analysis_end.setCustomValidity('Choose an end date after the start date.');
   const invalid = form.querySelector(':invalid');
   const owner = invalid ? invalid.closest('.pi-option') : null;
   if (owner && owner.hidden) setActive(owner);
@@ -1421,9 +1236,8 @@ function validate() {
 function buildAddSelect(label, onPick) {
   const select = document.createElement('select');
   select.setAttribute('aria-label', label);
-  select.dataset.addAsset = '';
   select.add(new Option('+ Add a holding…', ''));
-  fillAssetOptions(select);
+  ASSET_TYPES.forEach(([value, text]) => select.add(new Option(text, value)));
   select.addEventListener('change', () => {
     if (!select.value) return;
     onPick(select.value);
@@ -1454,20 +1268,25 @@ function showHoldings() {
 function snapshot() {
   const client = {};
   document.querySelectorAll('#identity input, #identity select, #income input').forEach(field => { client[field.name] = field.value; });
-  const entries = Array.from(holdings.children, section => collectHolding(section, true));
+  const entries = Array.from(holdings.children, section => {
+    const entry = {};
+    section.querySelectorAll('input, select').forEach(field => { entry[field.name] = field.value; });
+    return entry;
+  });
   const proposals = panels().map(panel => ({
     number: Number(panel.dataset.number),
     name: panel.querySelector('[name="option_name"]').value,
-    rows: Array.from(rowsOf(panel).children, row => ({ ...collectHolding(row, true), pristine: row.dataset.pristine === '1' }))
+    rows: Array.from(rowsOf(panel).children, row => {
+      const entry = { pristine: row.dataset.pristine === '1' };
+      row.querySelectorAll('input, select').forEach(field => { entry[field.name] = field.value; });
+      return entry;
+    })
   }));
   return {
     client,
     notes: form.elements.client_notes.value,
     holdings: entries,
     proposals,
-    analysisOptions: currentAnalysisOptions(),
-    analysisStart: form.elements.analysis_start.value,
-    analysisEnd: form.elements.analysis_end.value,
     activeIndex: panels().indexOf(activePanel),
     unlocked: !holdingsSection.hidden,
     unlockedPi: !proposedSection.hidden
@@ -1505,13 +1324,6 @@ function applyDraft(draft) {
     if (field) field.value = value;
   });
   form.elements.client_notes.value = draft.notes || '';
-  analysisOptions = draft.analysisOptions || {};
-  taxRateFields.forEach(([name]) => {
-    const rate = analysisOptions[name];
-    form.elements[name].value = typeof rate === 'number' ? Number((rate * 100).toFixed(8)) : '';
-  });
-  form.elements.analysis_start.value = draft.analysisStart || '';
-  form.elements.analysis_end.value = draft.analysisEnd || '';
   draft.holdings.forEach(entry => addHolding('', entry));
   if (draft.unlocked || draft.holdings.length) showHoldings();
   const proposals = draft.proposals || (draft.proposed && draft.proposed.length ? [{ name: '', rows: draft.proposed }] : []);
@@ -1559,22 +1371,17 @@ form.addEventListener('input', event => {
   if (['current_age', 'retirement_age', 'eval_ages'].includes(event.target.name)) applyAgeRules();
   if (event.target.name === 'option_name') renderTabs();
   const section = event.target.closest('.holding');
-  if (section && event.target.name === 'asset_class') {
-    setHoldingSource(section, { asset_class: event.target.value });
-  } else if (section && event.target.name === 'ticker') {
-    section.querySelector('[name="confirmed_us_common_stock"]').checked = false;
-  }
   if (section && section.classList.contains('proposed')) {
     section.dataset.pristine = '0';
     if (event.target.name === 'asset_class') refreshProposedTitle(section);
   } else if (section && event.target.name === 'asset_class') refreshTitle(section);
   setText('status', '');
+  if (!resultsSection.hidden) document.getElementById('resultsStale').hidden = false;
   changed();
 });
 document.getElementById('clear').addEventListener('click', () => {
   if (!isEmptyDraft(snapshot()) && !confirm('Clear the client information entered on this page?')) return;
   form.reset();
-  analysisOptions = {};
   holdings.replaceChildren();
   proposed.replaceChildren();
   activePanel = null;

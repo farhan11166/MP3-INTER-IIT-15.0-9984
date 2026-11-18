@@ -49,7 +49,7 @@ def test_analyze_without_a_proposal_gives_only_the_current_portfolio():
 
 
 def test_the_checked_in_intake_file_runs():
-    data = json.loads((ROOT / "input_page" / "tested_csv" / "client-intake.json").read_text(encoding="utf-8"))
+    data = json.loads((ROOT / "tests" / "fixtures" / "benchmark_intake.json").read_text(encoding="utf-8"))
     assert analyze(data)["results"][0]["persona_id"] == "001"
 
 

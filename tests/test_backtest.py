@@ -285,7 +285,7 @@ def test_json_v3_multiple_options_and_explicit_zero(tmp_path):
 
 
 def test_checked_in_json_without_proposal(tmp_path):
-    rows, decisions = _run(ROOT / "input_page" / "tested_csv" / "client-intake.json", tmp_path / "out")
+    rows, decisions = _run(ROOT / "tests" / "fixtures" / "benchmark_intake.json", tmp_path / "out")
     assert [row["strategy_type"] for row in rows] == ["CI"]
     assert rows[0]["persona_id"] == "001"
     assert rows[0]["net_wealth_age_60_nominal"]

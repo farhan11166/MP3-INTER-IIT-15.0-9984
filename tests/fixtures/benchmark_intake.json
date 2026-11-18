@@ -1,0 +1,34 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "001",
+    "persona_name": "Benchmark demo",
+    "current_age": 50,
+    "retirement_age": 60,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 7,
+    "state_code": "CA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 500000,
+    "other_retire_income": 100000,
+    "annual_income_need": 50000,
+    "min_liquidity_buffer": 1000000,
+    "withdrawal_rate_rule": 0.07,
+    "inflation_assumption": 0.02,
+    "client_notes": null
+  },
+  "current_holdings": [
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h1",
+      "current_market_value": 10000
+    }
+  ]
+}

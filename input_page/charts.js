@@ -16,7 +16,6 @@
  *   yScale    'linear' (default) or 'log' (positive values only; equal steps mean equal growth)
  *   points    [{ series, i, text }] emphasised markers (e.g. break-even)
  *   height, label (accessible name), tableStep (rows in the table view = every Nth point)
- *   detailTable  optional replacement for the default sampled data table
  *
  * Marks follow the dataviz spec: 2px lines, 8px end dots with a 2px surface ring, 10% area wash,
  * hairline solid grid. Every value is also in the table view; the tooltip never gates a value.
@@ -126,11 +125,9 @@
       legend.append(button);
     });
 
-    const details = spec.detailTable || htmlEl('details', 'chart-table');
-    if (!spec.detailTable) {
-      details.append(htmlEl('summary', null, 'Table view'));
-      details.append(buildTable());
-    }
+    const details = htmlEl('details', 'chart-table');
+    details.append(htmlEl('summary', null, 'Table view'));
+    details.append(buildTable());
     if (series.length > 1) figure.append(legend);
     figure.append(plot, details);
 

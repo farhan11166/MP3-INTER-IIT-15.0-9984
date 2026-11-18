@@ -1,16 +1,15 @@
 {
-  "schema_version": 3,
+  "schema_version": 1,
   "currency": "USD",
   "client": {
     "persona_id": "001",
-    "persona_name": "Benchmark demo",
-    "current_age": 50,
-    "retirement_age": 60,
+    "persona_name": "Malank",
+    "current_age": 18,
+    "retirement_age": 30,
     "eval_ages": [
-      60,
-      70,
-      80,
-      90
+      40,
+      50,
+      60
     ],
     "risk_tolerance": 7,
     "state_code": "CA",
@@ -25,10 +24,8 @@
   },
   "current_holdings": [
     {
-      "asset_class": "SP500_INDEX",
-      "ticker": "SP500",
-      "holding_id": "h1",
-      "current_market_value": 10000
+      "asset_class": "CRYPTO",
+      "current_market_value": 50000
     }
   ]
 }
