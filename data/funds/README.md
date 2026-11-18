@@ -2,6 +2,19 @@
 
 The main archive lives at `data/mf_etf_data/`. Keep the SEC quarter and year subfolders intact.
 
+## Set up the SEC snapshot
+
+From the repository root, run this with Python 3.11 or newer and curl. Use your own contact details for SEC requests.
+
+```powershell
+python data/funds/setup_sec_data.py --user-agent "Your Name you@example.com"
+python data/funds/setup_sec_data.py --check
+```
+
+The [snapshot manifest](sec_snapshot.json) pins the SEC download URLs and SHA-256 hashes of the filing tables and share-class directories used by the fund provider. Setup downloads one bundle at a time, extracts the selected tables, and verifies them before installation. It reuses matching local files on reruns and stops if an existing file or a newly published SEC download differs from the snapshot.
+
+The setup covers SEC inputs for reported fund returns, fund classification, prospectus costs, and holdings. Modeled fund histories also need the applicable block and issuer inputs described below. Set those up separately for the modeled backtests you run.
+
 | Folder | Inputs |
 |---|---|
 | `series_class/` | Annual SEC directories for class, series and registrant IDs. The historical year determines which ticker map is used. |
