@@ -88,7 +88,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     if not clients:
         raise ValueError("No client found in the request")
     market = market or Registry()
-    kinds = (holding.asset_class for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+    kinds = (holding.asset.kind for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
              for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
     end = (date.fromisoformat(options["end"]) if options.get("end") else
            market.latest_date(kinds, date.today() - timedelta(days=1)))
@@ -177,7 +177,8 @@ def project(payload: dict) -> dict:
         asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
-        assumptions=payload.get("assumptions"))
+        assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
+        industry=_choice(payload, "industry"), size=_choice(payload, "size"))
     shown = tuple(sorted({y for y in (5, 10, years) if y <= years}))
     replay = result.results.get("replay_history")
     curves = {name: {basis: {f"p{q}": [round(v, 2) for v in getattr(r, basis)(q).tolist()] for q in (10, 50, 90)}
@@ -237,6 +238,42 @@ def _number(payload: dict, key: str, default: float, low: float, high: float) ->
     return float(value)
 
 
+def _choice(item: dict, key: str) -> str | None:
+    value = item.get(key)
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or len(value) > 20:
+        raise ValueError(f"{key} must be text of at most 20 characters")
+    return value
+
+
+def industries(payload=None) -> dict:
+    """The 49 Fama-French industries, for the page's dropdown."""
+    from core import stock_proxy
+    return {"industries": [[tag, name] for tag, name in stock_proxy.industry_choices()],
+            "sizes": {name: vol for name, vol in stock_proxy.SIZE_VOL.items()}}
+
+
+def stock_lookup(payload: dict) -> dict:
+    """Which industry a ticker maps to and how its industry regression came out. Never raises for a
+    ticker that cannot be used: it answers with the status so the page can ask the advisor."""
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    ticker = _choice(payload, "ticker")
+    if ticker is None:
+        raise ValueError("ticker is required")
+    try:
+        from core import stock_proxy
+    except ImportError as error:
+        raise RuntimeError("Stock lookup needs numpy: pip install numpy") from error
+    res = stock_proxy.resolve(ticker)
+    out = {"ticker": res.ticker, "status": res.status, "note": res.note, "name": res.name, "sic": res.sic,
+           "sic_description": res.sic_description, "industry": res.industry_tag, "industry_name": res.industry_name}
+    if res.usable:
+        out["proxy"] = stock_proxy.build_proxy(ticker).describe()
+    return _clean(out)
+
+
 def _holdings(raw, where: str) -> list[dict]:
     if not isinstance(raw, list) or not raw:
         raise ValueError(f"{where} needs a non-empty list of holdings")
@@ -250,6 +287,9 @@ def _holdings(raw, where: str) -> list[dict]:
                 entry[key] = _number(item, key, 0, 0, 0.99)
         if isinstance(item.get("assumptions"), dict):
             entry["assumptions"] = item["assumptions"]
+        for key, value in (("ticker", _choice(item, "ticker")), ("industry", _choice(item, "industry")), ("size", _choice(item, "size"))):
+            if value:
+                entry[key] = value
         holdings.append(entry)
     return holdings
 
@@ -297,8 +337,9 @@ def project_portfolios(payload: dict) -> dict:
             "name": name, "amount": total.amount, "series": curves(total),
             "prob_below_start": total.prob_below_start(),
             "holdings": [{"asset_type": part.label, "amount": part.amount, "basis": part.basis,
-                          "notes": [n for n in part.notes if n.startswith(("own history", "Starts from"))]}
-                         for part in parts],
+                          "ticker": held.get("ticker"),
+                          "notes": [n for n in part.notes if n.startswith(("own history", "Starts from")) or "Own loadings for" in n]}
+                         for part, held in zip(parts, portfolios[name])],
         } for name, (total, parts) in run.results.items()],
         "sample": run.sample, "skipped": run.skipped,
         "notes": ["Price-only and nominal; real values use the inflation shown.",

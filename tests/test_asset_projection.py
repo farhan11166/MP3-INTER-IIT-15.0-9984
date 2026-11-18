@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from core.asset_projection import (
-    ASSET_MODELS, Market, build_market, load_sp500_monthly_log_returns, project, project_portfolio,
+    ASSET_MODELS, Market, build_market, load_sp500_monthly, project, project_portfolio,
 )
 
 NOISY = np.random.default_rng(1).normal(0.007, 0.04, 400)
@@ -126,14 +126,14 @@ def test_csv_loader_drops_partial_last_month_and_keeps_first_month(tmp_path):
     path.write_text("﻿\"Date\",\"Price\"\n"
                     "\"03/10/2024\",\"1,210.00\"\n\"02/29/2024\",\"1,100.00\"\n"
                     "\"01/31/2024\",\"1,000.00\"\n\"01/02/2024\",\"990.00\"\n", encoding="utf-8")
-    returns = load_sp500_monthly_log_returns(path)
+    returns = load_sp500_monthly(path)[1]
     assert len(returns) == 2  # January and February; partial March dropped
     assert returns[0] == pytest.approx(np.log(1000 / 990))
     assert returns[1] == pytest.approx(np.log(1100 / 1000))
 
 
 def test_real_sp500_file_loads_and_builds_a_market():
-    returns = load_sp500_monthly_log_returns()
+    returns = load_sp500_monthly()[1]
     assert len(returns) > 400 and np.isfinite(returns).all()
     assert isinstance(build_market(returns, 5, n_paths=100), Market)
 

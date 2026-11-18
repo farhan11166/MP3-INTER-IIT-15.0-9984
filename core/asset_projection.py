@@ -28,12 +28,14 @@ from __future__ import annotations
 import csv
 import sys
 import zlib
+from functools import lru_cache
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 
+from . import stock_proxy
 from .history import HISTORY_DIR, Panel, build_panel, load_registry, load_series
 
 SP500_CSV = Path(__file__).resolve().parent.parent / "data" / "S&P_500_Historical_Data.csv"
@@ -130,11 +132,6 @@ def load_sp500_monthly(path: Path | str = SP500_CSV) -> tuple[list[str], np.ndar
     return [f"{y}-{m:02d}" for y, m in keys], np.array(returns)
 
 
-def load_sp500_monthly_log_returns(path: Path | str = SP500_CSV) -> np.ndarray:
-    """Month-end log returns only (see load_sp500_monthly)."""
-    return load_sp500_monthly(path)[1]
-
-
 def bootstrap_indices(n: int, n_paths: int, n_steps: int, mean_block: int,
                       rng: np.random.Generator) -> np.ndarray:
     """Month indices for the stationary block bootstrap (Politis & Romano 1994), circular.
@@ -148,12 +145,6 @@ def bootstrap_indices(n: int, n_paths: int, n_steps: int, mean_block: int,
     for t in range(1, n_steps):
         idx[:, t] = np.where(restart[:, t], fresh[:, t], (idx[:, t - 1] + 1) % n)
     return idx
-
-
-def stationary_bootstrap(r: np.ndarray, n_paths: int, n_steps: int, mean_block: int,
-                         rng: np.random.Generator) -> np.ndarray:
-    """Politis & Romano (1994) stationary block bootstrap with circular wrap-around."""
-    return r[bootstrap_indices(len(r), n_paths, n_steps, mean_block, rng)]
 
 
 def mean_standard_error(r: np.ndarray) -> float:
@@ -413,10 +404,35 @@ def _model_for(asset_type: str, assumptions: dict | None) -> AssetModel:
     return replace(ASSET_MODELS[key], **assumptions)
 
 
+def _stock_proxy(ticker: str | None, industry: str | None = None, size: str | None = None):
+    """The Fama-French industry proxy for a ticker or the advisor's industry (cached data load), or ValueError."""
+    return stock_proxy.build_proxy(ticker, industry=industry, size=size)
+
+
+@lru_cache(maxsize=256)
+def stock_forward_cagr(ticker: str | None, years: int = 20, industry: str | None = None) -> float | None:
+    """Median annual growth of the stock's base-scenario simulated paths, or None if it cannot be mapped."""
+    try:
+        _stock_proxy(ticker, industry)
+    except ValueError:
+        return None
+    months, log_returns = load_sp500_monthly()
+    last = load_sp500_last_date()
+    market = build_market(log_returns, years, n_paths=1000, stub=stub_fraction(last), start_date=last.isoformat())
+    result = project(market, "INDIVIDUAL_STOCK", 1.0, ticker=ticker, industry=industry)
+    return float(np.median(result.paths[:, -1]) ** (1 / result.elapsed[-1]) - 1)
+
+
 def project(market: Market, asset_type: str, amount: float, *, expense_ratio: float = 0.0,
             advisory_fee: float = 0.0, inflation: float = 0.025,
-            assumptions: dict | None = None) -> ProjectionResult:
-    """Project one holding. Fees (expense ratio, advisory fee, contract fee) reduce growth yearly."""
+            assumptions: dict | None = None, ticker: str | None = None, industry: str | None = None,
+            size: str | None = None) -> ProjectionResult:
+    """Project one holding. Fees (expense ratio, advisory fee, contract fee) reduce growth yearly.
+
+    An INDIVIDUAL_STOCK with a `ticker` (or an `industry` the advisor picked, which wins) is projected through its
+    Fama-French industry (core/stock_proxy); `size` (large/mid/small) sets the concentration volatility. If the
+    ticker cannot be mapped the placeholder single-stock assumption is used and the notes say why.
+    """
     if not np.isfinite(amount) or amount < 0:
         raise ValueError("amount must be a finite, non-negative number")
     if not 0 <= expense_ratio < 1 or not 0 <= advisory_fee < 1:
@@ -438,7 +454,15 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     if own is None and model.kind in HISTORY_KINDS and market.own_series:
         own = market.equity_log  # a replay of this holding's own history file
     path = own if own is not None else market.equity_log
-    if own is not None:
+    proxy, proxy_note = None, ""
+    if key == "INDIVIDUAL_STOCK" and ((ticker or "").strip() or (industry or "").strip()) and own is None:
+        try:
+            proxy = _stock_proxy(ticker, industry, size)
+        except ValueError as error:
+            proxy_note = f"{error}; placeholder single-stock assumption used instead"
+    if proxy is not None:
+        basis = f"industry proxy: {proxy.resolution.industry_tag} (Fama-French 49)"
+    elif own is not None:
         basis = "own history file"
     elif model.kind in ("equity", "variable", "indexed"):
         basis = "S&P 500 history (proxy)"
@@ -447,7 +471,13 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     else:
         basis = "placeholder assumption (no history file)"
 
-    if model.kind in ("equity", "variable") or (model.kind == "assumption" and own is not None):
+    if proxy is not None:
+        noisy = not (market.deterministic or market.method == "replay_history")
+        rng = np.random.default_rng([market.seed, zlib.crc32(proxy.resolution.ticker.encode())]) if noisy else None
+        steps = stock_proxy.stock_log_steps(proxy, market.equity_log, market.weights, market.normal_monthly,
+                                            ASSET_MODELS["TREASURY"].median_cagr, rng)
+        growth = _yearly(steps, market.stub_steps)
+    elif model.kind in ("equity", "variable") or (model.kind == "assumption" and own is not None):
         growth = _yearly(path, market.stub_steps)
     elif model.kind == "indexed":
         annual = _yearly(path, market.stub_steps)
@@ -475,7 +505,22 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     else:  # pragma: no cover - guarded by ASSET_MODELS
         raise ValueError(f"Unknown model kind {model.kind!r}")
 
-    if own is not None:  # the placeholder text no longer applies: say what the file does and does not set
+    if proxy is not None:
+        f = proxy.fit
+        betas = ", ".join(f"{k} {v:.2f}" for k, v in f.betas.items())
+        where = f"SIC {proxy.resolution.sic}" if proxy.resolution.status == "mapped" else "industry chosen by the advisor"
+        model_note = (f"{proxy.resolution.ticker or 'Stock'}: {where} -> {proxy.resolution.industry_tag}; "
+                      f"regression {f.start} to {f.end} ({f.n} months): {betas}, alpha {f.alpha_annual:+.1%}/yr stored, used at "
+                      f"{proxy.alpha_weight:.0%}, R2 {f.r2:.2f}. Own loadings for {proxy.explicit_years} years, then "
+                      f"merged into the S&P 500 over {proxy.merge_years}. Concentration volatility "
+                      f"{proxy.concentration_vol:.0%} a year added throughout"
+                      + (f" ({proxy.size} company, an assumption)" if proxy.size else "")
+                      + ("" if noisy else " (not simulated by this method: no random noise)"))
+        if not f.excess:
+            model_note += ". No factor file: market built from the 49 industries, no SMB/HML, alpha includes (1-beta) x RF"
+    elif proxy_note:
+        model_note = f"{model.note}; {proxy_note}"
+    elif own is not None:  # the placeholder text no longer applies: say what the file does and does not set
         level = (f"the assumed median growth of {model.median_cagr:.1%}" if model.kind == "assumption"
                  else "the scenario rate")
         model_note = (f"The history file sets the shape (volatility, crashes, how it moves with the S&P 500); "
@@ -496,9 +541,9 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         independent = max(1, (market.n_paths + n_steps - 1) // n_steps)
         notes.append(f"{market.n_paths} overlapping start months, about {independent} independent "
                      f"{years}-year window(s) of history")
-    if model.kind == "assumption" and (market.deterministic or market.method == "replay_history"):
+    if model.kind == "assumption" and proxy is None and (market.deterministic or market.method == "replay_history"):
         notes.append("no history for this type: moves by beta x S&P deviation, no random noise")
-    if model.kind in ("assumption", "fixed") and own is None:
+    if model.kind in ("assumption", "fixed") and own is None and proxy is None:
         notes.append("scenario target applies to S&P-based types only")
         notes.append(f"median growth {model.median_cagr:.2%}, vol {model.vol:.0%}, corr to equities {model.corr_equity:.2f}")
     if model.kind == "indexed":
@@ -515,7 +560,8 @@ def project_portfolio(market: Market, holdings: list[dict], *, inflation: float 
     """Project each holding on the same market paths and add them path by path."""
     parts = [project(market, h["asset_type"], h["amount"], expense_ratio=h.get("expense_ratio", 0.0),
                      advisory_fee=h.get("advisory_fee", 0.0), inflation=inflation,
-                     assumptions=h.get("assumptions")) for h in holdings]
+                     assumptions=h.get("assumptions"), ticker=h.get("ticker"), industry=h.get("industry"),
+                     size=h.get("size")) for h in holdings]
     if not parts:
         raise ValueError("At least one holding is required")
     total = sum(p.paths for p in parts)
@@ -557,8 +603,8 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
                         log_returns: np.ndarray | None = None, months: list[str] | None = None,
                         n_paths: int = 2000, seed: int = 7, inflation: float = 0.025,
                         expense_ratio: float = 0.0, advisory_fee: float = 0.0,
-                        assumptions: dict | None = None, last_date: date | None = None,
-                        history_dir: Path | str = HISTORY_DIR, registry: dict | None = None) -> ProjectionSet:
+                        assumptions: dict | None = None, ticker: str | None = None,
+                        industry: str | None = None, size: str | None = None, last_date: date | None = None, history_dir: Path | str = HISTORY_DIR, registry: dict | None = None) -> ProjectionSet:
     """Run fixed, bootstrap, replay and stress projections of one holding with identical inputs.
 
     `last_date` is the last data date. If the data ends mid-month, every method starts with a
@@ -587,7 +633,7 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
                 own = panel = None
                 note = f"history file for {key} not used ({error}); placeholder assumption used instead"
     options = dict(expense_ratio=expense_ratio, advisory_fee=advisory_fee, inflation=inflation,
-                   assumptions=assumptions)
+                   assumptions=assumptions, ticker=ticker, industry=industry, size=size)
     markets: dict[str, "Market | Exception"] = {}
 
     def build(name, make):

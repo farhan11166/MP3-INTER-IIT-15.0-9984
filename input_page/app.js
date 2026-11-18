@@ -230,6 +230,8 @@ function importedAssetDetails(entry) {
   return {
     ticker: String(entry.ticker ?? entry.identifier ?? entry.ticker_proxy ?? '').trim(),
     mode: String(entry.mode ?? '').trim(),
+    industry: String(entry.industry ?? '').trim(),
+    stock_size: String(entry.stock_size ?? entry.size ?? '').trim(),
     confirmed_us_common_stock: entry.confirmed_us_common_stock === true || entry.confirmed_us_common_stock === 'true'
   };
 }
@@ -580,6 +582,12 @@ function fanSeries(projection, basis, extra) {
   return out;
 }
 
+function projectionHolding(holding, amount) {
+  const stock = ['LISTED_EQUITY', 'INDIVIDUAL_STOCK'].includes(holding.asset_class);
+  return { asset_type: stock ? 'INDIVIDUAL_STOCK' : holding.asset_class, amount,
+    ...(stock ? { ticker: holding.ticker, industry: holding.industry, size: holding.stock_size } : {}) };
+}
+
 function portfolioRequest(payload, years, inflation) {
   const seen = new Set();
   const unique = name => {
@@ -590,11 +598,11 @@ function portfolioRequest(payload, years, inflation) {
   };
   const portfolios = [{
     name: unique('Current (CI)'),
-    holdings: payload.current_holdings.map(h => ({ asset_type: h.asset_class, amount: h.current_market_value }))
+    holdings: payload.current_holdings.map(h => projectionHolding(h, h.current_market_value))
   }];
   (payload.proposed_options || []).forEach((option, index) => {
     const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0)
-      .map(h => ({ asset_type: h.asset_class, amount: h.proposed_value }));
+      .map(h => projectionHolding(h, h.proposed_value));
     if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), holdings });
   });
   return { years, inflation, scenario: 'base', portfolios };
@@ -815,10 +823,10 @@ async function runAnalysis() {
     const analysis = await postJson('/api/analyze', payload);
     const projections = analysis.status === 'incomplete' || analysis.status === 'unavailable' ? []
       : await Promise.all(payload.current_holdings.map(async holding => {
-        if (holding.asset_class !== 'SP500_INDEX') return null;
+        if (!['SP500_INDEX', 'LISTED_EQUITY', 'INDIVIDUAL_STOCK'].includes(holding.asset_class)) return null;
         try {
           return await postJson('/api/project', {
-            asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
+            ...projectionHolding(holding, holding.current_market_value), years, inflation
           });
         } catch (error) {
           return { error: 'S&P 500 projection unavailable. ' + error.message };
@@ -919,7 +927,9 @@ function appendHoldingSource(fields) {
   confirmation.name = 'confirmed_us_common_stock';
   const confirmLabel = textBlock('label', 'asset-confirm', '');
   confirmLabel.append(confirmation, 'I verified this ticker is a US common stock listed on NYSE or Nasdaq.');
-  details.append(label, list, modeLabel, confirmLabel);
+  const manualIndustry = createField(['industry', 'Projection industry override', 'text']);
+  const stockSize = createField(['stock_size', 'Projection company size (large, mid, small)', 'text']);
+  details.append(label, list, modeLabel, confirmLabel, manualIndustry, stockSize);
   fields.append(details);
 }
 
@@ -929,6 +939,7 @@ function refreshHoldingSource(section) {
   const ticker = source.querySelector('[name="ticker"]');
   const confirmation = source.querySelector('[name="confirmed_us_common_stock"]');
   const stock = kind === 'LISTED_EQUITY';
+  const legacyStock = kind === 'INDIVIDUAL_STOCK';
   const industry = kind === 'FF49_INDUSTRY';
   const fund = ['MUTUAL_FUND', 'ETF'].includes(kind);
   const mode = source.querySelector('[name="mode"]');
@@ -941,13 +952,15 @@ function refreshHoldingSource(section) {
   if (provider?.modes.includes(selectedMode)) mode.value = selectedMode;
   mode.parentElement.hidden = !fund && (provider?.modes.length || 0) < 2;
   const needsIdentifier = kind !== 'SP500_INDEX' && intakeProviders.some(provider => provider.available && provider.kind === kind);
-  source.hidden = !needsIdentifier;
+  source.hidden = !needsIdentifier && !legacyStock;
+  source.querySelector('[name="industry"]').closest('label').hidden = !legacyStock;
+  source.querySelector('[name="stock_size"]').closest('label').hidden = !stock && !legacyStock;
   ticker.required = needsIdentifier;
   ticker.maxLength = 20;
   ticker.placeholder = fund ? (kind === 'ETF' ? 'e.g. VOO' : 'e.g. VFIAX') : stock ? 'e.g. MSFT' : 'e.g. Softw';
   ticker.parentElement.firstChild.textContent = fund ? 'Fund ticker or Class ID *' : industry ? 'Industry code *' : 'Ticker or identifier *';
   confirmation.required = stock;
-  confirmation.parentElement.hidden = !stock;
+  confirmation.parentElement.hidden = !stock && !legacyStock;
   const list = source.querySelector('datalist');
   list.replaceChildren();
   if (industry) {
@@ -968,6 +981,8 @@ function setHoldingSource(section, values) {
   fillAssetOptions(kind, values.asset_class ?? kind.value);
   section.querySelector('[name="ticker"]').value = values.ticker ?? '';
   section.querySelector('[name="mode"]').dataset.imported = values.mode ?? '';
+  section.querySelector('[name="industry"]').value = values.industry ?? '';
+  section.querySelector('[name="stock_size"]').value = values.stock_size ?? '';
   section.querySelector('[name="confirmed_us_common_stock"]').checked = values.confirmed_us_common_stock === true;
   refreshHoldingSource(section);
 }
@@ -996,7 +1011,11 @@ function collectHolding(section, useRawValues = false) {
   if (entry.asset_class === 'LISTED_EQUITY' && !entry.mode) entry.mode = 'industry_proxy';
   if (!entry.mode) delete entry.mode;
   if (!entry.ticker) delete entry.ticker;
-  if (entry.asset_class !== 'LISTED_EQUITY') delete entry.confirmed_us_common_stock;
+  if (!['LISTED_EQUITY', 'INDIVIDUAL_STOCK'].includes(entry.asset_class)) {
+    delete entry.confirmed_us_common_stock;
+    delete entry.stock_size;
+  }
+  if (entry.asset_class !== 'INDIVIDUAL_STOCK' || !entry.industry) delete entry.industry;
   return entry;
 }
 

@@ -38,6 +38,7 @@ class Holding:
     lockup_years: float = 0.0
     payout_rate: float | None = None
     expense_in_price: bool = False
+    industry: str | None = None
     mode: str = "observed"
     confirmed_us_common_stock: bool = False
     gain_term: str | None = None
@@ -46,6 +47,10 @@ class Holding:
 
     @property
     def asset(self) -> AssetRequest:
+        if self.asset_class == "INDIVIDUAL_STOCK":
+            if self.industry:
+                return AssetRequest("FF49_INDUSTRY", self.industry)
+            return AssetRequest("LISTED_EQUITY", self.ticker or "", "industry_proxy", self.confirmed_us_common_stock)
         identifier = self.ticker or ("SP500" if self.asset_class == "SP500_INDEX" else "")
         return AssetRequest(self.asset_class, identifier, self.mode, self.confirmed_us_common_stock)
 
@@ -458,6 +463,18 @@ def _fund(
     return principal, cash
 
 
+def _forward_cagr(holding: Holding) -> float | None:
+    """Net growth the projection charts use for a mapped individual stock (None for anything else)."""
+    if holding.asset_class != "INDIVIDUAL_STOCK" or not (holding.ticker or holding.industry):
+        return None
+    try:
+        from core.asset_projection import stock_forward_cagr
+        rate = stock_forward_cagr(holding.ticker, industry=holding.industry)
+    except (ImportError, ValueError):
+        return None
+    return None if rate is None else (1 + rate) * (1 - holding.annual_drag) - 1
+
+
 def _portfolio(
     holdings: list[Holding], growths: list[list[float]], before_drag: list[list[float]],
     costs: list[Friction], budget: float, dates: list[date], changed: set[int], risk_free_rate: float,
@@ -471,8 +488,9 @@ def _portfolio(
     values = path(growths, principal, cash)
     weighted_drag = sum(amount * holding.annual_drag for amount, holding in zip(principal, holdings, strict=True))
     cutoff = next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], 10))
-    weighted_cagr = sum(amount * (cagr(dates[cutoff:], path[cutoff:]) or 0.0)
-                        for amount, path in zip(principal, growths, strict=True))
+    weighted_cagr = sum(amount * (rate if (rate := _forward_cagr(holding)) is not None
+                                  else cagr(dates[cutoff:], path[cutoff:]) or 0.0)
+                        for amount, path, holding in zip(principal, growths, holdings, strict=True))
     income = sum(amount * holding.guaranteed_rate for amount, holding in zip(principal, holdings, strict=True)
                  if holding.guaranteed)
     only_guaranteed = cash == 0 and all(holding.guaranteed for amount, holding in
@@ -563,7 +581,7 @@ def run_backtest(
             reason = "unpriced_transition_costs"
         elif s.current.guaranteed and not (s.proposed.guaranteed and s.proposed.value > 0):
             reason = "lifetime_guarantee_lost"
-        elif any(h.value and h.mode == "industry_proxy" for h in (old, new)):
+        elif any(h.value and (h.mode == "industry_proxy" or h.asset_class == "INDIVIDUAL_STOCK") for h in (old, new)):
             reason = "industry_proxy_history"
         elif any(h.value and (histories[h.asset].mapping or {}).get('proxy_months') for h in (old,new)):
             reason = "fund_proxy_history"

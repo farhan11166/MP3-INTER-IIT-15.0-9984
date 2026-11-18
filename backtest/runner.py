@@ -133,6 +133,7 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
 def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
     asset_class = _text(row, "asset_class", default.asset_class if default else "UNSPECIFIED").upper()
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
+    industry = _text(row, "industry") or None
     if default and asset_class == default.asset_class and (ticker is None or ticker == default.ticker):
         base = default
     else:
@@ -174,6 +175,7 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
         confirmed_us_common_stock=_flag(row, "confirmed_us_common_stock", base.confirmed_us_common_stock),
         gain_term=_text(row, "gain_term", base.gain_term or "").lower() or None,
         purchase_date=_text(row, "purchase_date", base.purchase_date or "") or None,
+        industry=industry or base.industry,
     )
 
 
@@ -560,7 +562,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     raise ValueError(f"{key} must be a decimal between 0 and 1")
                 return float(value)
 
-            kinds = (holding.asset_class for proposal in client.proposals for sleeve in proposal.sleeves
+            kinds = (holding.asset.kind for proposal in client.proposals for sleeve in proposal.sleeves
                      for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
             end = args.end or (date.fromisoformat(options["end"]) if options.get("end")
                                else market.latest_date(kinds, date.today() - timedelta(days=1)))
