@@ -6,12 +6,14 @@ project  - one holding (asset type + amount) run through several projection meth
 from __future__ import annotations
 
 import math
+from dataclasses import asdict, is_dataclass
 from datetime import date, timedelta
 from functools import lru_cache
-from pathlib import Path
 
-from backtest.market_data import CACHE_DIR, MarketData
+from backtest.engine import IncompleteHistory, StockTaxRates
+from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
+from backtest.workflow import asset_from_data, historical_replay
 
 MAX_PROJECTION_YEARS = 50
 
@@ -24,6 +26,8 @@ def _clean(value):
         return [_clean(item) for item in value]
     if isinstance(value, date):
         return value.isoformat()
+    if is_dataclass(value):
+        return _clean(asdict(value))
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if hasattr(value, "item"):  # numpy scalar
@@ -42,8 +46,12 @@ def _chart_series(row: dict) -> dict:
     keep = _month_ends(row["dates"])
     strategies = [key for key in ("CI", "PI", "RI") if key in row]
     return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
-            "dates": [row["dates"][i] for i in keep],
-            "values": {key: [round(row[key][i], 2) for i in keep] for key in strategies}}
+            "dates": [row["dates"][i] for i in keep], "frequency": row["frequency"],
+            "return_basis": row["return_basis"],
+            "window_metrics": row["window_metrics"],
+            "unpriced_costs": row["unpriced_costs"],
+            "values": {key: [round(row[key][i], 2) for i in keep] for key in strategies},
+            "gross_values": {key: [round(row["gross_values"][key][i], 2) for i in keep] for key in strategies}}
 
 
 def _rate(options: dict, key: str, default: float) -> float:
@@ -63,7 +71,7 @@ def _default_start(end: date) -> date:
         return end.replace(year=end.year - DEFAULT_WINDOW_YEARS, day=28)
 
 
-def analyze(payload: dict, *, cache_dir: str | Path = CACHE_DIR) -> dict:
+def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     """Run the backtest for the intake JSON in `payload`.
 
     The intake keys (client, current_holdings, proposed_options) sit at the top level, exactly as
@@ -79,14 +87,18 @@ def analyze(payload: dict, *, cache_dir: str | Path = CACHE_DIR) -> dict:
     clients = clients_from_data(data)
     if not clients:
         raise ValueError("No client found in the request")
-    end = date.fromisoformat(options["end"]) if options.get("end") else date.today() - timedelta(days=1)
+    market = market or Registry()
+    kinds = (holding.asset.kind for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+             for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
+    end = (date.fromisoformat(options["end"]) if options.get("end") else
+           market.latest_date(kinds, date.today() - timedelta(days=1)))
     start = date.fromisoformat(options["start"]) if options.get("start") else _default_start(end)
     if start >= end:
         raise ValueError("start must be before end")
     gain = _rate(options, "gain_tax_rate", 0.15)
     conversion = _rate(options, "conversion_tax_rate", 0.24)
-    offline = options.get("offline", True)
-    market = MarketData(cache_dir=cache_dir, offline=bool(offline))
+    stock_rates = StockTaxRates(*(_rate(options, key, 0.0) if key in options else None
+                                  for key in ("stock_short_term_rate", "stock_long_term_rate", "stock_effective_niit")))
     results: list[dict] = []
     decisions: list[dict] = []
     value_series: list[dict] = []
@@ -94,40 +106,52 @@ def analyze(payload: dict, *, cache_dir: str | Path = CACHE_DIR) -> dict:
         try:
             client_results, client_decisions = evaluate_client(
                 client, market, start, end, gain_tax_rate=gain, conversion_tax_rate=conversion,
-                row_offset=len(results), series=value_series)
+                row_offset=len(results), series=value_series, stock_rates=stock_rates)
+        except IncompleteHistory as error:
+            return _clean({"status": "incomplete", "results": [], "decisions": [], "series": [],
+                           "holdings": [{"persona_id": client.persona_id, **issue} for issue in error.issues]})
         except ValueError as error:
             raise ValueError(f"{client.persona_id}: {error}") from error
         results.extend(client_results)
         decisions.extend(client_decisions)
     notes = []
-    if any(str(row.get(f"{side}_price_source", "")).startswith("industry:") for row in decisions for side in ("current", "proposed")):
-        notes.append("Individual stocks with a ticker follow their Fama-French industry: history is the industry's "
-                     "returns, and the retirement projection uses the same growth as the projection charts.")
-    if any(str(row.get(f"{side}_price_source", "")).startswith(("local:", "synthetic:"))
-           for row in decisions for side in ("current", "proposed")):
-        notes.append("Some series are offline substitutes (local S&P index or assumed growth). "
-                     "See the price sources in the sleeve decisions.")
-    if results and results[0].get("backtest_10yr_net_cagr") is None:
-        notes.append("The shared price history is shorter than 10 years, so the 10-year metrics are blank. "
-                     "Choose an earlier start date.")
-    if any(row["strategy_type"] != "CI" for row in results) and all(
+    for first, last in sorted({(row["dates"][0], row["dates"][-1]) for row in value_series
+                               if row["frequency"] == "monthly"}):
+        if (first, last) != (start, end):
+            notes.append(f"Backtest used the shared monthly range {first} to {last} within the requested dates {start} to {end}.")
+    if any(row["return_basis"] == "price_return" for row in value_series):
+        notes.append("S&P 500 retirement values in intake use a historical CAGR scenario.")
+    if any(holding.mode == "industry_proxy" or holding.asset_class == "FF49_INDUSTRY"
+           for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+           for holding in (sleeve.current, sleeve.proposed) if holding.value > 0):
+        notes.append("Use the separate FF3 forecast for industry and stock proxy scenarios with explicit long-term assumptions.")
+    if any(row["reason"] == "industry_proxy_history" for row in decisions):
+        notes.append("The decision rule requires actual stock returns to approve a stock transition.")
+    if any(row["reason"] == "fund_proxy_history" for row in decisions):
+        notes.append("One or more fund months are estimates. The fund transition requires review.")
+    unpriced = list(dict.fromkeys(row["unpriced_costs"] for row in results if row["unpriced_costs"]))
+    if unpriced:
+        notes.append("Proposals marked Costs need review include the costs we could calculate. Their balances and break-even depend on the missing costs.")
+        notes.extend(unpriced)
+    if not unpriced and any(row["strategy_type"] != "CI" for row in results) and all(
             row["total_day1_friction"] == 0 for row in results):
         notes.append("All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
                      "were supplied. Real costs will be higher, so do not read this as a cost-free transition.")
     notes.append("Historical results are evidence, not a guarantee of future performance.")
     return _clean({
-        "results": results, "decisions": decisions, "notes": notes,
+        "status": "ok", "results": results, "decisions": decisions, "notes": notes,
         "series": [_chart_series(row) for row in value_series],
-        "options_used": {"start": start, "end": end, "offline": bool(offline),
+        "options_used": {"start": start, "end": end, "offline": True,
                          "gain_tax_rate": gain, "conversion_tax_rate": conversion},
     })
 
 
-@lru_cache(maxsize=1)
-def _sp500_history():
-    from core.asset_projection import load_sp500_last_date, load_sp500_monthly
-    months, log_returns = load_sp500_monthly()
-    return months, log_returns, load_sp500_last_date()
+@lru_cache(maxsize=4)
+def _sp500_history(path=None):
+    from core.asset_projection import SP500_CSV, load_sp500_last_date, load_sp500_monthly
+    path = path if path is not None else SP500_CSV
+    months, log_returns = load_sp500_monthly(path)
+    return months, log_returns, load_sp500_last_date(path)
 
 
 def project(payload: dict) -> dict:
@@ -135,12 +159,12 @@ def project(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     try:
-        from core.asset_projection import project_all_methods
+        from core.asset_projection import ASSET_MODELS, project_all_methods
     except ImportError as error:  # numpy missing
         raise RuntimeError("Projection needs numpy: pip install numpy") from error
     asset_type = payload.get("asset_type")
-    if not isinstance(asset_type, str) or not asset_type:
-        raise ValueError("asset_type is required")
+    if not isinstance(asset_type, str) or asset_type.upper() not in ASSET_MODELS:
+        raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
     for key in ("amount", "years", "expense_ratio", "advisory_fee", "inflation"):
         if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))):
@@ -148,7 +172,7 @@ def project(payload: dict) -> dict:
     years = int(number("years", 20))
     if not 1 <= years <= MAX_PROJECTION_YEARS:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
-    months, log_returns, last_date = _sp500_history()
+    months, log_returns, last_date = _sp500_history(Registry().data_dir / "S&P_500_Historical_Data.csv")
     result = project_all_methods(
         asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
@@ -168,9 +192,43 @@ def project(payload: dict) -> dict:
         "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best")},
         "notes": [n for n in notes if not n.startswith("method=")] + [
             "Price-only and nominal; real values use the inflation shown.",
-            "Scenarios are not forecasts. Types without S&P history use labelled placeholder assumptions."],
+            "S&P 500 scenarios use price-return observations and the selected model assumptions."],
         "inflation": float(number("inflation", 0.025)),
     })
+
+
+def capabilities() -> dict:
+    return {"providers": Registry().capabilities()}
+
+
+def history(payload: dict) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    asset = asset_from_data(payload.get("asset"))
+    comparison = asset_from_data(payload["comparison"]) if payload.get("comparison") is not None else None
+    longest = payload.get("longest", False)
+    if not isinstance(longest, bool):
+        raise ValueError("longest must be true or false.")
+    if longest and ("start" in payload or "end" in payload):
+        raise ValueError("Omit start and end when requesting the longest range.")
+    start = None if longest else date.fromisoformat(payload["start"])
+    end = None if longest else date.fromisoformat(payload["end"])
+    return _clean(historical_replay(Registry(), asset, start, end, payload.get("amount", 10_000),
+                                    payload.get("frequency"), comparison))
+
+
+def model(payload: dict) -> dict:
+    from backtest.equity_workflow import model_report
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    return _clean(model_report(payload, Registry()))
+
+
+def forecast(payload: dict) -> dict:
+    from backtest.equity_workflow import equity_forecast
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    return _clean(equity_forecast(payload, Registry()))
 
 
 def _number(payload: dict, key: str, default: float, low: float, high: float) -> float:

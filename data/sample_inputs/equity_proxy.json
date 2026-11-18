@@ -1,0 +1,44 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "E101",
+    "persona_name": "Stock industry proxy comparison",
+    "current_age": 40,
+    "retirement_age": 65,
+    "eval_ages": [65, 70, 80, 90],
+    "risk_tolerance": 6,
+    "client_notes": "Replays the reported Software and Chips industry portfolios using MSFT and NVDA as ticker mappings."
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "LISTED_EQUITY",
+      "ticker": "MSFT",
+      "mode": "industry_proxy",
+      "confirmed_us_common_stock": true,
+      "account_tax_wrapper": "ROTH_IRA",
+      "current_market_value": 10000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Compare the Chips industry proxy",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "LISTED_EQUITY",
+          "ticker": "NVDA",
+          "mode": "industry_proxy",
+          "confirmed_us_common_stock": true,
+          "proposed_value": 10000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2024-12-31",
+    "end": "2025-12-31"
+  }
+}

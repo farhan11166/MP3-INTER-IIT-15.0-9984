@@ -1,0 +1,1735 @@
+{
+  "profile": {
+    "ticker": "VDIGX",
+    "class_id": "C000008004",
+    "series": "S000002920",
+    "cik": "0000734383",
+    "name": "Vanguard Dividend Growth Fund",
+    "share_name": "Investor Shares",
+    "snapshot": "investment-company-series-class-2025.csv",
+    "is_etf": false,
+    "flags": {
+      "IS_ETF": false,
+      "IS_INDEX": false,
+      "IS_MONEY_MARKET": false,
+      "IS_FUND_OF_FUND": false,
+      "IS_TARGET_DATE": false,
+      "IS_MULTI_INVERSE_INDEX": false,
+      "accession": "0001752724-25-079538",
+      "filed": "2025-04-11"
+    },
+    "category": "registered",
+    "nmfp_accession": null,
+    "as_of": "2025-12-31",
+    "asset_mix": "equity"
+  },
+  "fees_as_of_end": {
+    "12b1": 0.0,
+    "gross_expense": 0.0022,
+    "front_load_max": 0.0,
+    "redemption_max": 0.0,
+    "expense": 0.0022,
+    "filed": "2025-05-29",
+    "accession": "0001683863-25-004853",
+    "effective": "20250131"
+  },
+  "latest_evaluated_recipe": {
+    "weights": {
+      "FF49/Fin": 0.00841351294623,
+      "CASH": 0.02608548214158015,
+      "FF49/BusSv": 0.12954064073962998,
+      "FF49/Chips": 0.06900786133624,
+      "MARKET/US": 0.19300840334359998,
+      "FF49/Softw": 0.11153912891802,
+      "FF49/LabEq": 0.012498525160280001,
+      "FF49/Chems": 0.02846296896002,
+      "FF49/Trans": 0.01584924561484,
+      "FF49/Meals": 0.03632280127696,
+      "FF49/Drugs": 0.08733753324740999,
+      "MARKET/DEVELOPED": 0.043213023616879995,
+      "FF49/Hshld": 0.03652878823026,
+      "FF49/Clths": 0.024972417624240004,
+      "FF49/Guns": 0.00918750861051,
+      "FF49/Aero": 0.02689628158446,
+      "FF49/Insur": 0.02201588391933,
+      "FF49/Hardw": 0.02637882094929,
+      "FF49/MedEq": 0.026335716294010002,
+      "FF49/Mach": 0.01830482838202,
+      "FF49/Beer": 0.01678738247264,
+      "FF49/Banks": 0.03131324463155
+    },
+    "accession": "0000734383-25-000075",
+    "underlying_series": {},
+    "sources": [
+      "SEC N-PORT holdings, identifiers and debt terms",
+      "SEC ticker / CIK / SIC snapshot",
+      "French SIC industry definitions"
+    ],
+    "report": "2025-07-31",
+    "filed": "2025-09-25",
+    "unclassified_to_cash": 0.0,
+    "net_residual_to_cash": 0.0009304636495901519,
+    "omitted_derivative_notional": 0.0,
+    "broad_us_fallback_weight": 0.19300840334359998,
+    "holdings": 52,
+    "method": "filed_holdings"
+  },
+  "risk": {
+    "months": 22,
+    "alpha_monthly": -0.004806428297293351,
+    "alpha_used_monthly": 0.0,
+    "annualized_tracking_error": 0.043891598296283724,
+    "status": "ok",
+    "quality_flag": "below configured significance threshold",
+    "alpha_rule": "retain only above configured t threshold"
+  },
+  "requested_months": 24,
+  "months_with_proxy": 24,
+  "months": [
+    {
+      "month": "2024-01-31",
+      "reported_net_return": 0.014780999999999999,
+      "proxy_net_return": 0.006661137593598987,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "CASH": 0.026507259445,
+          "MARKET/US": 0.23607647710934,
+          "FF49/BusSv": 0.10285447467238,
+          "FF49/Beer": 0.0265051190984,
+          "FF49/Meals": 0.02800242817343,
+          "FF49/Aero": 0.05330577743331,
+          "FF49/Drugs": 0.0665528828848,
+          "FF49/Trans": 0.039366685691210004,
+          "MARKET/DEVELOPED": 0.03917279762514,
+          "FF49/MedEq": 0.051091160615730005,
+          "FF49/Mach": 0.009847933460940001,
+          "FF49/Clths": 0.02869518277814,
+          "FF49/Banks": 0.02253816322944,
+          "FF49/Util": 0.00833471006908,
+          "FF49/Softw": 0.04190594285858,
+          "FF49/Chems": 0.03015066911707,
+          "FF49/Guns": 0.0157634199626,
+          "FF49/Hshld": 0.049357728341250004,
+          "FF49/Insur": 0.06538102142869,
+          "FF49/Ships": 0.025554241337899998,
+          "FF49/Chips": 0.0213713516386,
+          "FF49/Fin": 0.01166457302897
+        },
+        "accession": "0001752724-23-295121",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-28",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0005527479417199999,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23607647710934,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.006913212688051599,
+      "gross_fund_return": 0.015035108365636374,
+      "residual": 0.008121895677584774,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-076019",
+        "filed": "2024-04-01"
+      }
+    },
+    {
+      "month": "2024-02-29",
+      "reported_net_return": 0.0323093,
+      "proxy_net_return": 0.04237488585231364,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "CASH": 0.026507259445,
+          "MARKET/US": 0.23607647710934,
+          "FF49/BusSv": 0.10285447467238,
+          "FF49/Beer": 0.0265051190984,
+          "FF49/Meals": 0.02800242817343,
+          "FF49/Aero": 0.05330577743331,
+          "FF49/Drugs": 0.0665528828848,
+          "FF49/Trans": 0.039366685691210004,
+          "MARKET/DEVELOPED": 0.03917279762514,
+          "FF49/MedEq": 0.051091160615730005,
+          "FF49/Mach": 0.009847933460940001,
+          "FF49/Clths": 0.02869518277814,
+          "FF49/Banks": 0.02253816322944,
+          "FF49/Util": 0.00833471006908,
+          "FF49/Softw": 0.04190594285858,
+          "FF49/Chems": 0.03015066911707,
+          "FF49/Guns": 0.0157634199626,
+          "FF49/Hshld": 0.049357728341250004,
+          "FF49/Insur": 0.06538102142869,
+          "FF49/Ships": 0.025554241337899998,
+          "FF49/Chips": 0.0213713516386,
+          "FF49/Fin": 0.01166457302897
+        },
+        "accession": "0001752724-23-295121",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-28",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0005527479417199999,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23607647710934,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.04263590392283768,
+      "gross_fund_return": 0.032567797576377844,
+      "residual": -0.010068106346459833,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-148833",
+        "filed": "2024-06-27"
+      }
+    },
+    {
+      "month": "2024-03-31",
+      "reported_net_return": 0.0120062,
+      "proxy_net_return": 0.028642832674756313,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "CASH": 0.026507259445,
+          "MARKET/US": 0.23607647710934,
+          "FF49/BusSv": 0.10285447467238,
+          "FF49/Beer": 0.0265051190984,
+          "FF49/Meals": 0.02800242817343,
+          "FF49/Aero": 0.05330577743331,
+          "FF49/Drugs": 0.0665528828848,
+          "FF49/Trans": 0.039366685691210004,
+          "MARKET/DEVELOPED": 0.03917279762514,
+          "FF49/MedEq": 0.051091160615730005,
+          "FF49/Mach": 0.009847933460940001,
+          "FF49/Clths": 0.02869518277814,
+          "FF49/Banks": 0.02253816322944,
+          "FF49/Util": 0.00833471006908,
+          "FF49/Softw": 0.04190594285858,
+          "FF49/Chems": 0.03015066911707,
+          "FF49/Guns": 0.0157634199626,
+          "FF49/Hshld": 0.049357728341250004,
+          "FF49/Insur": 0.06538102142869,
+          "FF49/Ships": 0.025554241337899998,
+          "FF49/Chips": 0.0213713516386,
+          "FF49/Fin": 0.01166457302897
+        },
+        "accession": "0001752724-23-295121",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-28",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0005527479417199999,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23607647710934,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.028900412141689934,
+      "gross_fund_return": 0.012259613536020009,
+      "residual": -0.016640798605669926,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-148833",
+        "filed": "2024-06-27"
+      }
+    },
+    {
+      "month": "2024-04-30",
+      "reported_net_return": -0.036391599999999996,
+      "proxy_net_return": -0.03999250480365557,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "CASH": 0.026507259445,
+          "MARKET/US": 0.23607647710934,
+          "FF49/BusSv": 0.10285447467238,
+          "FF49/Beer": 0.0265051190984,
+          "FF49/Meals": 0.02800242817343,
+          "FF49/Aero": 0.05330577743331,
+          "FF49/Drugs": 0.0665528828848,
+          "FF49/Trans": 0.039366685691210004,
+          "MARKET/DEVELOPED": 0.03917279762514,
+          "FF49/MedEq": 0.051091160615730005,
+          "FF49/Mach": 0.009847933460940001,
+          "FF49/Clths": 0.02869518277814,
+          "FF49/Banks": 0.02253816322944,
+          "FF49/Util": 0.00833471006908,
+          "FF49/Softw": 0.04190594285858,
+          "FF49/Chems": 0.03015066911707,
+          "FF49/Guns": 0.0157634199626,
+          "FF49/Hshld": 0.049357728341250004,
+          "FF49/Insur": 0.06538102142869,
+          "FF49/Ships": 0.025554241337899998,
+          "FF49/Chips": 0.0213713516386,
+          "FF49/Fin": 0.01166457302897
+        },
+        "accession": "0001752724-23-295121",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2023-10-31",
+        "filed": "2023-12-28",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0005527479417199999,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23607647710934,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": -0.03975211211242168,
+      "gross_fund_return": -0.0361503056166429,
+      "residual": 0.003601806495778785,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-148833",
+        "filed": "2024-06-27"
+      }
+    },
+    {
+      "month": "2024-05-31",
+      "reported_net_return": 0.0215426,
+      "proxy_net_return": 0.030296413440743075,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Softw": 0.05519808963982999,
+          "FF49/Drugs": 0.06790849522451,
+          "FF49/BusSv": 0.10992301256523,
+          "FF49/Chems": 0.02862528215903,
+          "MARKET/DEVELOPED": 0.04733688728227,
+          "FF49/Guns": 0.01334382202865,
+          "FF49/Trans": 0.03980030921835,
+          "MARKET/US": 0.22892485428675,
+          "FF49/Fin": 0.013460571526300001,
+          "CASH": 0.022840886350190204,
+          "FF49/Chips": 0.021744788670689998,
+          "FF49/Hshld": 0.05083765487361,
+          "FF49/Meals": 0.02802144314581,
+          "FF49/Aero": 0.044929473026029995,
+          "FF49/Mach": 0.00950785415364,
+          "FF49/Clths": 0.025407526918,
+          "FF49/Beer": 0.02542080593681,
+          "FF49/Insur": 0.057015004358829995,
+          "FF49/Ships": 0.02515026568928,
+          "FF49/MedEq": 0.05683553925542001,
+          "FF49/Banks": 0.027767433690769998
+        },
+        "accession": "0001752724-24-076019",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-01-31",
+        "filed": "2024-04-01",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0010382619615602051,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.22892485428675,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.030554406976038288,
+      "gross_fund_return": 0.021798401518272392,
+      "residual": -0.008756005457765895,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-222263",
+        "filed": "2024-09-27"
+      }
+    },
+    {
+      "month": "2024-06-30",
+      "reported_net_return": -4.6899999999999995e-05,
+      "proxy_net_return": 0.008905244171084625,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Softw": 0.05519808963982999,
+          "FF49/Drugs": 0.06790849522451,
+          "FF49/BusSv": 0.10992301256523,
+          "FF49/Chems": 0.02862528215903,
+          "MARKET/DEVELOPED": 0.04733688728227,
+          "FF49/Guns": 0.01334382202865,
+          "FF49/Trans": 0.03980030921835,
+          "MARKET/US": 0.22892485428675,
+          "FF49/Fin": 0.013460571526300001,
+          "CASH": 0.022840886350190204,
+          "FF49/Chips": 0.021744788670689998,
+          "FF49/Hshld": 0.05083765487361,
+          "FF49/Meals": 0.02802144314581,
+          "FF49/Aero": 0.044929473026029995,
+          "FF49/Mach": 0.00950785415364,
+          "FF49/Clths": 0.025407526918,
+          "FF49/Beer": 0.02542080593681,
+          "FF49/Insur": 0.057015004358829995,
+          "FF49/Ships": 0.02515026568928,
+          "FF49/MedEq": 0.05683553925542001,
+          "FF49/Banks": 0.027767433690769998
+        },
+        "accession": "0001752724-24-076019",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-01-31",
+        "filed": "2024-04-01",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0010382619615602051,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.22892485428675,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.009157881205753544,
+      "gross_fund_return": 0.00020349535422337084,
+      "residual": -0.008954385851530173,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-222263",
+        "filed": "2024-09-27"
+      }
+    },
+    {
+      "month": "2024-07-31",
+      "reported_net_return": 0.0369885,
+      "proxy_net_return": 0.025267215569723556,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Chems": 0.03116747920682,
+          "FF49/BusSv": 0.1083466313265,
+          "MARKET/US": 0.23194766458195998,
+          "FF49/Meals": 0.02891643975148,
+          "FF49/Softw": 0.05044422210643,
+          "FF49/Trans": 0.03975394954977,
+          "FF49/Hshld": 0.04940112152912,
+          "FF49/Fin": 0.012327079102289999,
+          "CASH": 0.018523009846149907,
+          "MARKET/DEVELOPED": 0.048750013936779996,
+          "FF49/Clths": 0.02501899091891,
+          "FF49/Drugs": 0.06592091727569,
+          "FF49/Guns": 0.01444176593758,
+          "FF49/Aero": 0.042407270702,
+          "FF49/Banks": 0.0236455813893,
+          "FF49/MedEq": 0.053386558278130006,
+          "FF49/Chips": 0.02621569676385,
+          "FF49/Insur": 0.05542280351757,
+          "FF49/Beer": 0.027596634205980002,
+          "FF49/Mach": 0.00945148354172,
+          "FF49/Hardw": 0.01531838834593,
+          "FF49/Ships": 0.02159629818604
+        },
+        "accession": "0001752724-24-148833",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-04-30",
+        "filed": "2024-06-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0025975591696099087,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23194766458195998,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.025523949758173247,
+      "gross_fund_return": 0.03724816928127228,
+      "residual": 0.011724219523099034,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-222263",
+        "filed": "2024-09-27"
+      }
+    },
+    {
+      "month": "2024-08-31",
+      "reported_net_return": 0.04275229999999999,
+      "proxy_net_return": 0.03269322531103791,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Chems": 0.03116747920682,
+          "FF49/BusSv": 0.1083466313265,
+          "MARKET/US": 0.23194766458195998,
+          "FF49/Meals": 0.02891643975148,
+          "FF49/Softw": 0.05044422210643,
+          "FF49/Trans": 0.03975394954977,
+          "FF49/Hshld": 0.04940112152912,
+          "FF49/Fin": 0.012327079102289999,
+          "CASH": 0.018523009846149907,
+          "MARKET/DEVELOPED": 0.048750013936779996,
+          "FF49/Clths": 0.02501899091891,
+          "FF49/Drugs": 0.06592091727569,
+          "FF49/Guns": 0.01444176593758,
+          "FF49/Aero": 0.042407270702,
+          "FF49/Banks": 0.0236455813893,
+          "FF49/MedEq": 0.053386558278130006,
+          "FF49/Chips": 0.02621569676385,
+          "FF49/Insur": 0.05542280351757,
+          "FF49/Beer": 0.027596634205980002,
+          "FF49/Mach": 0.00945148354172,
+          "FF49/Hardw": 0.01531838834593,
+          "FF49/Ships": 0.02159629818604
+        },
+        "accession": "0001752724-24-148833",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-04-30",
+        "filed": "2024-06-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0025975591696099087,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23194766458195998,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.03295181902503894,
+      "gross_fund_return": 0.04301341257770552,
+      "residual": 0.01006159355266658,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-297653",
+        "filed": "2024-12-27"
+      }
+    },
+    {
+      "month": "2024-09-30",
+      "reported_net_return": 0.014070800000000001,
+      "proxy_net_return": 0.01510822032493353,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Chems": 0.03116747920682,
+          "FF49/BusSv": 0.1083466313265,
+          "MARKET/US": 0.23194766458195998,
+          "FF49/Meals": 0.02891643975148,
+          "FF49/Softw": 0.05044422210643,
+          "FF49/Trans": 0.03975394954977,
+          "FF49/Hshld": 0.04940112152912,
+          "FF49/Fin": 0.012327079102289999,
+          "CASH": 0.018523009846149907,
+          "MARKET/DEVELOPED": 0.048750013936779996,
+          "FF49/Clths": 0.02501899091891,
+          "FF49/Drugs": 0.06592091727569,
+          "FF49/Guns": 0.01444176593758,
+          "FF49/Aero": 0.042407270702,
+          "FF49/Banks": 0.0236455813893,
+          "FF49/MedEq": 0.053386558278130006,
+          "FF49/Chips": 0.02621569676385,
+          "FF49/Insur": 0.05542280351757,
+          "FF49/Beer": 0.027596634205980002,
+          "FF49/Mach": 0.00945148354172,
+          "FF49/Hardw": 0.01531838834593,
+          "FF49/Ships": 0.02159629818604
+        },
+        "accession": "0001752724-24-148833",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-04-30",
+        "filed": "2024-06-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0025975591696099087,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.23194766458195998,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.015362410628862002,
+      "gross_fund_return": 0.014324730526515284,
+      "residual": -0.0010376801023467188,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-297653",
+        "filed": "2024-12-27"
+      }
+    },
+    {
+      "month": "2024-10-31",
+      "reported_net_return": -0.037559800000000004,
+      "proxy_net_return": -0.01542260249790195,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Hardw": 0.03713272439578,
+          "FF49/Drugs": 0.06719999543212,
+          "CASH": 0.016806262938759853,
+          "FF49/Meals": 0.031836730118159996,
+          "MARKET/US": 0.22234873213687,
+          "FF49/MedEq": 0.050206779533340004,
+          "FF49/Trans": 0.037109176416280004,
+          "FF49/BusSv": 0.12098175980425001,
+          "FF49/Mach": 0.01033759422168,
+          "FF49/Clths": 0.02081812685796,
+          "MARKET/DEVELOPED": 0.044926495189090004,
+          "FF49/Softw": 0.05533482139317,
+          "FF49/Insur": 0.06164975551738,
+          "FF49/Hshld": 0.03966991004956,
+          "FF49/Banks": 0.020159493708800002,
+          "FF49/Chips": 0.030017542879170002,
+          "FF49/Aero": 0.03003978671058,
+          "FF49/Ships": 0.01953382330913,
+          "FF49/Chems": 0.030692155596439997,
+          "FF49/Guns": 0.01611816822777,
+          "FF49/Beer": 0.02593761847223,
+          "FF49/Fin": 0.01114254709148
+        },
+        "accession": "0001752724-24-222263",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-07-31",
+        "filed": "2024-09-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0009835388857698524,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.22234873213687,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": -0.015176057328725684,
+      "gross_fund_return": -0.03731879814221517,
+      "residual": -0.022142740813489485,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-24-297653",
+        "filed": "2024-12-27"
+      }
+    },
+    {
+      "month": "2024-11-30",
+      "reported_net_return": 0.0367885,
+      "proxy_net_return": 0.05662788710291489,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Hardw": 0.03713272439578,
+          "FF49/Drugs": 0.06719999543212,
+          "CASH": 0.016806262938759853,
+          "FF49/Meals": 0.031836730118159996,
+          "MARKET/US": 0.22234873213687,
+          "FF49/MedEq": 0.050206779533340004,
+          "FF49/Trans": 0.037109176416280004,
+          "FF49/BusSv": 0.12098175980425001,
+          "FF49/Mach": 0.01033759422168,
+          "FF49/Clths": 0.02081812685796,
+          "MARKET/DEVELOPED": 0.044926495189090004,
+          "FF49/Softw": 0.05533482139317,
+          "FF49/Insur": 0.06164975551738,
+          "FF49/Hshld": 0.03966991004956,
+          "FF49/Banks": 0.020159493708800002,
+          "FF49/Chips": 0.030017542879170002,
+          "FF49/Aero": 0.03003978671058,
+          "FF49/Ships": 0.01953382330913,
+          "FF49/Chems": 0.030692155596439997,
+          "FF49/Guns": 0.01611816822777,
+          "FF49/Beer": 0.02593761847223,
+          "FF49/Fin": 0.01114254709148
+        },
+        "accession": "0001752724-24-222263",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-07-31",
+        "filed": "2024-09-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0009835388857698524,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.22234873213687,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.056892474226124395,
+      "gross_fund_return": 0.037048119199852625,
+      "residual": -0.01984435502627177,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-076389",
+        "filed": "2025-03-31"
+      }
+    },
+    {
+      "month": "2024-12-31",
+      "reported_net_return": -0.0451355,
+      "proxy_net_return": -0.042036528387861316,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Hardw": 0.03713272439578,
+          "FF49/Drugs": 0.06719999543212,
+          "CASH": 0.016806262938759853,
+          "FF49/Meals": 0.031836730118159996,
+          "MARKET/US": 0.22234873213687,
+          "FF49/MedEq": 0.050206779533340004,
+          "FF49/Trans": 0.037109176416280004,
+          "FF49/BusSv": 0.12098175980425001,
+          "FF49/Mach": 0.01033759422168,
+          "FF49/Clths": 0.02081812685796,
+          "MARKET/DEVELOPED": 0.044926495189090004,
+          "FF49/Softw": 0.05533482139317,
+          "FF49/Insur": 0.06164975551738,
+          "FF49/Hshld": 0.03966991004956,
+          "FF49/Banks": 0.020159493708800002,
+          "FF49/Chips": 0.030017542879170002,
+          "FF49/Aero": 0.03003978671058,
+          "FF49/Ships": 0.01953382330913,
+          "FF49/Chems": 0.030692155596439997,
+          "FF49/Guns": 0.01611816822777,
+          "FF49/Beer": 0.02593761847223,
+          "FF49/Fin": 0.01114254709148
+        },
+        "accession": "0001752724-24-222263",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-07-31",
+        "filed": "2024-09-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0009835388857698524,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.22234873213687,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": -0.04179664753464206,
+      "gross_fund_return": -0.04489639515126986,
+      "residual": -0.0030997476166278043,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-076389",
+        "filed": "2025-03-31"
+      }
+    },
+    {
+      "month": "2025-01-31",
+      "reported_net_return": 0.0256835,
+      "proxy_net_return": 0.03722895255638914,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "MARKET/DEVELOPED": 0.058621052760179995,
+          "MARKET/US": 0.19547876792236,
+          "FF49/Drugs": 0.0659545633249,
+          "CASH": 0.02111155761670977,
+          "FF49/BusSv": 0.12645427460278,
+          "FF49/Hshld": 0.03783031227942,
+          "FF49/Chems": 0.029762622759780002,
+          "FF49/Softw": 0.05356576622102,
+          "FF49/Mach": 0.01313763132571,
+          "FF49/Guns": 0.01565764055888,
+          "FF49/Trans": 0.03484195306697,
+          "FF49/Fin": 0.01028388417173,
+          "FF49/Insur": 0.06122481359548,
+          "FF49/MedEq": 0.05509897079704,
+          "FF49/Ships": 0.018625947127,
+          "FF49/Banks": 0.016865473803890002,
+          "FF49/Aero": 0.02909233239245,
+          "FF49/Beer": 0.026019612438560002,
+          "FF49/Clths": 0.023883039567059998,
+          "FF49/Meals": 0.0378138676617,
+          "FF49/Hardw": 0.03971206128832,
+          "FF49/Chips": 0.02896385471806
+        },
+        "accession": "0001752724-24-297653",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-10-31",
+        "filed": "2024-12-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0008301017165097679,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.19547876792236,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.037488682048688306,
+      "gross_fund_return": 0.025940338429025767,
+      "residual": -0.01154834361966254,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-076389",
+        "filed": "2025-03-31"
+      }
+    },
+    {
+      "month": "2025-02-28",
+      "reported_net_return": 0.0067313,
+      "proxy_net_return": -0.010789860393006001,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "MARKET/DEVELOPED": 0.058621052760179995,
+          "MARKET/US": 0.19547876792236,
+          "FF49/Drugs": 0.0659545633249,
+          "CASH": 0.02111155761670977,
+          "FF49/BusSv": 0.12645427460278,
+          "FF49/Hshld": 0.03783031227942,
+          "FF49/Chems": 0.029762622759780002,
+          "FF49/Softw": 0.05356576622102,
+          "FF49/Mach": 0.01313763132571,
+          "FF49/Guns": 0.01565764055888,
+          "FF49/Trans": 0.03484195306697,
+          "FF49/Fin": 0.01028388417173,
+          "FF49/Insur": 0.06122481359548,
+          "FF49/MedEq": 0.05509897079704,
+          "FF49/Ships": 0.018625947127,
+          "FF49/Banks": 0.016865473803890002,
+          "FF49/Aero": 0.02909233239245,
+          "FF49/Beer": 0.026019612438560002,
+          "FF49/Clths": 0.023883039567059998,
+          "FF49/Meals": 0.0378138676617,
+          "FF49/Hardw": 0.03971206128832,
+          "FF49/Chips": 0.02896385471806
+        },
+        "accession": "0001752724-24-297653",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-10-31",
+        "filed": "2024-12-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0008301017165097679,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.19547876792236,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": -0.010542155152321998,
+      "gross_fund_return": 0.006983392663617138,
+      "residual": 0.017525547815939138,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-163101",
+        "filed": "2025-06-30"
+      }
+    },
+    {
+      "month": "2025-03-31",
+      "reported_net_return": -0.030656799999999998,
+      "proxy_net_return": -0.048854549925318014,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "MARKET/DEVELOPED": 0.058621052760179995,
+          "MARKET/US": 0.19547876792236,
+          "FF49/Drugs": 0.0659545633249,
+          "CASH": 0.02111155761670977,
+          "FF49/BusSv": 0.12645427460278,
+          "FF49/Hshld": 0.03783031227942,
+          "FF49/Chems": 0.029762622759780002,
+          "FF49/Softw": 0.05356576622102,
+          "FF49/Mach": 0.01313763132571,
+          "FF49/Guns": 0.01565764055888,
+          "FF49/Trans": 0.03484195306697,
+          "FF49/Fin": 0.01028388417173,
+          "FF49/Insur": 0.06122481359548,
+          "FF49/MedEq": 0.05509897079704,
+          "FF49/Ships": 0.018625947127,
+          "FF49/Banks": 0.016865473803890002,
+          "FF49/Aero": 0.02909233239245,
+          "FF49/Beer": 0.026019612438560002,
+          "FF49/Clths": 0.023883039567059998,
+          "FF49/Meals": 0.0378138676617,
+          "FF49/Hardw": 0.03971206128832,
+          "FF49/Chips": 0.02896385471806
+        },
+        "accession": "0001752724-24-297653",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2024-10-31",
+        "filed": "2024-12-27",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0008301017165097679,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.19547876792236,
+        "holdings": 48,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": -0.0486163763530881,
+      "gross_fund_return": -0.030414069582015535,
+      "residual": 0.01820230677107257,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-163101",
+        "filed": "2025-06-30"
+      }
+    },
+    {
+      "month": "2025-04-30",
+      "reported_net_return": -0.0178319,
+      "proxy_net_return": -0.01278799702906308,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Trans": 0.03179942355051,
+          "MARKET/DEVELOPED": 0.05650773684179,
+          "CASH": 0.02279215050140997,
+          "FF49/BusSv": 0.13126385956084,
+          "FF49/Meals": 0.03696375589622,
+          "FF49/Drugs": 0.07680181754295,
+          "FF49/Softw": 0.07532123936808,
+          "FF49/Fin": 0.009294278278380001,
+          "MARKET/US": 0.18870309473145,
+          "FF49/Beer": 0.023350304009870003,
+          "FF49/Guns": 0.011251420814329999,
+          "FF49/Chems": 0.02878987899192,
+          "FF49/Hshld": 0.03643262366577,
+          "FF49/Hardw": 0.04103208444277,
+          "FF49/Clths": 0.02561363669889,
+          "FF49/Banks": 0.01961296457743,
+          "FF49/Insur": 0.059778188403469996,
+          "FF49/Mach": 0.015463435027309999,
+          "FF49/MedEq": 0.04739519703787,
+          "FF49/Ships": 0.00656260931796,
+          "FF49/Aero": 0.029238874647689997,
+          "FF49/Chips": 0.02603142609309
+        },
+        "accession": "0001752724-25-076389",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-01-31",
+        "filed": "2025-03-31",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.000945889874479966,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.18870309473145,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": -0.012540792135976255,
+      "gross_fund_return": -0.017585958136020263,
+      "residual": -0.005045166000044008,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0001752724-25-163101",
+        "filed": "2025-06-30"
+      }
+    },
+    {
+      "month": "2025-05-31",
+      "reported_net_return": 0.0391931,
+      "proxy_net_return": 0.045088623630689106,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Trans": 0.03179942355051,
+          "MARKET/DEVELOPED": 0.05650773684179,
+          "CASH": 0.02279215050140997,
+          "FF49/BusSv": 0.13126385956084,
+          "FF49/Meals": 0.03696375589622,
+          "FF49/Drugs": 0.07680181754295,
+          "FF49/Softw": 0.07532123936808,
+          "FF49/Fin": 0.009294278278380001,
+          "MARKET/US": 0.18870309473145,
+          "FF49/Beer": 0.023350304009870003,
+          "FF49/Guns": 0.011251420814329999,
+          "FF49/Chems": 0.02878987899192,
+          "FF49/Hshld": 0.03643262366577,
+          "FF49/Hardw": 0.04103208444277,
+          "FF49/Clths": 0.02561363669889,
+          "FF49/Banks": 0.01961296457743,
+          "FF49/Insur": 0.059778188403469996,
+          "FF49/Mach": 0.015463435027309999,
+          "FF49/MedEq": 0.04739519703787,
+          "FF49/Ships": 0.00656260931796,
+          "FF49/Aero": 0.029238874647689997,
+          "FF49/Chips": 0.02603142609309
+        },
+        "accession": "0001752724-25-076389",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-01-31",
+        "filed": "2025-03-31",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.000945889874479966,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.18870309473145,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.003,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.003,
+        "filed": "2023-05-25",
+        "accession": "0001683863-23-004833",
+        "effective": "20230531"
+      },
+      "gross_return": 0.04535032124041554,
+      "gross_fund_return": 0.03945332132876134,
+      "residual": -0.0058969999116542035,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0000734383-25-000075",
+        "filed": "2025-09-25"
+      }
+    },
+    {
+      "month": "2025-06-30",
+      "reported_net_return": 0.014195800000000001,
+      "proxy_net_return": 0.03439029408746164,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Trans": 0.03179942355051,
+          "MARKET/DEVELOPED": 0.05650773684179,
+          "CASH": 0.02279215050140997,
+          "FF49/BusSv": 0.13126385956084,
+          "FF49/Meals": 0.03696375589622,
+          "FF49/Drugs": 0.07680181754295,
+          "FF49/Softw": 0.07532123936808,
+          "FF49/Fin": 0.009294278278380001,
+          "MARKET/US": 0.18870309473145,
+          "FF49/Beer": 0.023350304009870003,
+          "FF49/Guns": 0.011251420814329999,
+          "FF49/Chems": 0.02878987899192,
+          "FF49/Hshld": 0.03643262366577,
+          "FF49/Hardw": 0.04103208444277,
+          "FF49/Clths": 0.02561363669889,
+          "FF49/Banks": 0.01961296457743,
+          "FF49/Insur": 0.059778188403469996,
+          "FF49/Mach": 0.015463435027309999,
+          "FF49/MedEq": 0.04739519703787,
+          "FF49/Ships": 0.00656260931796,
+          "FF49/Aero": 0.029238874647689997,
+          "FF49/Chips": 0.02603142609309
+        },
+        "accession": "0001752724-25-076389",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-01-31",
+        "filed": "2025-03-31",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.000945889874479966,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.18870309473145,
+        "holdings": 49,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.03458015863943267,
+      "gross_fund_return": 0.01438195780936713,
+      "residual": -0.020198200830065544,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0000734383-25-000075",
+        "filed": "2025-09-25"
+      }
+    },
+    {
+      "month": "2025-07-31",
+      "reported_net_return": -0.012940499999999999,
+      "proxy_net_return": 0.009490046591868806,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "MARKET/US": 0.17404495833325997,
+          "FF49/Drugs": 0.06637901728597999,
+          "FF49/Insur": 0.05192480653804,
+          "FF49/Banks": 0.0345086301436,
+          "FF49/MedEq": 0.027822930049650002,
+          "FF49/Clths": 0.02514917418548,
+          "CASH": 0.01880581750398008,
+          "FF49/Chips": 0.062341714715250005,
+          "FF49/BusSv": 0.13029912729055,
+          "FF49/Fin": 0.00963275082843,
+          "FF49/Hshld": 0.03872777691907,
+          "FF49/LabEq": 0.01133335440509,
+          "MARKET/DEVELOPED": 0.05226721026431,
+          "FF49/Meals": 0.03505322186829,
+          "FF49/Chems": 0.02904681088656,
+          "FF49/Guns": 0.010805377015349999,
+          "FF49/Ships": 0.006101047951860001,
+          "FF49/Trans": 0.020666939665569997,
+          "FF49/Softw": 0.09766414979922,
+          "FF49/Aero": 0.026229664587810002,
+          "FF49/Mach": 0.01861224445253,
+          "FF49/Beer": 0.01705099540424,
+          "FF49/Hardw": 0.03553227990588
+        },
+        "accession": "0001752724-25-163101",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-04-30",
+        "filed": "2025-06-30",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.000994634346320078,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.17404495833325997,
+        "holdings": 53,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.00967534065012829,
+      "gross_fund_return": -0.0127593231165668,
+      "residual": -0.02243466376669509,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0000734383-25-000075",
+        "filed": "2025-09-25"
+      }
+    },
+    {
+      "month": "2025-08-31",
+      "reported_net_return": 0.030962299999999998,
+      "proxy_net_return": 0.02599958866621077,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "MARKET/US": 0.17404495833325997,
+          "FF49/Drugs": 0.06637901728597999,
+          "FF49/Insur": 0.05192480653804,
+          "FF49/Banks": 0.0345086301436,
+          "FF49/MedEq": 0.027822930049650002,
+          "FF49/Clths": 0.02514917418548,
+          "CASH": 0.01880581750398008,
+          "FF49/Chips": 0.062341714715250005,
+          "FF49/BusSv": 0.13029912729055,
+          "FF49/Fin": 0.00963275082843,
+          "FF49/Hshld": 0.03872777691907,
+          "FF49/LabEq": 0.01133335440509,
+          "MARKET/DEVELOPED": 0.05226721026431,
+          "FF49/Meals": 0.03505322186829,
+          "FF49/Chems": 0.02904681088656,
+          "FF49/Guns": 0.010805377015349999,
+          "FF49/Ships": 0.006101047951860001,
+          "FF49/Trans": 0.020666939665569997,
+          "FF49/Softw": 0.09766414979922,
+          "FF49/Aero": 0.026229664587810002,
+          "FF49/Mach": 0.01861224445253,
+          "FF49/Beer": 0.01705099540424,
+          "FF49/Hardw": 0.03553227990588
+        },
+        "accession": "0001752724-25-163101",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-04-30",
+        "filed": "2025-06-30",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.000994634346320078,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.17404495833325997,
+        "holdings": 53,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.026187913086246635,
+      "gross_fund_return": 0.03115153533632098,
+      "residual": 0.004963622250074344,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0000734383-25-000149",
+        "filed": "2025-12-23"
+      }
+    },
+    {
+      "month": "2025-09-30",
+      "reported_net_return": -0.0032467532,
+      "proxy_net_return": 0.014777979426437104,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "MARKET/US": 0.17404495833325997,
+          "FF49/Drugs": 0.06637901728597999,
+          "FF49/Insur": 0.05192480653804,
+          "FF49/Banks": 0.0345086301436,
+          "FF49/MedEq": 0.027822930049650002,
+          "FF49/Clths": 0.02514917418548,
+          "CASH": 0.01880581750398008,
+          "FF49/Chips": 0.062341714715250005,
+          "FF49/BusSv": 0.13029912729055,
+          "FF49/Fin": 0.00963275082843,
+          "FF49/Hshld": 0.03872777691907,
+          "FF49/LabEq": 0.01133335440509,
+          "MARKET/DEVELOPED": 0.05226721026431,
+          "FF49/Meals": 0.03505322186829,
+          "FF49/Chems": 0.02904681088656,
+          "FF49/Guns": 0.010805377015349999,
+          "FF49/Ships": 0.006101047951860001,
+          "FF49/Trans": 0.020666939665569997,
+          "FF49/Softw": 0.09766414979922,
+          "FF49/Aero": 0.026229664587810002,
+          "FF49/Mach": 0.01861224445253,
+          "FF49/Beer": 0.01705099540424,
+          "FF49/Hardw": 0.03553227990588
+        },
+        "accession": "0001752724-25-163101",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-04-30",
+        "filed": "2025-06-30",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.000994634346320078,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.17404495833325997,
+        "holdings": 53,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.01496424409608373,
+      "gross_fund_return": -0.003063797008597935,
+      "residual": -0.018028041104681664,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0000734383-25-000149",
+        "filed": "2025-12-23"
+      }
+    },
+    {
+      "month": "2025-10-31",
+      "reported_net_return": 0.0057003257,
+      "proxy_net_return": 0.011946358800962509,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Fin": 0.00841351294623,
+          "CASH": 0.02608548214158015,
+          "FF49/BusSv": 0.12954064073962998,
+          "FF49/Chips": 0.06900786133624,
+          "MARKET/US": 0.19300840334359998,
+          "FF49/Softw": 0.11153912891802,
+          "FF49/LabEq": 0.012498525160280001,
+          "FF49/Chems": 0.02846296896002,
+          "FF49/Trans": 0.01584924561484,
+          "FF49/Meals": 0.03632280127696,
+          "FF49/Drugs": 0.08733753324740999,
+          "MARKET/DEVELOPED": 0.043213023616879995,
+          "FF49/Hshld": 0.03652878823026,
+          "FF49/Clths": 0.024972417624240004,
+          "FF49/Guns": 0.00918750861051,
+          "FF49/Aero": 0.02689628158446,
+          "FF49/Insur": 0.02201588391933,
+          "FF49/Hardw": 0.02637882094929,
+          "FF49/MedEq": 0.026335716294010002,
+          "FF49/Mach": 0.01830482838202,
+          "FF49/Beer": 0.01678738247264,
+          "FF49/Banks": 0.03131324463155
+        },
+        "accession": "0000734383-25-000075",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-07-31",
+        "filed": "2025-09-25",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0009304636495901519,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.19300840334359998,
+        "holdings": 52,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.012132103720584209,
+      "gross_fund_return": 0.005884924146879911,
+      "residual": -0.006247179573704298,
+      "actual_source": {
+        "method": "reported_class_return",
+        "accession": "0000734383-25-000149",
+        "filed": "2025-12-23"
+      }
+    },
+    {
+      "month": "2025-11-30",
+      "reported_net_return": null,
+      "proxy_net_return": 0.01174058295529723,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Fin": 0.00841351294623,
+          "CASH": 0.02608548214158015,
+          "FF49/BusSv": 0.12954064073962998,
+          "FF49/Chips": 0.06900786133624,
+          "MARKET/US": 0.19300840334359998,
+          "FF49/Softw": 0.11153912891802,
+          "FF49/LabEq": 0.012498525160280001,
+          "FF49/Chems": 0.02846296896002,
+          "FF49/Trans": 0.01584924561484,
+          "FF49/Meals": 0.03632280127696,
+          "FF49/Drugs": 0.08733753324740999,
+          "MARKET/DEVELOPED": 0.043213023616879995,
+          "FF49/Hshld": 0.03652878823026,
+          "FF49/Clths": 0.024972417624240004,
+          "FF49/Guns": 0.00918750861051,
+          "FF49/Aero": 0.02689628158446,
+          "FF49/Insur": 0.02201588391933,
+          "FF49/Hardw": 0.02637882094929,
+          "FF49/MedEq": 0.026335716294010002,
+          "FF49/Mach": 0.01830482838202,
+          "FF49/Beer": 0.01678738247264,
+          "FF49/Banks": 0.03131324463155
+        },
+        "accession": "0000734383-25-000075",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-07-31",
+        "filed": "2025-09-25",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0009304636495901519,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.19300840334359998,
+        "holdings": 52,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.011926290104321892
+    },
+    {
+      "month": "2025-12-31",
+      "reported_net_return": null,
+      "proxy_net_return": 0.005842486176738326,
+      "method": "filed_holdings",
+      "recipe": {
+        "weights": {
+          "FF49/Fin": 0.00841351294623,
+          "CASH": 0.02608548214158015,
+          "FF49/BusSv": 0.12954064073962998,
+          "FF49/Chips": 0.06900786133624,
+          "MARKET/US": 0.19300840334359998,
+          "FF49/Softw": 0.11153912891802,
+          "FF49/LabEq": 0.012498525160280001,
+          "FF49/Chems": 0.02846296896002,
+          "FF49/Trans": 0.01584924561484,
+          "FF49/Meals": 0.03632280127696,
+          "FF49/Drugs": 0.08733753324740999,
+          "MARKET/DEVELOPED": 0.043213023616879995,
+          "FF49/Hshld": 0.03652878823026,
+          "FF49/Clths": 0.024972417624240004,
+          "FF49/Guns": 0.00918750861051,
+          "FF49/Aero": 0.02689628158446,
+          "FF49/Insur": 0.02201588391933,
+          "FF49/Hardw": 0.02637882094929,
+          "FF49/MedEq": 0.026335716294010002,
+          "FF49/Mach": 0.01830482838202,
+          "FF49/Beer": 0.01678738247264,
+          "FF49/Banks": 0.03131324463155
+        },
+        "accession": "0000734383-25-000075",
+        "underlying_series": {},
+        "sources": [
+          "SEC N-PORT holdings, identifiers and debt terms",
+          "SEC ticker / CIK / SIC snapshot",
+          "French SIC industry definitions"
+        ],
+        "report": "2025-07-31",
+        "filed": "2025-09-25",
+        "unclassified_to_cash": 0.0,
+        "net_residual_to_cash": 0.0009304636495901519,
+        "omitted_derivative_notional": 0.0,
+        "broad_us_fallback_weight": 0.19300840334359998,
+        "holdings": 52,
+        "method": "filed_holdings"
+      },
+      "fees": {
+        "12b1": 0.0,
+        "gross_expense": 0.0022,
+        "front_load_max": 0.0,
+        "redemption_max": 0.0,
+        "expense": 0.0022,
+        "filed": "2025-05-29",
+        "accession": "0001683863-25-004853",
+        "effective": "20250131"
+      },
+      "gross_return": 0.0060271107174781615
+    }
+  ],
+  "filed_calendar_returns_as_of_end": {
+    "2010": [
+      0.1142,
+      "0001683863-20-010877"
+    ],
+    "2009": [
+      0.2174,
+      "0000932471-19-007185"
+    ],
+    "2008": [
+      -0.2557,
+      "0000932471-18-006177"
+    ],
+    "2007": [
+      0.07,
+      "0000932471-16-013697"
+    ],
+    "2006": [
+      0.1958,
+      "0000932471-16-013697"
+    ],
+    "2005": [
+      0.0423,
+      "0000932471-15-006484"
+    ],
+    "2004": [
+      0.1102,
+      "0000932471-14-005830"
+    ],
+    "2003": [
+      0.292,
+      "0000932471-13-006890"
+    ],
+    "2002": [
+      -0.2316,
+      "0000932471-12-004779"
+    ],
+    "2001": [
+      -0.1945,
+      "0000932471-11-002893"
+    ],
+    "2011": [
+      0.0943,
+      "0001683863-21-003787"
+    ],
+    "2012": [
+      0.1039,
+      "0001683863-22-004836"
+    ],
+    "2013": [
+      0.3153,
+      "0001683863-23-004833"
+    ],
+    "2014": [
+      0.1185,
+      "0001683863-23-004833"
+    ],
+    "2015": [
+      0.0262,
+      "0001683863-23-004833"
+    ],
+    "2017": [
+      0.1933,
+      "0001683863-23-004833"
+    ],
+    "2016": [
+      0.0753,
+      "0001683863-23-004833"
+    ],
+    "2018": [
+      0.0018,
+      "0001683863-25-004853"
+    ],
+    "2019": [
+      0.3095,
+      "0001683863-25-004853"
+    ],
+    "2020": [
+      0.1206,
+      "0001683863-25-004853"
+    ],
+    "2021": [
+      0.2484,
+      "0001683863-25-004853"
+    ],
+    "2022": [
+      -0.0488,
+      "0001683863-25-004853"
+    ],
+    "2023": [
+      0.081,
+      "0001683863-25-004853"
+    ],
+    "2024": [
+      0.0903,
+      "0001683863-25-004853"
+    ]
+  }
+}

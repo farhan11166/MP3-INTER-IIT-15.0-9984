@@ -1,0 +1,11 @@
+{
+  "source": "https://fred.stlouisfed.org/series/SP500",
+  "fetched_on": "2026-11-17",
+  "comparison_start": "2025-11-17",
+  "comparison_end": "2026-11-11",
+  "matched_closes": 248,
+  "max_close_error_index_points": 0.0,
+  "matched_closes_in_2025": 31,
+  "2025_local_replay_valuation_dates": 251,
+  "2025_local_replay_ending_value": 11638.78040611191
+}

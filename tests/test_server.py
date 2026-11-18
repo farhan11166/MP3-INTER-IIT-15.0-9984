@@ -1,4 +1,4 @@
-"""The service functions and a real HTTP round trip, with the network forbidden."""
+"""Local API validation and HTTP round trips with the offline market sources."""
 import http.client
 import json
 import threading
@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from backtest import market_data
 from server import service
 from server.app import make_server
 
@@ -18,28 +17,22 @@ INTAKE = {
                "eval_ages": [60, 70, 90], "risk_tolerance": 5, "annual_income_need": 42000,
                "other_retire_income": 28000, "inflation_assumption": 0.025},
     "current_holdings": [
-        {"holding_id": "h1", "asset_class": "EQUITY_MUTUAL_FUND", "current_market_value": 50000},
-        {"holding_id": "h2", "asset_class": "FIXED_ANNUITY", "current_market_value": 100000},
+        {"holding_id": "h1", "asset_class": "SP500_INDEX", "ticker": "SP500", "current_market_value": 50000},
+        {"holding_id": "h2", "asset_class": "SP500_INDEX", "ticker": "SP500", "current_market_value": 100000},
     ],
     "proposed_options": [
-        {"option_id": "pi1", "option_name": "Swap fund",
-         "holdings": [{"replaces": "h1", "asset_class": "EQUITY_ETF", "proposed_value": 50000},
-                      {"replaces": "h2", "asset_class": "FIXED_ANNUITY", "proposed_value": 100000}]},
+        {"option_id": "pi1", "option_name": "Reduce the benchmark allocation",
+         "holdings": [{"replaces": "h1", "asset_class": "SP500_INDEX", "ticker": "SP500", "proposed_value": 25000}]},
     ],
 }
 
 
-@pytest.fixture(autouse=True)
-def forbid_network(monkeypatch):
-    monkeypatch.setattr(market_data, "urlopen", lambda *a, **k: pytest.fail("no network in tests"))
+def analyze(payload, **options):
+    return service.analyze({**payload, "options": {**DATES, **options}})
 
 
-def analyze(payload, tmp_path, **options):
-    return service.analyze({**payload, "options": {**DATES, **options}}, cache_dir=tmp_path)
-
-
-def test_analyze_returns_ci_pi_ri_rows_with_real_wealth_and_a_verdict(tmp_path):
-    out = analyze(INTAKE, tmp_path)
+def test_analyze_returns_ci_pi_ri_rows_with_real_wealth_and_a_verdict():
+    out = analyze(INTAKE)
     assert [r["strategy_type"] for r in out["results"]] == ["CI", "PI", "RI"]
     ci = out["results"][0]
     assert ci["net_wealth_age_60_nominal"] > ci["net_wealth_age_60_real"] > 0
@@ -50,34 +43,34 @@ def test_analyze_returns_ci_pi_ri_rows_with_real_wealth_and_a_verdict(tmp_path):
     json.dumps(out, allow_nan=False)  # fully JSON-safe
 
 
-def test_analyze_without_a_proposal_gives_only_the_current_portfolio(tmp_path):
+def test_analyze_without_a_proposal_gives_only_the_current_portfolio():
     payload = {key: value for key, value in INTAKE.items() if key != "proposed_options"}
-    assert [r["strategy_type"] for r in analyze(payload, tmp_path)["results"]] == ["CI"]
+    assert [r["strategy_type"] for r in analyze(payload)["results"]] == ["CI"]
 
 
-def test_the_checked_in_intake_file_runs(tmp_path):
-    data = json.loads((ROOT / "input_page" / "tested_csv" / "client-intake.json").read_text(encoding="utf-8"))
-    assert analyze(data, tmp_path)["results"][0]["persona_id"] == "001"
+def test_the_checked_in_intake_file_runs():
+    data = json.loads((ROOT / "tests" / "fixtures" / "benchmark_intake.json").read_text(encoding="utf-8"))
+    assert analyze(data)["results"][0]["persona_id"] == "001"
 
 
 @pytest.mark.parametrize("bad", [
     [], "text", {}, {"client": {}}, {"client": {"persona_id": "X", "current_age": 50},
-                                     "current_holdings": [{"asset_class": "STOCKS", "current_market_value": 1}]},
+                                     "current_holdings": [{"asset_class": "SP500_INDEX", "current_market_value": "invalid"}]},
 ])
-def test_analyze_rejects_bad_payloads(bad, tmp_path):
+def test_analyze_rejects_bad_payloads(bad):
     with pytest.raises((ValueError, KeyError, TypeError)):
-        analyze(bad, tmp_path) if isinstance(bad, dict) else service.analyze(bad, cache_dir=tmp_path)
+        analyze(bad) if isinstance(bad, dict) else service.analyze(bad)
 
 
 @pytest.mark.parametrize("options", [{"gain_tax_rate": 1.5}, {"gain_tax_rate": "high"},
                                      {"start": "2025-01-01", "end": "2020-01-01"}, {"end": "not-a-date"}])
-def test_analyze_rejects_bad_options(options, tmp_path):
+def test_analyze_rejects_bad_options(options):
     with pytest.raises(ValueError):
-        analyze(INTAKE, tmp_path, **options)
+        analyze(INTAKE, **options)
 
 
 def test_project_runs_every_method_for_one_holding():
-    out = service.project({"asset_type": "EQUITY_ETF", "amount": 50000, "years": 10, "expense_ratio": 0.0075})
+    out = service.project({"asset_type": "SP500_INDEX", "amount": 50000, "years": 10, "expense_ratio": 0.0075})
     methods = [row["method"] for row in out["table"]]
     assert "fixed_base" in methods and "bootstrap_base" in methods and "replay_history" in methods
     assert any(m.startswith("stress_") for m in methods)
@@ -86,8 +79,9 @@ def test_project_runs_every_method_for_one_holding():
     json.dumps(out, allow_nan=False)
 
 
-@pytest.mark.parametrize("bad", [{}, {"asset_type": "STOCKS", "amount": 1}, {"asset_type": "CD", "years": 99},
-                                 {"asset_type": "CD", "amount": "lots"}, {"asset_type": "CD", "amount": -5}, []])
+@pytest.mark.parametrize("bad", [{}, {"asset_type": "STOCKS", "amount": 1}, {"asset_type": "SP500_INDEX", "years": 99},
+                                 {"asset_type": "SP500_INDEX", "amount": "lots"},
+                                 {"asset_type": "SP500_INDEX", "amount": -5}, []])
 def test_project_rejects_bad_requests(bad):
     with pytest.raises(ValueError):
         service.project(bad)
@@ -136,35 +130,89 @@ def test_http_analyze_round_trip_and_error_codes(live_server):
     assert request(live_server, "POST", "/api/unknown", b"{}", {"Content-Length": "2"})[0] == 404
 
 
+def test_http_benchmark_works_with_stock_provider_disabled(live_server, tmp_path, monkeypatch):
+    config = json.loads((ROOT / "backtest" / "providers.json").read_text(encoding="utf-8"))
+    config["FF49_INDUSTRY"]["module"] = "backtest.providers.absent_optional_module"
+    config["FF49_INDUSTRY"]["enabled"] = False
+    local_config = tmp_path / "providers.json"
+    local_config.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setenv("MP3_PROVIDER_CONFIG", str(local_config))
+
+    status, body = request(live_server, "GET", "/api/capabilities")
+    assert status == 200
+    providers = {item["kind"]: item for item in json.loads(body)["providers"]}
+    assert providers["SP500_INDEX"]["available"]
+    assert not providers["FF49_INDUSTRY"]["available"]
+    assert not providers["LISTED_EQUITY"]["available"]
+
+    payload = {"start": "2024-12-31", "end": "2025-12-31",
+               "asset": {"kind": "SP500_INDEX", "identifier": "SP500"},
+               "comparison": {"kind": "LISTED_EQUITY", "identifier": "MSFT", "mode": "industry_proxy"}}
+    status, body = request(live_server, "POST", "/api/history", json.dumps(payload))
+    assert status == 200
+    out = json.loads(body)
+    assert out["status"] == "incomplete" and out["comparison_status"] == "unavailable"
+    index, stock = out["results"]
+    assert index["return_basis"] == "price_return"
+    assert index["metrics"]["ending_value"] == pytest.approx(11638.78, abs=0.01)
+    assert stock["status"] == "unavailable"
+
+
+def test_http_equity_model_and_forecast(live_server):
+    source_dir = ROOT / "data" / "equity"
+    if not all((source_dir / name).is_file() for name in (
+        "49_Industry_Portfolios.csv", "F-F_Research_Data_Factors.csv", "Siccodes49.txt",
+    )):
+        pytest.skip("Install the offline French source files")
+    payload = {"asset": {"kind": "FF49_INDUSTRY", "identifier": "Softw"}, "as_of": "2025-12-31",
+               "evaluation_start": "2025-01-31"}
+    status, body = request(live_server, "POST", "/api/model", json.dumps(payload))
+    model = json.loads(body)
+    assert status == 200 and model["status"] == "ok"
+    assert model["fit"]["training_end"] < payload["as_of"]
+    assert model["evaluation"]["observations"] == 12
+
+    forecast_params = {**payload, "years": 5, "amount": 10000, "paths": 16, "seed": 11}
+    status, body = request(live_server, "POST", "/api/forecast", json.dumps(forecast_params))
+    forecast = json.loads(body)
+    assert status == 200 and forecast["status"] == "ok"
+    path = forecast["path"]
+    assert len(path) == 61 and path[-1]["month"] == "2030-12-31"
+    assert path[0]["p50"] == 10000
+    assert all(row["p10"] <= row["p50"] <= row["p90"] for row in path)
+    status, body = request(live_server, "POST", "/api/forecast", json.dumps({**forecast_params, "years": 6}))
+    assert status == 400 and "taper length" in json.loads(body)["error"]
+
+
 def test_http_project_and_size_limit(live_server):
-    payload = json.dumps({"asset_type": "REAL_ESTATE", "amount": 250000, "years": 10}).encode()
+    payload = json.dumps({"asset_type": "SP500_INDEX", "amount": 250000, "years": 10}).encode()
     status, body = request(live_server, "POST", "/api/project", payload, {"Content-Length": str(len(payload))})
-    assert status == 200 and json.loads(body)["asset_type"] == "REAL_ESTATE"
+    assert status == 200 and json.loads(body)["asset_type"] == "SP500_INDEX"
     assert request(live_server, "POST", "/api/analyze", None, {"Content-Length": "5000000"})[0] == 413
 
 
-def test_costs_note_appears_when_no_cost_details_are_given(tmp_path):
-    notes = analyze(INTAKE, tmp_path)["notes"]
+def test_costs_note_appears_when_no_cost_details_are_given():
+    notes = analyze(INTAKE)["notes"]
     assert any("day-1 costs are $0" in n for n in notes)
 
 
-def test_costs_note_disappears_when_costs_are_supplied(tmp_path):
+def test_costs_note_disappears_when_costs_are_supplied():
     payload = json.loads(json.dumps(INTAKE))
     payload["current_holdings"][0].update(cost_basis=10000, exit_surrender_pct=0.01)
-    out = analyze(payload, tmp_path)
+    out = analyze(payload)
     assert out["results"][1]["total_day1_friction"] > 0
     assert not any("day-1 costs are $0" in n for n in out["notes"])
 
 
-def test_default_window_gives_ten_year_metrics_or_says_why(tmp_path):
-    out = service.analyze(INTAKE, cache_dir=tmp_path)
+def test_default_window_gives_ten_year_metrics_or_says_why():
+    out = service.analyze(INTAKE)
     assert out["results"][0]["backtest_10yr_net_cagr"] is not None or any("10-year" in n for n in out["notes"])
     start, end = out["options_used"]["start"], out["options_used"]["end"]
     assert int(end[:4]) - int(start[:4]) == service.DEFAULT_WINDOW_YEARS
 
 
-def test_analyze_returns_month_end_value_series_for_charts(tmp_path):
-    out = analyze(INTAKE, tmp_path)
+def test_analyze_returns_month_end_value_series_for_charts():
+    out = analyze(INTAKE)
     series = out["series"][0]
     assert series["option_id"] == "pi1" and set(series["values"]) == {"CI", "PI", "RI"}
     n = len(series["dates"])
@@ -177,20 +225,20 @@ def test_analyze_returns_month_end_value_series_for_charts(tmp_path):
     json.dumps(out, allow_nan=False)
 
 
-def test_series_without_a_proposal_has_only_the_current_portfolio(tmp_path):
+def test_series_without_a_proposal_has_only_the_current_portfolio():
     payload = {key: value for key, value in INTAKE.items() if key != "proposed_options"}
-    assert set(analyze(payload, tmp_path)["series"][0]["values"]) == {"CI"}
+    assert set(analyze(payload)["series"][0]["values"]) == {"CI"}
 
 
-def test_series_start_lower_for_a_proposal_that_pays_day_one_costs(tmp_path):
+def test_series_start_lower_for_a_proposal_that_pays_day_one_costs():
     payload = json.loads(json.dumps(INTAKE))
     payload["current_holdings"][0].update(cost_basis=10000, exit_surrender_pct=0.01)
-    values = analyze(payload, tmp_path)["series"][0]["values"]
+    values = analyze(payload)["series"][0]["values"]
     assert values["PI"][0] < values["CI"][0]
 
 
 def test_project_returns_yearly_curves_for_every_method():
-    out = service.project({"asset_type": "EQUITY_ETF", "amount": 50000, "years": 10, "inflation": 0.03})
+    out = service.project({"asset_type": "SP500_INDEX", "amount": 50000, "years": 10, "inflation": 0.03})
     assert set(out["series"]) == {row["method"] for row in out["table"]}
     for curves in out["series"].values():
         for basis in ("nominal", "real"):

@@ -1,25 +1,23 @@
-# Sample inputs (S&P 500 holdings only)
+# Sample inputs
 
-Intake files in the same format the input page exports (`schema_version` 3). Every holding is an
-equity mutual fund or equity ETF, so each is projected from the repo's S&P 500 history.
+These fictional personas use the same schema as the dashboard's portfolio input.
 
-| File | Persona | What it shows |
-|---|---|---|
-| `p101_early_accumulator.json` | Age 35, retires at 65, risk 8 | Consolidating a fund into an ETF (sell 50k, buy 50k) |
-| `p102_mid_career.json` | Age 50, retires at 60, risk 5 | Two proposals: full swap, and moving half of the fund |
-| `p103_pre_retiree.json` | Age 58, retires at 62, Florida, married | Moving everything into one ETF |
-| `p104_retiring_soon_current_only.json` | Age 66, retires at 67 | No proposal: current portfolio only |
-| `p105_cautious_partial_sale.json` | Age 62, retires at 65, risk 2 | Selling half and keeping cash |
-| `all_personas.json` | All five in one list | Import offers a chooser |
-| `with_cost_details_example.json` | P102 plus costs | `cost_basis`, `expense_ratio`, `exit_surrender_pct` per holding |
+| File | What it shows |
+|---|---|
+| `p101_early_accumulator.json` | Consolidating two modeled S&P 500 exposures |
+| `p102_mid_career.json` | Comparing fee changes on a full or partial allocation |
+| `p103_pre_retiree.json` | Consolidating the entire benchmark allocation |
+| `p104_retiring_soon_current_only.json` | A current portfolio without a proposal |
+| `p105_cautious_partial_sale.json` | Reducing the benchmark allocation by half |
+| `all_personas.json` | The five benchmark personas in one file |
+| `with_cost_details_example.json` | Applying a modeled basis, exit charge and advisory fees to the benchmark exposures |
+| `equity_proxy.json` | $10,000 in the Software versus Chips industry proxies, mapped from MSFT and NVDA |
 
-## Use them
-- **Page:** *Import CSV / JSON*, choose a file, then continue to the proposals and *Run analysis*.
-- **Backend:** `POST /api/analyze` with the file's contents as the request body.
-- **Command line:** `python -m backtest data/sample_inputs/p102_mid_career.json --offline`
+Run the benchmark inputs with the existing S&P 500 price series. Install the supplied French and ticker files in [data/equity](../equity/README.md) for the equity proxy example.
 
-## Notes
-- These are invented personas for testing, not real clients.
-- Files without cost details have day-1 costs of $0, because no cost basis, exit charge or fee is
-  given. Use `with_cost_details_example.json` to see costs. The page ignores the extra fields on
-  import, so it only reflects them when the file is sent to the backend or command line directly.
+```powershell
+python -m backtest data/sample_clients.csv --start 2015-12-31 --end 2025-12-31
+python -m backtest data/sample_inputs/equity_proxy.json --start 2024-12-31 --end 2025-12-31
+```
+
+The dashboard can import individual persona files. The backend also accepts a single persona as the body of `POST /api/analyze`. The equity example uses monthly industry total returns. The S&P 500 examples use price returns.

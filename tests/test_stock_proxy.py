@@ -223,7 +223,17 @@ def test_backtest_and_analyze_follow_the_picked_industry():
     data = json.load(open("data/sample_inputs/p102_mid_career.json"))
     data["current_holdings"][0].update(asset_class="INDIVIDUAL_STOCK", ticker="SPY", industry="Drugs")
     out = service.analyze(data)
-    assert any(str(r.get("current_price_source", "")).startswith("industry:Drugs") for r in out["decisions"])
+    assert out["status"] == "incomplete"
+    assert any(issue["code"] == "different_return_basis" for issue in out["holdings"])
+
+    for holding in data["current_holdings"] + [
+        holding for option in data["proposed_options"] for holding in option["holdings"]
+    ]:
+        holding.update(asset_class="INDIVIDUAL_STOCK", ticker="SPY", industry="Drugs")
+    out = service.analyze(data)
+    assert out["status"] == "ok"
+    assert any("French Data Library" in row["current_price_source"] for row in out["decisions"])
+    assert any(row["reason"] == "industry_proxy_history" for row in out["decisions"])
 
 
 def test_service_exposes_industries_and_sizes_and_passes_the_choices_through():

@@ -21,36 +21,44 @@
     "min_liquidity_buffer": 20000,
     "withdrawal_rate_rule": 0.04,
     "inflation_assumption": 0.025,
-    "client_notes": "Long horizon, comfortable with swings. Wants to simplify two S&P holdings into one."
+    "client_notes": "Long horizon, comfortable with swings. Consolidate two modeled S&P 500 price-index exposures."
   },
   "current_holdings": [
     {
-      "asset_class": "EQUITY_ETF",
+      "asset_class": "SP500_INDEX",
       "current_market_value": 150000,
-      "holding_id": "h1"
+      "holding_id": "h1",
+      "ticker": "SP500"
     },
     {
-      "asset_class": "EQUITY_MUTUAL_FUND",
+      "asset_class": "SP500_INDEX",
       "current_market_value": 50000,
-      "holding_id": "h2"
+      "holding_id": "h2",
+      "ticker": "SP500"
     }
   ],
   "proposed_options": [
     {
       "option_id": "pi1",
-      "option_name": "Consolidate into the ETF",
+      "option_name": "Consolidate the S&P 500 exposure",
       "holdings": [
         {
           "replaces": "h1",
-          "asset_class": "EQUITY_ETF",
-          "proposed_value": 200000
+          "asset_class": "SP500_INDEX",
+          "proposed_value": 200000,
+          "ticker": "SP500"
         },
         {
           "replaces": "h2",
-          "asset_class": "EQUITY_MUTUAL_FUND",
-          "proposed_value": 0
+          "asset_class": "SP500_INDEX",
+          "proposed_value": 0,
+          "ticker": "SP500"
         }
       ]
     }
-  ]
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
 }

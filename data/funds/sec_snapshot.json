@@ -1,0 +1,1470 @@
+{
+  "version": 1,
+  "archives": [
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2019q4_nport.zip",
+      "files": {
+        "nport/2019q4_nport/SUBMISSION.tsv": "424f7add9ff2e4fd8dbb8dedab55eda661ad98a60a6720d34f9fa5a3c7dc1f45",
+        "nport/2019q4_nport/FUND_REPORTED_INFO.tsv": "d67642e5c0f4f05d5bb8380f30ec74eb9931ad177be046248fec5cccbd2b550c",
+        "nport/2019q4_nport/MONTHLY_TOTAL_RETURN.tsv": "255c91701ace100daa7bcd8acf0bbcff2690aa28d483ec4a46ba2646a9069234",
+        "nport/2019q4_nport/FUND_REPORTED_HOLDING.tsv": "87767d78537ad54fe023fe1c4181773412e7b5f091e96a25d0aafecffadfdbeb",
+        "nport/2019q4_nport/IDENTIFIERS.tsv": "66fac24fd37ff17ee842e9d87aed6421e1b249a1e52679aa291c3b567654ad9f",
+        "nport/2019q4_nport/DEBT_SECURITY.tsv": "d3225d06174448da14985fc8b36c27e6ccc8a8e964a07474eb705d8e7b2b6315",
+        "nport/2019q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "9f4ca09373adbac1483dbcbdd4450a00cbc8e3e4e977415bae734bc4ea846e56",
+        "nport/2019q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "bcdb7e3eb95eb7792a64d786a30f51c4726bdb1841f9729f5731a97e0df576a8"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2020q1_nport.zip",
+      "files": {
+        "nport/2020q1_nport/SUBMISSION.tsv": "670cc4e74360f857976ef157792313511da240ee1d5dd0743994c853eacda803",
+        "nport/2020q1_nport/FUND_REPORTED_INFO.tsv": "f0cc59dd6a07b170b05ddcf3533149a48730a0a0d7d57689c2b1d1ad7549f7f8",
+        "nport/2020q1_nport/MONTHLY_TOTAL_RETURN.tsv": "ab95d585a9b93fd4ecc78a3ec0fbaa59e6b190e9041851a7015b356af702f69a",
+        "nport/2020q1_nport/FUND_REPORTED_HOLDING.tsv": "e30716855b5d78ad779ab1bb2f252adde4c731f57ee3c65af5af0a4f48c6ec61",
+        "nport/2020q1_nport/IDENTIFIERS.tsv": "de0d07f3c2e24c1cf18f65d990539de98196aa0cbfd081662c78e7f51ae9a6c5",
+        "nport/2020q1_nport/DEBT_SECURITY.tsv": "af5e878e7b17409b00601fa8a771e968512d5b92be3cca2b7a82c6296117f570",
+        "nport/2020q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "107e672e6983f1c7b3a990ca8d3f015072614bafcb41e02f95f6cfec7de2dc8e",
+        "nport/2020q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "4c4569168e0621bfd22008a2c11df802286b4f93ebc13dda33896dc13d7454cb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2020q2_nport.zip",
+      "files": {
+        "nport/2020q2_nport/SUBMISSION.tsv": "9609fc0bae243aad38d76d390162095f40fc21068f24242e5abc14601dd63857",
+        "nport/2020q2_nport/FUND_REPORTED_INFO.tsv": "45610e08968a4d0d7768356685115142ac89309e74565be249a40c20b648c852",
+        "nport/2020q2_nport/MONTHLY_TOTAL_RETURN.tsv": "acbbb10cdf0ae11117116675cc4f2f8a51669879e14c934001c938bbee60cea9",
+        "nport/2020q2_nport/FUND_REPORTED_HOLDING.tsv": "9d3858f23bad1d1247caf56df0cc66e9da97d3b46032856d1fd2f467f61bfb86",
+        "nport/2020q2_nport/IDENTIFIERS.tsv": "1d0ece7c9ba5e5f1ef5cc12ded6ee820abea6a1fe4a68eb57b84b5738e0948a1",
+        "nport/2020q2_nport/DEBT_SECURITY.tsv": "dfb04737fed7172f5010d3ec0889e36e721468c6cef64ac7171ab3ca7cf3f0ce",
+        "nport/2020q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "85d11c935958ac7e0ca6ad1b850aef5509c88a0fdffc53e2d04a82aec67ef0d6",
+        "nport/2020q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "9adda3d46243a0a773ebc84d60aaca6db4de4ddee922ab8d6f0b232b37372ea2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2020q3_nport.zip",
+      "files": {
+        "nport/2020q3_nport/SUBMISSION.tsv": "5b902d8e8655f7bedb9bc15b0cdf06da386fe0123c0f634ac67d7427710b8e42",
+        "nport/2020q3_nport/FUND_REPORTED_INFO.tsv": "ac035fdff582c406683780a6531ffadec3dff65fd3b565002e8de076a40697a1",
+        "nport/2020q3_nport/MONTHLY_TOTAL_RETURN.tsv": "18b20ebead36b6f8cb8084ebb68cd57417af1efdd405fec6d69f25d91eb1c606",
+        "nport/2020q3_nport/FUND_REPORTED_HOLDING.tsv": "95dafe5058f5cc00552e0bc18be6e0a4766260195c8e5416f90a5ceee2803cd9",
+        "nport/2020q3_nport/IDENTIFIERS.tsv": "27d9cc71d3041611cb31ba9236d4ab8268e99dd02a9c72a2a654a80d26dc11b8",
+        "nport/2020q3_nport/DEBT_SECURITY.tsv": "528548ceffd94356159b237a47c41e14c328e6bf389359dae6521c3a1c965efb",
+        "nport/2020q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "e177a3e8d4e248e1b0d6cbe8c0afdc888ac4e2648509561a8ab39441cda3ec3d",
+        "nport/2020q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "a1271a4a1041803ca8e838a893c74a3bafb1e9f429430f162dc085e80d0016bb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2020q4_nport.zip",
+      "files": {
+        "nport/2020q4_nport/SUBMISSION.tsv": "8f0a52a8e6f354e72f81fb9600b7b37916191fab49d8a9480a3df6f02b7d0e73",
+        "nport/2020q4_nport/FUND_REPORTED_INFO.tsv": "28ef7f507eca8da91cbffb791135a837672c3a64c52ebbe3f552292151642a66",
+        "nport/2020q4_nport/MONTHLY_TOTAL_RETURN.tsv": "fa5bf29b1043dd745dec3cbcd703165afd26c1b47f3fad2ba02d4e5f3ab48f15",
+        "nport/2020q4_nport/FUND_REPORTED_HOLDING.tsv": "5e559e3353a4e7377b838537754f19ddb1fa5b40041d91b423c3725d0aeec476",
+        "nport/2020q4_nport/IDENTIFIERS.tsv": "05a1995b9aef0caaf2de10d55efc40b19e8f2b117a4f8a99856a12a20afe081c",
+        "nport/2020q4_nport/DEBT_SECURITY.tsv": "c11cb252774e2bf3b481f2ca1e4d8d50a657725bc027a8992726701a88b775d5",
+        "nport/2020q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "c6fd45c57fa919757eca31707214029459437ed598e7b775139c2574f8110d1f",
+        "nport/2020q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "6a4bcc72678c880ce8c911696d803080fbd745e66f1c90dc8771fe9368a0649a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2021q1_nport.zip",
+      "files": {
+        "nport/2021q1_nport/SUBMISSION.tsv": "53f4b0fe03a679c59c08832faef14c885a36e8a2e97acb2ab10cedd20ede6511",
+        "nport/2021q1_nport/FUND_REPORTED_INFO.tsv": "2a259c97445fd844775a6b256264563f9f56b459aba6ef5dd9063bebc3865c6c",
+        "nport/2021q1_nport/MONTHLY_TOTAL_RETURN.tsv": "1ba67394626793d5355cd7f52ad3b3ed9dd7a53f65a20dc1fc6f23ad3fcf1d12",
+        "nport/2021q1_nport/FUND_REPORTED_HOLDING.tsv": "8295f48bde900d0d5dec30ce0d7350b0e72446abdce2ff4fecefb65b35e78696",
+        "nport/2021q1_nport/IDENTIFIERS.tsv": "accb38d1031bb4c47cdb3330b2bef6d04ac79c00514551a62150305eae3dfef3",
+        "nport/2021q1_nport/DEBT_SECURITY.tsv": "2d533a6485ce08176c0d111faa2b9914bd66f6dcfacca6893838647509d264f2",
+        "nport/2021q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "8ad125ed078e0cbdfecdb198fe048bb3a5765bc8407ed1bdb1747294fd92cbc2",
+        "nport/2021q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "07367f4b2bf8628a16a5c3f875b0596c9c086e40c1660ca766caf91fef00f685"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2021q2_nport.zip",
+      "files": {
+        "nport/2021q2_nport/SUBMISSION.tsv": "94f5e1927b407907a27e660c9b9cca1475404a83ae1b969f7ec89068072493b3",
+        "nport/2021q2_nport/FUND_REPORTED_INFO.tsv": "cf8ee9b37e645f0ce0dd32f2a61eed74d7eac983732e3346f65c1333d3b490f7",
+        "nport/2021q2_nport/MONTHLY_TOTAL_RETURN.tsv": "6bf8d596ce5d6f7203a145f7cc9ed20de2c6aa25af568a8b0c7dda85fcd2ed8a",
+        "nport/2021q2_nport/FUND_REPORTED_HOLDING.tsv": "633bd6db0189eeffc0760ca9ec6439f730a61e0148a3212996aa62f6a822e861",
+        "nport/2021q2_nport/IDENTIFIERS.tsv": "b0a05ec856bf90dae9ab23e11ce2f90356cd69efe70fbd69730dd2345e8673a8",
+        "nport/2021q2_nport/DEBT_SECURITY.tsv": "2d0047b47cc46330ffcb270d1c987ad4dd20ddb054a0c535af74136a9a812464",
+        "nport/2021q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "5dfb0cd40a95eb53b71b8199fdc4e32b426cb0f2e3c6a5e04ff5405a4302cdfa",
+        "nport/2021q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "c30f150c3f58950b8856d8dddb7e59329e6cdd74baf041b210560898e2abd532"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2021q3_nport.zip",
+      "files": {
+        "nport/2021q3_nport/SUBMISSION.tsv": "2a6cd28fa9ff09f8beba01320bcb9dc16c400b320b2224fe7233c83391085529",
+        "nport/2021q3_nport/FUND_REPORTED_INFO.tsv": "58653be4ada4aaaece7b9cbdc0e930c393bf87ff91c041101e2654eca9cd1a6a",
+        "nport/2021q3_nport/MONTHLY_TOTAL_RETURN.tsv": "940bc3daacd4cfe4f732d11fca17010c73d52c61e1ec93a533cb50c31012e0fd",
+        "nport/2021q3_nport/FUND_REPORTED_HOLDING.tsv": "b1e381a86b954e27509252796ad885fcdab0e8713a6537a5cf605fb9feede291",
+        "nport/2021q3_nport/IDENTIFIERS.tsv": "a1a7f84d4a59b6bd3c7d1941715491f64f06b5c4c9b849fffd3d3355b450e653",
+        "nport/2021q3_nport/DEBT_SECURITY.tsv": "492a10bb15503c760fe1ded8d0f86aece80f6cd76d03cdf1f348d4b47bb2576d",
+        "nport/2021q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "96954b6a7254cb377a658358f306be938d8706a4aefa90f9e35308e2d654a077",
+        "nport/2021q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "4c1e1fbcc5f0df1a9ee4c59a87e86ba7ba066e92ed7e3dfd761a38e7e83ec9a5"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2021q4_nport.zip",
+      "files": {
+        "nport/2021q4_nport/SUBMISSION.tsv": "e46309b7925770ab2dbfd960c6ab75092f15844cd47f5c1820b573a252e74dd3",
+        "nport/2021q4_nport/FUND_REPORTED_INFO.tsv": "2a9f3dbb3c521b5619928eba300f16de18695f4911a390882d0fb362ef67cd7b",
+        "nport/2021q4_nport/MONTHLY_TOTAL_RETURN.tsv": "f761b8ad4324f0baa61dde65a8f4070df64310a95ba61672a20d9856c5ccff1a",
+        "nport/2021q4_nport/FUND_REPORTED_HOLDING.tsv": "4098d1a16b45aa95c9628d474c66a630ec17692537e9324ee8abb171e8a9fd14",
+        "nport/2021q4_nport/IDENTIFIERS.tsv": "4be247af7c513d41f427e766b4a293b01d97f8b745e7949767dabab0b2a604a1",
+        "nport/2021q4_nport/DEBT_SECURITY.tsv": "ad67b40031b07bf1a4ec6689b28b80416a17773328c5fe076df9347214cc8656",
+        "nport/2021q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "ee0b854e6d0c38d677a2d6a85249e8e8f8ae1bc476b17ecd9f75112adc07b25b",
+        "nport/2021q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "587372b70ba5a4543df84951b3d75e9c96cf75b7275331d3d06b9a7891855889"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2022q1_nport.zip",
+      "files": {
+        "nport/2022q1_nport/SUBMISSION.tsv": "f7033e7522a7fee824b409cc7bb4e7ad3beb4750277f1e0ae739f8707e1fedb7",
+        "nport/2022q1_nport/FUND_REPORTED_INFO.tsv": "ca304f54c2916a222c2ec221159408d0c8a08cf0e53979cb56abb8d171704f39",
+        "nport/2022q1_nport/MONTHLY_TOTAL_RETURN.tsv": "4878c3df976b45a9667303d5cab6f9888894a390f039f1db029338883419397f",
+        "nport/2022q1_nport/FUND_REPORTED_HOLDING.tsv": "bcbf8c8605adfb490b55503269448792c8d853eab580e5c4753a9700ef0ffc49",
+        "nport/2022q1_nport/IDENTIFIERS.tsv": "22635d79f0cb13ac7c78d79375efb3e12a62c92b77f4d654d03a4691e65371f7",
+        "nport/2022q1_nport/DEBT_SECURITY.tsv": "7c73038ef463cc4d8ec5fc75c418f1ef72820f77c88dbbbe8fb84f05a14e4096",
+        "nport/2022q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "cc06fde96014f286f38b8ddca754a4fcd180b811aa742a72afebcbfe4b9c8513",
+        "nport/2022q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "04d3aaa63a266d5c24b9a65661f8b09938cba1f750c8e2858a8952eca78b03cf"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2022q2_nport.zip",
+      "files": {
+        "nport/2022q2_nport/SUBMISSION.tsv": "8ea0a4425f2e71cf6973d1a979f0cf07f959da4ae16c9b4f6042d60208e0441d",
+        "nport/2022q2_nport/FUND_REPORTED_INFO.tsv": "0e274424e43db86df2bdff4c195e423cc6743719cc8a4cd6434b296dbcbf85d4",
+        "nport/2022q2_nport/MONTHLY_TOTAL_RETURN.tsv": "c8810e7ab46679f660b7076a93f97c0442d0675397d396394fb8f583764c17cf",
+        "nport/2022q2_nport/FUND_REPORTED_HOLDING.tsv": "2aa1d8c6cadd94f1b59644360aec72d8e937275461d00f73bc1a9db7c1f1f737",
+        "nport/2022q2_nport/IDENTIFIERS.tsv": "a4d0b962178b50177589e8d1f6cc37a7caf03848922fe8136376351c11218a4f",
+        "nport/2022q2_nport/DEBT_SECURITY.tsv": "68c616c3d76ebc5c8361b50f6bc138dbc89d777afe66d49c35788342d182bae6",
+        "nport/2022q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "6073ee0db35b6eb0ffe17678f015f9121558bc8d4109900c3606bfc93f9f1915",
+        "nport/2022q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "df487032ee8a0757aa2f253ef806135889c4ec7124d0ab42cfdce45373c7a1cd"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2022q3_nport.zip",
+      "files": {
+        "nport/2022q3_nport/SUBMISSION.tsv": "3bd04df051656a3e59f331b8e0213e2693e1c6b38f32868cba5e9ecb4b7bba3a",
+        "nport/2022q3_nport/FUND_REPORTED_INFO.tsv": "6a4807556629b00b80585d2afbc1fc601b3d8156b9375f57469b8e9c5def12f3",
+        "nport/2022q3_nport/MONTHLY_TOTAL_RETURN.tsv": "ab19d53913523c5a4644000f6b7799c7ccc1b7df394a2749f549b1b19b7fce75",
+        "nport/2022q3_nport/FUND_REPORTED_HOLDING.tsv": "8222e3e99c68c8606c0df7e11684ec9aadc82be643cf6a2a56e12fa54de0d840",
+        "nport/2022q3_nport/IDENTIFIERS.tsv": "a22ebc8cc73505b5decb4625a813c94fd2972a0fea05daf3c3a098a0a83ce0e1",
+        "nport/2022q3_nport/DEBT_SECURITY.tsv": "f115c21ecec56e66b425b0d6dc5819902050db89df2e92922455e551df526bd3",
+        "nport/2022q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "ed7ed139f0759e07e61c00acab637bea9e4e0f429eda9447474a2d66fcb78281",
+        "nport/2022q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "c5002da66ee3b59da82a7578c998c654c491f865d139b3f490002a902482824b"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2022q4_nport.zip",
+      "files": {
+        "nport/2022q4_nport/SUBMISSION.tsv": "97ed8b771caefac2f576e45aec67204069b0206d5ac39ce14a0111985e968d36",
+        "nport/2022q4_nport/FUND_REPORTED_INFO.tsv": "43598eeb3f4b079e069fc9ab036d8d721a8b81e47fdc021afe6a3a9bf43b963d",
+        "nport/2022q4_nport/MONTHLY_TOTAL_RETURN.tsv": "91917598947fd431e77d667fd7486ed3ea2d635f2ed163696bef9cde2a4a7b1b",
+        "nport/2022q4_nport/FUND_REPORTED_HOLDING.tsv": "5017dcf87543f099b9b6d716a3bbce9a8f98307e0732fd75891ec9f5e0fa1480",
+        "nport/2022q4_nport/IDENTIFIERS.tsv": "da88076a0223dfef72c6f74ecd05896a3f9e3cb24cb78d1d8cdcee3b4def8173",
+        "nport/2022q4_nport/DEBT_SECURITY.tsv": "793b5b0f6d25f3ce323ca4d50a2fd10c87d6a4629a128bcbf25689568bb1a5c3",
+        "nport/2022q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "b607825bd8b9bb12f5c99ba2f8a2d4bc0cf0f63b8aa111b4d4ad60c8390826dc",
+        "nport/2022q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "a74b1cc4eef781ed5037a5b11f7990ba8d633d21663eb03d3d2a8333c20fba2b"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2023q1_nport.zip",
+      "files": {
+        "nport/2023q1_nport/SUBMISSION.tsv": "3b7694586a5f5b8331346672572d7ad56f2f0795c2f9b2cfdb7478c45468f94d",
+        "nport/2023q1_nport/FUND_REPORTED_INFO.tsv": "47eb5a0f5e98cf8fd955e7f29c6dcb3a9076966c47826ccccb9f2bf0b457c21c",
+        "nport/2023q1_nport/MONTHLY_TOTAL_RETURN.tsv": "7bab3113e75770f496173430ffb4430484d3ccc3e2eccfacea0f7e30f5b6aa9f",
+        "nport/2023q1_nport/FUND_REPORTED_HOLDING.tsv": "bb4411f6b993f1b975c5cfa2482d8d920cb705a9e48a297a51782d0a3d607995",
+        "nport/2023q1_nport/IDENTIFIERS.tsv": "ddef7148403b40e616a3b97ba8b902b5e0947bc4a2802dc4b374a658e88b8521",
+        "nport/2023q1_nport/DEBT_SECURITY.tsv": "1f777c01c59d5ee2e8786b0794a4072be6f942e306e0410461734da1e1cb7e32",
+        "nport/2023q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "002d54bd0523c96ee42b5978838d219a4fc25fa5a17344fc73f2d7df7b6b64ce",
+        "nport/2023q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "8df007e7818ef8be6d9064e99558e3495a722bd16c5fbf10aa61362133293ea9"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2023q2_nport.zip",
+      "files": {
+        "nport/2023q2_nport/SUBMISSION.tsv": "3bac07ebbc46389100a127087bd21c6bfceb827050884f531c41906b3910b7d6",
+        "nport/2023q2_nport/FUND_REPORTED_INFO.tsv": "eb610a4b4d1aa625b8ef105d77f6ad1ebbaf396aa43301636c8efd5745c4037b",
+        "nport/2023q2_nport/MONTHLY_TOTAL_RETURN.tsv": "f76022038cd845c263c32cd4711a19b52f8e6a27aca37e5aca460795a9293628",
+        "nport/2023q2_nport/FUND_REPORTED_HOLDING.tsv": "8c2e7a134d35e80fa8aa50dfb20e84c3bfece334788e4224f93b39f3d7b4ef42",
+        "nport/2023q2_nport/IDENTIFIERS.tsv": "f0f74ee32ce44b8acfb3e8f9e49cf792ce379c0234e05144e3a2b924aa430d15",
+        "nport/2023q2_nport/DEBT_SECURITY.tsv": "0f90b8ea41280d83d6ad4d4a4bc6b3d51cbc4dc1be0212b3fc9f58e8569a2897",
+        "nport/2023q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "941275aa04715aa307b7fb273a5b2e24edf5ee79e0786856f96dd1615938473a",
+        "nport/2023q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "7cfa25dd88b06c7a460d1833fcfc118e6e83c04b99388cbb834fdf65f1092743"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2023q3_nport.zip",
+      "files": {
+        "nport/2023q3_nport/SUBMISSION.tsv": "3583f97bdd2872a6fbcb592dd9289149f3ddbdbc9350925891ca53c5a6b4622e",
+        "nport/2023q3_nport/FUND_REPORTED_INFO.tsv": "b7879c5e3d0938feaf543dfc3ac3416c7d8fe3f5d5a1fb1d51077fd8e908a0d5",
+        "nport/2023q3_nport/MONTHLY_TOTAL_RETURN.tsv": "581097734ed7f804c57f4aaca73f6a509eaa0efdd817778a7d7d54712ccd377e",
+        "nport/2023q3_nport/FUND_REPORTED_HOLDING.tsv": "362ff47dab7a09a91cb0ebf029f0b0ecc6f404b663480305a587624dcb78939a",
+        "nport/2023q3_nport/IDENTIFIERS.tsv": "0253b7e5df151085e89a9fd063ba5d96063a5dc480e5e4dc010542511d0265a2",
+        "nport/2023q3_nport/DEBT_SECURITY.tsv": "8ce87b1022550aabab90071959aefc02f41453124ef2090d9be33a0110a56eb3",
+        "nport/2023q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "af612c6e23e018dc48e02be6c8adc5bb79e0f8b377ec25614b7620af9a2a3258",
+        "nport/2023q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "c02848a7867078e46ac31d62c52a218535f7f1eef3b4738d9c47b47859e67be1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2023q4_nport.zip",
+      "files": {
+        "nport/2023q4_nport/SUBMISSION.tsv": "77bc8bd7c6e37b768b2caa919e357d4bac23f4691c70d2ce42cf93960fbdb941",
+        "nport/2023q4_nport/FUND_REPORTED_INFO.tsv": "fb8e021dcda4cdc0ea76c1f3e7f2fba5a7bbdd48e6fcdd19a8c62f39be718d7d",
+        "nport/2023q4_nport/MONTHLY_TOTAL_RETURN.tsv": "b18ad9debea0bdf3883fe2dc305f109dd7996348f682b6cfd46c5dd21eadec8b",
+        "nport/2023q4_nport/FUND_REPORTED_HOLDING.tsv": "e4f609c548810c437ccbc4d2f0eb939215ae215290aa7d937fe47ac670457678",
+        "nport/2023q4_nport/IDENTIFIERS.tsv": "57c5526d7721da0122ae9ceec421f018d5da6139933434e700b55864991070eb",
+        "nport/2023q4_nport/DEBT_SECURITY.tsv": "d9200cc0902b91a442a4508d8a2311c3bce608e13ec590724d982c7d4f18eef9",
+        "nport/2023q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "b0c8968c6646aa35f81be339395a2e18782ae03f62793fbd59961aa3fe7049f1",
+        "nport/2023q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "3fbc9affef4b48c23571d7d06f74ebade13448baf500e93af719cdf6e8d46cc2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2024q1_nport.zip",
+      "files": {
+        "nport/2024q1_nport/SUBMISSION.tsv": "3b5ab36246125c9562a2337e7ce911ddeae4b4310f56674dcc0389c81bef0b0d",
+        "nport/2024q1_nport/FUND_REPORTED_INFO.tsv": "99aa0f1c3f4d8a8cf859e711a634b0fbb0e6b80d8502526ddc01a9002ddbc0d5",
+        "nport/2024q1_nport/MONTHLY_TOTAL_RETURN.tsv": "78c90d34b962824ea778d99a4cc7948c2fc3f3bee701471e772e17e44cbd4dbc",
+        "nport/2024q1_nport/FUND_REPORTED_HOLDING.tsv": "6d1860d09aa16fad3bc41ff7ff92c38cf4b8d548eb75800b14b8d2ebbefdd4eb",
+        "nport/2024q1_nport/IDENTIFIERS.tsv": "7ee747ac8e9568d3298cae6f9148b69344d7dd36a51c2abda317585fa459080b",
+        "nport/2024q1_nport/DEBT_SECURITY.tsv": "7c2bb262366f087d5600d89e5e56e7bae4c10472d8758fb6e41eab29bc8e86b3",
+        "nport/2024q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "525e9622ad5b43e123343da4b9c44e6dfa8da3376d8e45603ad15c2a104e1b96",
+        "nport/2024q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "865781e37110072b17175f1bf41b707733a46e21dc916f1e848f3a74e6cef577"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2024q2_nport.zip",
+      "files": {
+        "nport/2024q2_nport/SUBMISSION.tsv": "db894646f733b160e7260b7ef37a9a397d3f9b31e2da0351e53ae125684e62ad",
+        "nport/2024q2_nport/FUND_REPORTED_INFO.tsv": "47393b1bff279d2b71fc6562e732782e6096d748b020360612812d83a9cdffe0",
+        "nport/2024q2_nport/MONTHLY_TOTAL_RETURN.tsv": "3005be3e8e2e95fab60a42ce91d139acd420468bfd307a6b0a22417c8b2fa9b5",
+        "nport/2024q2_nport/FUND_REPORTED_HOLDING.tsv": "1dc02b4ff687e4de8219773b1a8b78c1dfc4126a90a8d812fed54fa7087f98a3",
+        "nport/2024q2_nport/IDENTIFIERS.tsv": "b385ebf3ccb85d72dd5f6eb4e277441a0c9bdf79e6b4cf52fc660a0e6bd1104e",
+        "nport/2024q2_nport/DEBT_SECURITY.tsv": "10232f450076b2745616ae742e8639ae28f26b0ee4fd3e04c1b81f07cfc5211a",
+        "nport/2024q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "0ccf76a518a2a30a9ded0f2318ea702a0714ae14127435fc782b02f4aeac8b14",
+        "nport/2024q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "2077dc47d9fdb5b7cfaeda632930adcf08345c03eaf898465aea6727367d9847"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2024q3_nport.zip",
+      "files": {
+        "nport/2024q3_nport/SUBMISSION.tsv": "7a57c3c0796cd10f2805c00074c4ed79ab2189ff27c1dcbd50ba285ae5e82345",
+        "nport/2024q3_nport/FUND_REPORTED_INFO.tsv": "84d019f8d92460b9110a4b3f5fc9a8f72557a26f9c952a7974ab99b54dd24014",
+        "nport/2024q3_nport/MONTHLY_TOTAL_RETURN.tsv": "aeac208a447de397d6b9d13e801cb51d020dee1eafd11511e087d3436fd3b0f4",
+        "nport/2024q3_nport/FUND_REPORTED_HOLDING.tsv": "cb638cf993370903b2003fcd3e786951a22f499b3d8cde697bea8805a53015da",
+        "nport/2024q3_nport/IDENTIFIERS.tsv": "d7babcfc2b1c33be159cc82ebf12871350e44d3af70c22d634b4d3776f011c66",
+        "nport/2024q3_nport/DEBT_SECURITY.tsv": "30ba358b3f5c8b8a27b01adadfbebe6a0b84afb96f890b4a96c6a13f958d1aec",
+        "nport/2024q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "800c21601c45107b286d238c7fce8f41bbfa4a36c2254e116bbd315c64e1a761",
+        "nport/2024q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "cf3c73d8d204eb96056208c840b3ca7d815c234675c09e9887afccff8abf2b4e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2024q4_nport.zip",
+      "files": {
+        "nport/2024q4_nport/SUBMISSION.tsv": "64abf2845d58fa7040377a82046b0872c064b9446b1455cca5e521336da41c9e",
+        "nport/2024q4_nport/FUND_REPORTED_INFO.tsv": "1ed470b2ad51e8982473b4145d26bb63fbb36b54d72eff464a35b0f5d39b966d",
+        "nport/2024q4_nport/MONTHLY_TOTAL_RETURN.tsv": "fe5b3625cfe9379eeb6aaa126f7c02d794a72ad623d7fe762c7d396e86c969b7",
+        "nport/2024q4_nport/FUND_REPORTED_HOLDING.tsv": "76fd911f2b850d4058c5fde3854e0906f3030c99c3f2e1a0a4968d79f4aaa11b",
+        "nport/2024q4_nport/IDENTIFIERS.tsv": "6158fef93528df2a3325f19f7b82a9ebbc6652ff76c57601201a653355b79b6f",
+        "nport/2024q4_nport/DEBT_SECURITY.tsv": "8d055731d26bb80447c03636aff070572a58ce906cdce965daadbfa78ff9520a",
+        "nport/2024q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "2bec8862f1fd09de27f242e3212d80487d20ab241d39b3abac7d1191d079c49e",
+        "nport/2024q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "f0b599857d3890077b7b338fe9d8b59e4568d65d2194a16cee9ac71e3941be79"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2025q1_nport.zip",
+      "files": {
+        "nport/2025q1_nport/SUBMISSION.tsv": "3bfefb2a75d0c39bb7e95d1e36f9d7b2268b288dbd853a805c0f2d38a2a6be69",
+        "nport/2025q1_nport/FUND_REPORTED_INFO.tsv": "11f827dac45c9be209af3db159c075609740bfba885492441e8a0809a18f82f0",
+        "nport/2025q1_nport/MONTHLY_TOTAL_RETURN.tsv": "c1fe254d60987546ea47f334d901ce8180ec397eb2458d9e0f71429d44b05cff",
+        "nport/2025q1_nport/FUND_REPORTED_HOLDING.tsv": "d35c29c31e2c7eaed4995bbb07e5fe72b061e66372d211ffe9e28eb24d419bc5",
+        "nport/2025q1_nport/IDENTIFIERS.tsv": "a5ba2c326f8cd47838ce1d8dd5dd288ec0c70bff6ddb96d3c632666d9dbc160b",
+        "nport/2025q1_nport/DEBT_SECURITY.tsv": "5a51a6e06687df14302f85102c900a851256c1ef4f8957ae374e520bd03bdef0",
+        "nport/2025q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "220d614f163693bd5331598b3b38b2d26c39d894dc94410619f0650291234861",
+        "nport/2025q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "feee23102d0644e6b2a0e48fcd56fe96d77fc405c3e7a4e9ccb4e7b368588200"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2025q2_nport.zip",
+      "files": {
+        "nport/2025q2_nport/SUBMISSION.tsv": "185d475140f6418f280590ed1bd05f48cae6f3c73ab1ecebbc54f553d7973abb",
+        "nport/2025q2_nport/FUND_REPORTED_INFO.tsv": "56800efb17e6bf935722efaa6be799b9b4a8cf771a7e83c40f17ad21ef47aa8e",
+        "nport/2025q2_nport/MONTHLY_TOTAL_RETURN.tsv": "976eaa39e3b6c52b91f673ac4df8ffd1a19252df9f43e24970fdc2497ae3e2df",
+        "nport/2025q2_nport/FUND_REPORTED_HOLDING.tsv": "747d55c2d2546055385f49160001c007a921e26fac2b3e5b50c00fb8f19b51e5",
+        "nport/2025q2_nport/IDENTIFIERS.tsv": "bc381ce92cefb5cd3409b2f4d112033585a7aa430134ed0b8be330dcb9934f8e",
+        "nport/2025q2_nport/DEBT_SECURITY.tsv": "88e81f6c9c8523aedad5dc726b23ea9ae7f9a9ecaad38b5838297f9c328b7d16",
+        "nport/2025q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "8d7250c891b586c5323b63381555170b17719662c4a92fb5f5ed82fe3d1a4671",
+        "nport/2025q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "673e3409932f91c7df17d6cb8babd8bebc23df5cd47e047f20a8aee1c598dfa2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2025q3_nport.zip",
+      "files": {
+        "nport/2025q3_nport/SUBMISSION.tsv": "c9cb13bc469d00fe7b0a36947b278e52c15000a00a8d6beb24b683525ee817bb",
+        "nport/2025q3_nport/FUND_REPORTED_INFO.tsv": "bc2c94091e338fd61879c3c049b0c7932798661c2d1e3fa24861bf79c051839a",
+        "nport/2025q3_nport/MONTHLY_TOTAL_RETURN.tsv": "371fd8c43ee85624bbe4a342b3b6e761eedccdcc4161235238719051d4375890",
+        "nport/2025q3_nport/FUND_REPORTED_HOLDING.tsv": "5935f814dafbdbf33048cfaa6091ab7788568bb2982976e339074a32665b1f98",
+        "nport/2025q3_nport/IDENTIFIERS.tsv": "29271e5b232bcef008d599558abdf1588f54ef57ecbd59cfdfa110137734843b",
+        "nport/2025q3_nport/DEBT_SECURITY.tsv": "39ea94ee2e4aae208c86f078587338c0964d5ac27a491330091181fb132e1086",
+        "nport/2025q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "d820ac2873268e3996ce5042e5253fa7da32f259ae434f6d362287454d94ea8b",
+        "nport/2025q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "d985fc3abc37ed3ef79e3e220ca84b3f34b29228fc30ac690ebd24852f175e85"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2025q4_nport.zip",
+      "files": {
+        "nport/2025q4_nport/SUBMISSION.tsv": "07ba04f7f143f9630f891de667d549462672d0fc359c5a7258f044492855f727",
+        "nport/2025q4_nport/FUND_REPORTED_INFO.tsv": "3e44a2e58cf606c04e1646a7c76ed6c0148a32a501cd2794dedaecd592f26fa0",
+        "nport/2025q4_nport/MONTHLY_TOTAL_RETURN.tsv": "3d04cffdfdb8e96eb98227912d03bdba418738b63b68b7fcf10655d44a6b4573",
+        "nport/2025q4_nport/FUND_REPORTED_HOLDING.tsv": "67cf1b735c657621a5a9ed7cc801a716d22164a82caf2c18a8a42d4ad9b91ef6",
+        "nport/2025q4_nport/IDENTIFIERS.tsv": "09d248cc2d89599ccd5b0e7b71aa6e761dd45935da0bef1f1622b06f85e5ae90",
+        "nport/2025q4_nport/DEBT_SECURITY.tsv": "aedd7954637fd70048435852172fc34f3b7633294e5a76a71d17c31299cf3f2c",
+        "nport/2025q4_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "af0fede4ad8cf5bd22e5d40a2a9d526b6184c5760644e24f273743aed4d924da",
+        "nport/2025q4_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "0acbb9e2380772db2c960f304cc6fdd568d278bc0c3c0775b7ed99b009ff247b"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2026q1_nport.zip",
+      "files": {
+        "nport/2026q1_nport/SUBMISSION.tsv": "880e0534ea420e44c4ff5ffe88667b6ce5dc3f2d932f32df2a32239b8d05fa30",
+        "nport/2026q1_nport/FUND_REPORTED_INFO.tsv": "eecd067221f06e4ba84389475fafb4a0f7accf84bea501f03e5e6628aed4c803",
+        "nport/2026q1_nport/MONTHLY_TOTAL_RETURN.tsv": "fbfcd74fd441fead19fcdeb658da598fe9b0ee81190d34659309d9d9db307ed1",
+        "nport/2026q1_nport/FUND_REPORTED_HOLDING.tsv": "56891f0b291f421826d511c8d2ace1227295ec0080bd3abdb6fb0dbb702e9175",
+        "nport/2026q1_nport/IDENTIFIERS.tsv": "2cfdf71eee11e855c526c625fe8da96992813e5a910bcf2d54048d755d58ff65",
+        "nport/2026q1_nport/DEBT_SECURITY.tsv": "75e38ae9902fa7dd923253d9722e5b82e723f12571f04ae39c3c27d71706a7ef",
+        "nport/2026q1_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "6143b6a8f42daed69f4d0ae707d698ceafcb78f3bc089e4abeb3ffdf24983b2c",
+        "nport/2026q1_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "390037c08bf4cff684db9b583d667e66bc7a32d2e34d200f2516498cb3e7ffcc"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2026q2_nport.zip",
+      "files": {
+        "nport/2026q2_nport/SUBMISSION.tsv": "2bb0f3a07ab20278d628181218ea084f7a684b441a2504d31807908ed7212e14",
+        "nport/2026q2_nport/FUND_REPORTED_INFO.tsv": "ccb6dfda58ba7119b7d01af5eb1e13f9084a64b48d589ebb8d77fbeca00c7052",
+        "nport/2026q2_nport/MONTHLY_TOTAL_RETURN.tsv": "f444b56dc73540255e68b130087fdcedf4282e8ca3740ef692625090f4355bd5",
+        "nport/2026q2_nport/FUND_REPORTED_HOLDING.tsv": "30b186daed1fa676da2cc09637ab5e6a37ffe8a2f3a100498dc0c4f53ea220bf",
+        "nport/2026q2_nport/IDENTIFIERS.tsv": "9a4a8a9784469830bc10ba7c2421e41f72753c364020ba91354e5ec3b3d8c3ea",
+        "nport/2026q2_nport/DEBT_SECURITY.tsv": "e4cb1fe913d0f883ff7ca3b4f9c4be0a664fb12526ffe21764a68d125308ba52",
+        "nport/2026q2_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "a63ff3d047b68dc10d995fcaa24058221f7e5f1a39a443c68e6d9ebe1b803d08",
+        "nport/2026q2_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "032de5f552155020db25aac70322b11b25434364052325105ac29708fbfb6077"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-port-data-sets/2026q3_nport.zip",
+      "files": {
+        "nport/2026q3_nport/SUBMISSION.tsv": "de57ec9567b3dcd930d89c0edb8b4d509420ec0c4f58bf8432375c4a6268506d",
+        "nport/2026q3_nport/FUND_REPORTED_INFO.tsv": "610e73b607206156107f635bcdcde1e49df27de4962bb6dd5143fd766e36ef55",
+        "nport/2026q3_nport/MONTHLY_TOTAL_RETURN.tsv": "5dd3d5633273bd87234453403cd0775599960564ce618349fe39a28ef67d22cd",
+        "nport/2026q3_nport/FUND_REPORTED_HOLDING.tsv": "c5145169552c814a4d775617c0883e1ced8697fc68d08ec3972342e3205ccfaa",
+        "nport/2026q3_nport/IDENTIFIERS.tsv": "877c9b38ae1691aeb735382c3a48e2e076f97f85ef650559fd3df73c6168c948",
+        "nport/2026q3_nport/DEBT_SECURITY.tsv": "812c7769d50b12b0373e8d9941aa675d4ae5809bd66e5cfadb824a7c1c5768fa",
+        "nport/2026q3_nport/FUT_FWD_NONFOREIGNCUR_CONTRACT.tsv": "b09dcfe57d0e9e9228c5f65f6772103c55a9adbe051a71de02c3d60b1c6c0cec",
+        "nport/2026q3_nport/NONFOREIGN_EXCHANGE_SWAP.tsv": "ea12fc6042ebd67b4a5e0ff90cd907055c4d3ce027f991f9156453ebe3518f44"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2018q3_ncen.zip",
+      "files": {
+        "ncen/2018q3_ncen/SUBMISSION.tsv": "a6d65be4324f46dc9bda38c3efc5efceb5acde0c94f1db42944d2f53a8dc02f0",
+        "ncen/2018q3_ncen/FUND_REPORTED_INFO.tsv": "91997e7612598ac77377689d89fe14de6f37c1cad074666199012c4e289915a0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2018q4_ncen.zip",
+      "files": {
+        "ncen/2018q4_ncen/SUBMISSION.tsv": "a3b82b8d2fe85b7362f3cdead4a47fabb0844bc89fe7c60cb5bdea57ec972af7",
+        "ncen/2018q4_ncen/FUND_REPORTED_INFO.tsv": "329eef5aa555750f5f8a20cb8d3fe6072f4cf84c9af18bdc3393c10620c50e61"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2019q1_ncen.zip",
+      "files": {
+        "ncen/2019q1_ncen/SUBMISSION.tsv": "f0c0073766072ffb51d6a80daac52e4f70507cc48d17027a6ae35930597ea225",
+        "ncen/2019q1_ncen/FUND_REPORTED_INFO.tsv": "e338fc10435342c694e960f75b34bbcad092552ccdb8e2bc8051dc3f0a68fa40"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2019q2_ncen.zip",
+      "files": {
+        "ncen/2019q2_ncen/SUBMISSION.tsv": "22c34bd20c81623021d2303368edf97ee0cfb3fe563cd9221f6b89866af71963",
+        "ncen/2019q2_ncen/FUND_REPORTED_INFO.tsv": "51089dc80dd3b38221fd89273c68afd82e4630716c450e60de45767f7589667d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2019q3_ncen.zip",
+      "files": {
+        "ncen/2019q3_ncen/SUBMISSION.tsv": "80ac9ecb5e01050159ffb9c24ae7af7963ebbb24489eff43ccb8504227ee6752",
+        "ncen/2019q3_ncen/FUND_REPORTED_INFO.tsv": "310b4a9cc5476b43c90d5f0f27a5ac89fbd27a75044e60136710bf8845bafb4e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2019q4_ncen.zip",
+      "files": {
+        "ncen/2019q4_ncen/SUBMISSION.tsv": "da8cc647dd11e4812aa1239b941a3d3c00fd402a498bc4c272ccdee20a0a7304",
+        "ncen/2019q4_ncen/FUND_REPORTED_INFO.tsv": "85e5f6d5233ea4a68b016d5a63d5041a1253991c7b06033dc8962651e39c5b29"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2020q1_ncen.zip",
+      "files": {
+        "ncen/2020q1_ncen/SUBMISSION.tsv": "10b2905768504d23f5b06dd36e9c24c6c36b752c285842b3cb5c2427bf9d4058",
+        "ncen/2020q1_ncen/FUND_REPORTED_INFO.tsv": "15cc5ba134e2746df762d440ad524d6cf60eb089f984348747de12a155b6a12c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2020q2_ncen.zip",
+      "files": {
+        "ncen/2020q2_ncen/SUBMISSION.tsv": "f4983800d8d7c297eab504dda29a0740541ffee3681729d45d0fea31f85ffe51",
+        "ncen/2020q2_ncen/FUND_REPORTED_INFO.tsv": "d21d414ef201ff9794d7c9d4c8cd4bab8d04d2d05fbed034ee4bda5a88283d7e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2020q3_ncen.zip",
+      "files": {
+        "ncen/2020q3_ncen/SUBMISSION.tsv": "f0141ab2ecdad46dd19c7124e0603cfdab0239f54757afb1ad4584c68163f700",
+        "ncen/2020q3_ncen/FUND_REPORTED_INFO.tsv": "57115a68e799d1bdd1739ebaba68f8f5e35ad4b175dbb0af78652ecb79f1a3d9"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2020q4_ncen.zip",
+      "files": {
+        "ncen/2020q4_ncen/SUBMISSION.tsv": "32a515349edc0e28ce990c46c27f1151f8423a9e4548bd20c996380615182555",
+        "ncen/2020q4_ncen/FUND_REPORTED_INFO.tsv": "a3327bbdadb11cad07d384e0db4769dcf85934cb45c69b108c9b804e5d495ebf"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2021q1_ncen.zip",
+      "files": {
+        "ncen/2021q1_ncen/SUBMISSION.tsv": "8ae7741c501b5bb85c95f7d539263209e8ed5e8dc7ade48e8d31af0bef1de5f4",
+        "ncen/2021q1_ncen/FUND_REPORTED_INFO.tsv": "ac5880a94fdd15b8e079225abefcf8390e8de38b59d29f8e4b816cbccae09ca2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2021q2_ncen.zip",
+      "files": {
+        "ncen/2021q2_ncen/SUBMISSION.tsv": "34241c3c5fb8a0cb75740386cf1f7d0c5cc033b2bfad0b2c1cd60401560b117a",
+        "ncen/2021q2_ncen/FUND_REPORTED_INFO.tsv": "8ca0e5d3e24fa940ddca5c166e26b4ef4a9b540f1d7b2b737466774cd6f240b8"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2021q3_ncen.zip",
+      "files": {
+        "ncen/2021q3_ncen/SUBMISSION.tsv": "0a7d28d6c4a4ff0957df07c611683eedf79939c6382e6067e87de7d41fcb8e3c",
+        "ncen/2021q3_ncen/FUND_REPORTED_INFO.tsv": "7cba0e1c33ad36d712cebbb87e5fea52a554c39b91793a7287b8904b31ac94c3"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2021q4_ncen.zip",
+      "files": {
+        "ncen/2021q4_ncen/SUBMISSION.tsv": "eb8547a794eb763f7a38585e0a20d8beea55fcf227fac3b81dab6944d3ec9105",
+        "ncen/2021q4_ncen/FUND_REPORTED_INFO.tsv": "b4f9ebe0044db3723a4216f7cbeab8100f8c3724866d0cbaa011591b19fe2956"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2022q1_ncen.zip",
+      "files": {
+        "ncen/2022q1_ncen/SUBMISSION.tsv": "17059cd0ab0652d8f73e32214eec751a7ccd3785e6c017fb16e454fcc345c29d",
+        "ncen/2022q1_ncen/FUND_REPORTED_INFO.tsv": "56d81241696cde88e078d1c3b21f263e1a3abfb7fabe0d53ea48927046d2f756"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2022q2_ncen.zip",
+      "files": {
+        "ncen/2022q2_ncen/SUBMISSION.tsv": "b9e5c5fd3d4e8e2933e884d09579fb6daf52d073c1bba67d608dc45e26fbcc87",
+        "ncen/2022q2_ncen/FUND_REPORTED_INFO.tsv": "69192e69a084ec958a43feb099dbab4be051b11703687572228e1515ed533e9e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2022q3_ncen.zip",
+      "files": {
+        "ncen/2022q3_ncen/SUBMISSION.tsv": "e6608838a3c57323d75e4a7b2cbc7b81612b924353355362b8b8277e475bded2",
+        "ncen/2022q3_ncen/FUND_REPORTED_INFO.tsv": "293b821be11c5ffd9f196510b9b817157d782711e0f290db40d47a291e465d01"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2022q4_ncen.zip",
+      "files": {
+        "ncen/2022q4_ncen/SUBMISSION.tsv": "65294654a8f120ff739f40fc373fa7d6b95546ddd0faeb0293dabc738ad319e2",
+        "ncen/2022q4_ncen/FUND_REPORTED_INFO.tsv": "dd7dbe8479fa0281504153af0e641415513002f8057fe39998a07d6101896adb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2023q1_ncen.zip",
+      "files": {
+        "ncen/2023q1_ncen/SUBMISSION.tsv": "0c76cb5d0a43b05bed672ded972fb9a2215b162d59c94c06a0a05be4420fe4d9",
+        "ncen/2023q1_ncen/FUND_REPORTED_INFO.tsv": "e09a768613581be10a44c0dd3358b5647369b42bd1da5db8adc0a48828399c0a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2023q2_ncen.zip",
+      "files": {
+        "ncen/2023q2_ncen/SUBMISSION.tsv": "99b3a411f9bccd3646ea89fd6f1e313a5a3c8f88073a878ba039881aa338d554",
+        "ncen/2023q2_ncen/FUND_REPORTED_INFO.tsv": "722dec5ad92a4e1dfb7514896d8c3123a6cdacf36206058be94e5e1a51932055"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2023q3_ncen.zip",
+      "files": {
+        "ncen/2023q3_ncen/SUBMISSION.tsv": "d90b75b89557ddc5e1901e121048a172b619062d4b74f833cc8ef0aeab680469",
+        "ncen/2023q3_ncen/FUND_REPORTED_INFO.tsv": "e835ce88429781306c8fc5fc395a802916dd2f10cfe2ccbad35412430da93eff"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2023q4_ncen.zip",
+      "files": {
+        "ncen/2023q4_ncen/SUBMISSION.tsv": "e47b39e41e48773d579311d285a5dcde58cc025c38eda3171c9450e705684b00",
+        "ncen/2023q4_ncen/FUND_REPORTED_INFO.tsv": "d1863e480f15403889d6888a0539e27cb5c42d60a9525192488b0a95559c7db6"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2024q1_ncen_0.zip",
+      "files": {
+        "ncen/2024q1_ncen_0/SUBMISSION.tsv": "5c458d291844c14935594914d4b005ec41912f352f6f99af0ea6284a36d8cd9f",
+        "ncen/2024q1_ncen_0/FUND_REPORTED_INFO.tsv": "cf6f27843c5d3130aece311a9edbbb0ea692f6a2a97dae82929643e039a451cb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2024q2_ncen_0.zip",
+      "files": {
+        "ncen/2024q2_ncen_0/SUBMISSION.tsv": "4a84792b01f5460a62e029bd1196948091a813975a32fe078af666e0569f20e1",
+        "ncen/2024q2_ncen_0/FUND_REPORTED_INFO.tsv": "aa8e367bb4d114b004a81a3b8a9d581f87edbbf7b86f912dc556326f88d640b2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2024q3_ncen_0.zip",
+      "files": {
+        "ncen/2024q3_ncen_0/SUBMISSION.tsv": "450da292e28aa7fb12275258e4f4c958bbed13684de1a185193685f01c1eac45",
+        "ncen/2024q3_ncen_0/FUND_REPORTED_INFO.tsv": "9ad3d96540a416064457ba53a9a1e6fde5b4cc0cb13f9ee6a1b3a42f04b24ed2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2024q4_ncen_0.zip",
+      "files": {
+        "ncen/2024q4_ncen_0/SUBMISSION.tsv": "0e4871a686ca6650f607d9a81fd5618aa296735f0b5c7e7f29d6a1e12a746a27",
+        "ncen/2024q4_ncen_0/FUND_REPORTED_INFO.tsv": "887ed7f01305dc04f8a87d808f5fbfa001538ff483a690478ae19eb2c83c1c75"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2025q1_ncen_0.zip",
+      "files": {
+        "ncen/2025q1_ncen_0/SUBMISSION.tsv": "7579c0da43eb560aa7cbb68105daa0d145b9d909bcced12f9cdcf60e92bbca80",
+        "ncen/2025q1_ncen_0/FUND_REPORTED_INFO.tsv": "3c6a16a693374200d9814444bd3f43e9435a01c8d812825e17f4349356cd858f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2025q2_ncen_0.zip",
+      "files": {
+        "ncen/2025q2_ncen_0/SUBMISSION.tsv": "1dd0ecf3abc377a001c99a7d380767810b683b65236c5be8a0e50e65229ceb5b",
+        "ncen/2025q2_ncen_0/FUND_REPORTED_INFO.tsv": "4f60cf8e9d0586f58a0e5f7cb62a1ef4e876ff85f9d74e00cc0fd29a0886dab0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2025q3_ncen.zip",
+      "files": {
+        "ncen/2025q3_ncen/SUBMISSION.tsv": "a9472c50a62795ad329df21bf11f7c523c8cd0f9d4fd8025e138444d5c5785b3",
+        "ncen/2025q3_ncen/FUND_REPORTED_INFO.tsv": "f9da2e950968c6f3bb1347467c84481ea326c43764f51378c28380f79b9751a1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2025q4_ncen.zip",
+      "files": {
+        "ncen/2025q4_ncen/SUBMISSION.tsv": "25a6b5ba4f0899962caa42a29de2a23166dc2271d117baec52163e09bf9f2685",
+        "ncen/2025q4_ncen/FUND_REPORTED_INFO.tsv": "d6c23cbb23b1480cec5403cf25f4fdc373286f84824e41a80978eb158b9e0847"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2026q1_ncen.zip",
+      "files": {
+        "ncen/2026q1_ncen/SUBMISSION.tsv": "38bc16a008145deeb8a97578e38fabb20eca892e7904c45bfe2f7a0ba3fa6df3",
+        "ncen/2026q1_ncen/FUND_REPORTED_INFO.tsv": "54e649df32105803c2e406d09975a2fee9a09bf72126868238fead197badaad5"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2026q2_ncen.zip",
+      "files": {
+        "ncen/2026q2_ncen/SUBMISSION.tsv": "28f39f58aa24d52c982651ce184b14a1a30815ab5a1529c921b37c2dd9a6f8db",
+        "ncen/2026q2_ncen/FUND_REPORTED_INFO.tsv": "d57b791aca3109f87be0ab6ddc4ce5386ca00c8fd40b919339c6652d5a9f7067"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-cen-data-sets/2026q3_ncen.zip",
+      "files": {
+        "ncen/2026q3_ncen/SUBMISSION.tsv": "dded3484203526cf5de4f6b77d7b3aa08f2a626597de5247f2f5f3166e00621e",
+        "ncen/2026q3_ncen/FUND_REPORTED_INFO.tsv": "37c204c965acab7ea5fef5637517fb21ddbb892a6ed61999454aff935942c571"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2010q4_nmfp.zip",
+      "files": {
+        "n-mfp/2010q4_nmfp/NMFP_SUBMISSION.tsv": "a6230a68a1738c3bef873a6e246ef9c1b351bd5e1b384cfd3524a0cd8d0e513b"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2011q1_nmfp.zip",
+      "files": {
+        "n-mfp/2011q1_nmfp/NMFP_SUBMISSION.tsv": "24c1c2b92c8ede6aa07161efe0b975d1ca480b013ae065203dc4c40bb4c0b27f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2011q2_nmfp.zip",
+      "files": {
+        "n-mfp/2011q2_nmfp/NMFP_SUBMISSION.tsv": "6194d7dd3281aeea61fc8a4484d8f2f8b535b7131a6befc6479d75465d32439f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2011q3_nmfp.zip",
+      "files": {
+        "n-mfp/2011q3_nmfp/NMFP_SUBMISSION.tsv": "623d9f764f8c36bbabd5d6929135be0a12668b2931504a00143d9d6242d01994"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2011q4_nmfp.zip",
+      "files": {
+        "n-mfp/2011q4_nmfp/NMFP_SUBMISSION.tsv": "cf4d8801c595897a1317570afd6564f46e7dfb4a8d24e01da25e93c165566237"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2012q1_nmfp.zip",
+      "files": {
+        "n-mfp/2012q1_nmfp/NMFP_SUBMISSION.tsv": "e235176f61c758eef0b47513a4924d0265e38404c54d99a5e8ed6f70df0e324c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2012q2_nmfp.zip",
+      "files": {
+        "n-mfp/2012q2_nmfp/NMFP_SUBMISSION.tsv": "ba4b279c04fc0973d6d315873b99e4806caf9f71e090f41efb137c2fdf924c1a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2012q3_nmfp.zip",
+      "files": {
+        "n-mfp/2012q3_nmfp/NMFP_SUBMISSION.tsv": "8b9438e70808f171928910ea6d680057e75646cb5fd3e6a577e1e4e153685755"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2012q4_nmfp.zip",
+      "files": {
+        "n-mfp/2012q4_nmfp/NMFP_SUBMISSION.tsv": "d549387441f085768df8d4593e0ae8e4e34be2b756c335c64c69b071a31812cc"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2013q1_nmfp.zip",
+      "files": {
+        "n-mfp/2013q1_nmfp/NMFP_SUBMISSION.tsv": "62fd0e789eb22e11e768d0bece0acd6d8019fca0d2c44623e55e719e36c5c11f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2013q2_nmfp.zip",
+      "files": {
+        "n-mfp/2013q2_nmfp/NMFP_SUBMISSION.tsv": "8b9d26d3a9d0dd33a80e1f4bb09b0919bc24ce2a0d7b7588e82bc9df06045ca0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2013q3_nmfp.zip",
+      "files": {
+        "n-mfp/2013q3_nmfp/NMFP_SUBMISSION.tsv": "09e908cf4112def0db732984e3fc188194fb2eb9af4848b9534d7ec68f1142fe"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2013q4_nmfp.zip",
+      "files": {
+        "n-mfp/2013q4_nmfp/NMFP_SUBMISSION.tsv": "851e26352388102162bb807d4a35705373ca6a55ad46e7e22b295b03d8d673f1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2014q1_nmfp.zip",
+      "files": {
+        "n-mfp/2014q1_nmfp/NMFP_SUBMISSION.tsv": "c472948ee0489cf537272365893d832978c5f4fc3639c8456d8bbca450a5f819"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2014q2_nmfp.zip",
+      "files": {
+        "n-mfp/2014q2_nmfp/NMFP_SUBMISSION.tsv": "3f31966f5202f5dd8eab2fc638409af3588c67f3f00c195695c60956fc69c2da"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2014q3_nmfp.zip",
+      "files": {
+        "n-mfp/2014q3_nmfp/NMFP_SUBMISSION.tsv": "932a364d88dcd6462ed26e5bff7bba4b8217e1810c57201c02b113995f3ddfb9"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2014q4_nmfp.zip",
+      "files": {
+        "n-mfp/2014q4_nmfp/NMFP_SUBMISSION.tsv": "4627bbdcc4f38db335e912b61c5ddf1622c9a1c001f2041d1f9be109722db83d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2015q1_nmfp.zip",
+      "files": {
+        "n-mfp/2015q1_nmfp/NMFP_SUBMISSION.tsv": "c0056b65a997fb697d1cc156cc4b80c9d7becce45b17d24bee9913a006d83462"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2015q2_nmfp.zip",
+      "files": {
+        "n-mfp/2015q2_nmfp/NMFP_SUBMISSION.tsv": "07dbd2628fb833db36b4f64ba79186b09f6b1b4dccf01cf968e84df45e3762c9"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2015q3_nmfp.zip",
+      "files": {
+        "n-mfp/2015q3_nmfp/NMFP_SUBMISSION.tsv": "f30da442591f1429c805a2daf2e0f5d5143fba8141c7cc9252797a22395ec310"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2015q4_nmfp.zip",
+      "files": {
+        "n-mfp/2015q4_nmfp/NMFP_SUBMISSION.tsv": "1c3354fca15d37419862e5651a6809e513587fcfda03e8468ee170e1847296f1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2016q1_nmfp.zip",
+      "files": {
+        "n-mfp/2016q1_nmfp/NMFP_SUBMISSION.tsv": "9c88e12620702bd2d69b6fee9075fc085c67303d15ce40a6a3c5b65d375d1b66"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2016q2_nmfp.zip",
+      "files": {
+        "n-mfp/2016q2_nmfp/NMFP_SUBMISSION.tsv": "e9cfbfb358d3e94c58372a1c3dddf6580d781d66a6ae832e5667471d30ee22bd"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2016q3_nmfp.zip",
+      "files": {
+        "n-mfp/2016q3_nmfp/NMFP_SUBMISSION.tsv": "6ba06d4be31a2cc16b99815522bcd64ee811078bea30dd6f66fa81b003702109"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2016q4_nmfp.zip",
+      "files": {
+        "n-mfp/2016q4_nmfp/NMFP_SUBMISSION.tsv": "35bc1a5e378d0aba5580aab689ee318f2f57982d8794a77baa6f249d62a379f7"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2017q1_nmfp.zip",
+      "files": {
+        "n-mfp/2017q1_nmfp/NMFP_SUBMISSION.tsv": "b2dcdce9854ef2ca63fc1748451c2d66fc9fdcffe587370b3ed05afc735393fa"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2017q2_nmfp.zip",
+      "files": {
+        "n-mfp/2017q2_nmfp/NMFP_SUBMISSION.tsv": "9fcb6642c9a06cfcc10d9ffd00410bba127d787902c9192361ffbb427a05bc21"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2017q3_nmfp.zip",
+      "files": {
+        "n-mfp/2017q3_nmfp/NMFP_SUBMISSION.tsv": "1d4523417e6e9e280959fdc297d2d587fa86604f2c744d0b9adc75a3f52dc2a0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2017q4_nmfp.zip",
+      "files": {
+        "n-mfp/2017q4_nmfp/NMFP_SUBMISSION.tsv": "969d73f501a4c4f6e755589b3eaca848e4d696079fb920351600663d32cf3565"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2018q1_nmfp.zip",
+      "files": {
+        "n-mfp/2018q1_nmfp/NMFP_SUBMISSION.tsv": "7b7ff1b9479cdf99cc896655b90c3671e30f834edeeaa462bd10ec7768019f92"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2018q2_nmfp.zip",
+      "files": {
+        "n-mfp/2018q2_nmfp/NMFP_SUBMISSION.tsv": "e901ee7a21ba039a0cf2660b358bb9fbf44f08af01718f9df19a86101def4566"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2018q3_nmfp.zip",
+      "files": {
+        "n-mfp/2018q3_nmfp/NMFP_SUBMISSION.tsv": "b25a803732334facd3e187b8887e1e89d7107d4f767a80cce3926bbc4d120a81"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2018q4_nmfp.zip",
+      "files": {
+        "n-mfp/2018q4_nmfp/NMFP_SUBMISSION.tsv": "ff2eafe79243a106c9a57f0344c758ff693db00110333bf5c081198464b9c668"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2019q1_nmfp.zip",
+      "files": {
+        "n-mfp/2019q1_nmfp/NMFP_SUBMISSION.tsv": "b4e0a474c6d0c4c70604aba737caebff249ef6b957fd6f62d7c646405874bd00"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2019q2_nmfp.zip",
+      "files": {
+        "n-mfp/2019q2_nmfp/NMFP_SUBMISSION.tsv": "6c3bb86bc34a40d26f090d3673cdde3d0f260408da0aae841c06b65fa9005fc3"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2019q3_nmfp.zip",
+      "files": {
+        "n-mfp/2019q3_nmfp/NMFP_SUBMISSION.tsv": "ced2096d0fb6039900810978285a85d63799cb3268368156f8bb33545860a3cb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2019q4_nmfp.zip",
+      "files": {
+        "n-mfp/2019q4_nmfp/NMFP_SUBMISSION.tsv": "6d20636d2a005155365a13ed22fb9dd68a2c6c4d98ffe3dd60be92065273a4f7"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2020q1_nmfp.zip",
+      "files": {
+        "n-mfp/2020q1_nmfp/NMFP_SUBMISSION.tsv": "c91c87775cf5e020e266b3b1e9c077bb27bb6973934f1ed66489d4a8cb064ac3"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2020q2_nmfp.zip",
+      "files": {
+        "n-mfp/2020q2_nmfp/NMFP_SUBMISSION.tsv": "a178121e2651305dd39b0a52edfac696db5162a81304bd8712f6270f5558e3c1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2020q3_nmfp.zip",
+      "files": {
+        "n-mfp/2020q3_nmfp/NMFP_SUBMISSION.tsv": "7456d96962ff7760c470c26905bcafcc7bbc7e0c75cac26153389a298c42189e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2020q4_nmfp.zip",
+      "files": {
+        "n-mfp/2020q4_nmfp/NMFP_SUBMISSION.tsv": "9d380647a168c4feb63169e5cbeb9efdf45e7709e3d4688ecb54b8ea1813d54d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2021q1_nmfp.zip",
+      "files": {
+        "n-mfp/2021q1_nmfp/NMFP_SUBMISSION.tsv": "671ad78ad1d3f358925bacce6a11be7dd0eab232fd9e55b5fd3be92a747c22af"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2021q2_nmfp.zip",
+      "files": {
+        "n-mfp/2021q2_nmfp/NMFP_SUBMISSION.tsv": "5e9de887c33c2676eda7ea481d6fbf7b48c420e2f3badd11f81a7ee8d5e474fb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2021q3_nmfp.zip",
+      "files": {
+        "n-mfp/2021q3_nmfp/NMFP_SUBMISSION.tsv": "8624ad07b7b8256352d0deffb3d6b6fdc19ca7b00188eb5fef8741fc5eb7cb94"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2021q4_nmfp.zip",
+      "files": {
+        "n-mfp/2021q4_nmfp/NMFP_SUBMISSION.tsv": "466375c06e436e9b666692b332492406bf48c323a4bab649b8569bc944ca23b0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20220701-20220710_nmfp.zip",
+      "files": {
+        "n-mfp/20220701-20220710_nmfp/NMFP_SUBMISSION.tsv": "7af8860289670c37a351ac2984e48bb0abf0e3fbb6a30eca14230dababb51544"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20220711-20220805_nmfp.zip",
+      "files": {
+        "n-mfp/20220711-20220805_nmfp/NMFP_SUBMISSION.tsv": "7391f5e33def20221a984cc5ead233f335e77d3b03b07501aa58edccfdf0c98f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20220808-20220908_nmfp.zip",
+      "files": {
+        "n-mfp/20220808-20220908_nmfp/NMFP_SUBMISSION.tsv": "8d79780e13434b8723d5b0db8906eba618403c5050663f2e0ea5b7fb4933a01a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20220909-20221007_nmfp.zip",
+      "files": {
+        "n-mfp/20220909-20221007_nmfp/NMFP_SUBMISSION.tsv": "43d0aa6f8e73c2800bd47f221ad59ab914a5b4acd00b32ad9a086cec26b8ae69"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20221011-20221107_nmfp.zip",
+      "files": {
+        "n-mfp/20221011-20221107_nmfp/NMFP_SUBMISSION.tsv": "c028a4b85d4e9a856724090daaba7203e07fbfa158c78bbd4991068893c46d94"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20221108-20221207_nmfp.zip",
+      "files": {
+        "n-mfp/20221108-20221207_nmfp/NMFP_SUBMISSION.tsv": "c85fd8a73a789d595ab01ca7227e7bdee0f491aa7ae9d9bf7c0c3c341b04112f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20221208-20230109_nmfp.zip",
+      "files": {
+        "n-mfp/20221208-20230109_nmfp/NMFP_SUBMISSION.tsv": "cb25a336de3c6f7cd08bf4e5435fe47dfbf5d4c96b320272a43eb6cf3fe53aa8"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2022q1_nmfp.zip",
+      "files": {
+        "n-mfp/2022q1_nmfp/NMFP_SUBMISSION.tsv": "759de41925244b94c5aeb6d2492155e7499ad16ea369aa608e13009a55aea056"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/2022q2_nmfp.zip",
+      "files": {
+        "n-mfp/2022q2_nmfp/NMFP_SUBMISSION.tsv": "0a0ace671732a2a7d56dc4aa8a78556d43c7f50f4f4d44a38e53dc3425051640"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230110-20230207_nmfp.zip",
+      "files": {
+        "n-mfp/20230110-20230207_nmfp/NMFP_SUBMISSION.tsv": "0943fba2357d9b42fc96d55d36e00888d7f630c10125f4849ea70b25184fc917"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230208-20230307_nmfp.zip",
+      "files": {
+        "n-mfp/20230208-20230307_nmfp/NMFP_SUBMISSION.tsv": "a8599edbb7c63e399f4a36b6fc823d81d74d837da03d0aa53e1ceec228f7919f"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230308-20230410_nmfp.zip",
+      "files": {
+        "n-mfp/20230308-20230410_nmfp/NMFP_SUBMISSION.tsv": "ec629e135af89121d3c9f32188ada9334bcd1028264e1f4366059e4e2fb85eaa"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230411-20230505_nmfp.zip",
+      "files": {
+        "n-mfp/20230411-20230505_nmfp/NMFP_SUBMISSION.tsv": "b54981cc8fd74de5b7ca80853c73f96e0f90f342287c2bc3829b30fe1dc15e1a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230508-20230607_nmfp.zip",
+      "files": {
+        "n-mfp/20230508-20230607_nmfp/NMFP_SUBMISSION.tsv": "09083e9cbc462ceca3076ff6df6e59808c5dcbbe7bb5a8a90a05247f7d52d8dc"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230608-20230711_nmfp.zip",
+      "files": {
+        "n-mfp/20230608-20230711_nmfp/NMFP_SUBMISSION.tsv": "c068b58b987c7db503d70d0fda754d374c10a67c1d4608b70cf961d606793410"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230712-20230807_nmfp.zip",
+      "files": {
+        "n-mfp/20230712-20230807_nmfp/NMFP_SUBMISSION.tsv": "b6071fd53cfe3413d98cf630e1a17c1a792ca8861b93a30fe66f8200e3e45853"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230808-20230911_nmfp.zip",
+      "files": {
+        "n-mfp/20230808-20230911_nmfp/NMFP_SUBMISSION.tsv": "9c3094a90f3e32702106749e2ca01b386ded6aa7f3c77e49e577e7897ea2b75e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20230912-20231006_nmfp.zip",
+      "files": {
+        "n-mfp/20230912-20231006_nmfp/NMFP_SUBMISSION.tsv": "d186e808afafb000ef1bda8ac1b5d87afec2873bccf0e8d18a93239ac34b66ad"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20231010-20231107_nmfp.zip",
+      "files": {
+        "n-mfp/20231010-20231107_nmfp/NMFP_SUBMISSION.tsv": "0e6e9e7aced0831e63bf92fffb22cc8f224376a70aa662019e829b4ed83f9834"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20231108-20231207_nmfp.zip",
+      "files": {
+        "n-mfp/20231108-20231207_nmfp/NMFP_SUBMISSION.tsv": "4357656afb189f0919dc65d488c2bd2beef56c622ab0d0e21999b7a894cef8e6"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20231208-20240108_nmfp.zip",
+      "files": {
+        "n-mfp/20231208-20240108_nmfp/NMFP_SUBMISSION.tsv": "0c635445eb899a7c4618eef1d0122d0e9046588437cfd745d2108b6e9c1fba9c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240109-20240207_nmfp.zip",
+      "files": {
+        "n-mfp/20240109-20240207_nmfp/NMFP_SUBMISSION.tsv": "40941c4185b061f22475d3c8bdb3969a783d9f1f3108a80722a0aa738a6e4023"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240208-20240307_nmfp.zip",
+      "files": {
+        "n-mfp/20240208-20240307_nmfp/NMFP_SUBMISSION.tsv": "1ca6e0e060477c0f22d8b3782cce4003952e45a38a75862f3aa316e88ac6c803"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240308-20240405_nmfp.zip",
+      "files": {
+        "n-mfp/20240308-20240405_nmfp/NMFP_SUBMISSION.tsv": "11201afc84e45da10e4476167d83588586da90c319142cdaed50b1dc2e306816"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240408-20240507_nmfp.zip",
+      "files": {
+        "n-mfp/20240408-20240507_nmfp/NMFP_SUBMISSION.tsv": "8d886d85560352ca0cc6b38914a0bde874df404ce37b7424aa38713eca2fede7"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240508-20240607_nmfp.zip",
+      "files": {
+        "n-mfp/20240508-20240607_nmfp/NMFP_SUBMISSION.tsv": "ce2dc181337010a96f3c9c8156081f5004daa864ff473ebee7543fa3121d1d8d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240610-20240709_nmfp.zip",
+      "files": {
+        "n-mfp/20240610-20240709_nmfp/NMFP_SUBMISSION.tsv": "86c311fa5df37b08bc768d103fb605654a9892c1120b83aad34faae5c91f10f7"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240710-20240807_nmfp.zip",
+      "files": {
+        "n-mfp/20240710-20240807_nmfp/NMFP_SUBMISSION.tsv": "8cad37ce3f5ec34f8f019c62aafbdc6de28fb331dcd33935175362bd8699dc6a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240808-20240909_nmfp.zip",
+      "files": {
+        "n-mfp/20240808-20240909_nmfp/NMFP_SUBMISSION.tsv": "0d18854bfa9e6149b3f96f5ebc85974beb285a75685b813afb99563d1e1e5d8d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20240910-20241007_nmfp.zip",
+      "files": {
+        "n-mfp/20240910-20241007_nmfp/NMFP_SUBMISSION.tsv": "82dc5ba5084d4060372623d1c28e8e0dba0e2129fd0794e2c0db65f55ccbe096"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20241008-20241107_nmfp.zip",
+      "files": {
+        "n-mfp/20241008-20241107_nmfp/NMFP_SUBMISSION.tsv": "ecd3a1e1acf02fba59b729f8d7b64dd24df5d695764caa4d6b5b3c518d41e237"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20241108-20241206_nmfp.zip",
+      "files": {
+        "n-mfp/20241108-20241206_nmfp/NMFP_SUBMISSION.tsv": "3c2c087f3cb0dd683e104817cdf1380fe0ec1928f503a27fbe708bfaea2f13f6"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20241209-20250108_nmfp.zip",
+      "files": {
+        "n-mfp/20241209-20250108_nmfp/NMFP_SUBMISSION.tsv": "6d9f7d298cf96136336a1d8bf1affb41a55a2265398a41921502d2006fc7aafe"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250110-20250207_nmfp.zip",
+      "files": {
+        "n-mfp/20250110-20250207_nmfp/NMFP_SUBMISSION.tsv": "a17fc0bf45e6bc61dee6cc3dad1442c16a8355fc3e0d2635a90a1d07d9154091"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250210-20250307_nmfp.zip",
+      "files": {
+        "n-mfp/20250210-20250307_nmfp/NMFP_SUBMISSION.tsv": "46ebd9e5349fe49fca3705f9eaba6ec4525ada9c849fd046f198469a4e2ee2ed"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250310-20250407_nmfp.zip",
+      "files": {
+        "n-mfp/20250310-20250407_nmfp/NMFP_SUBMISSION.tsv": "cfc71c0e26cf93ef60c6606a68fee3364c646bbcb6cc2a363a47c777028159bb"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250408-20250507_nmfp.zip",
+      "files": {
+        "n-mfp/20250408-20250507_nmfp/NMFP_SUBMISSION.tsv": "fadd1504b755cb93a318729f5b418a5dd7548d61888f0f2fa2403776d0d63bfe"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250508-20250606_nmfp.zip",
+      "files": {
+        "n-mfp/20250508-20250606_nmfp/NMFP_SUBMISSION.tsv": "bb40962c3ef55a00e407f90f49f39e73b41259989a0a6cbb4d5ce44b95435d3b"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250609-20250709_nmfp.zip",
+      "files": {
+        "n-mfp/20250609-20250709_nmfp/NMFP_SUBMISSION.tsv": "96375f9c290ee911e41574113fd154f48327aa594a3f44a659b026387d515e0b"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250710-20250807_nmfp.zip",
+      "files": {
+        "n-mfp/20250710-20250807_nmfp/NMFP_SUBMISSION.tsv": "30d0bd88e62f44aa1c83a3df876b0eaf5e117b7294a726201dfc637cb893df4e"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250808-20250908_nmfp.zip",
+      "files": {
+        "n-mfp/20250808-20250908_nmfp/NMFP_SUBMISSION.tsv": "3a8bde7d3c264f20efb13f116e399dd358ec089bc3c1f1ab6a89e509aaf24ba0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20250909-20251007_nmfp.zip",
+      "files": {
+        "n-mfp/20250909-20251007_nmfp/NMFP_SUBMISSION.tsv": "8474c0c62daf487d4f11433db33539e7322d651e96388b2a0b5bd0e9c19a9c49"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20251008-20251107_nmfp.zip",
+      "files": {
+        "n-mfp/20251008-20251107_nmfp/NMFP_SUBMISSION.tsv": "2b005a30249900ffc4130bd60e6955a4ab7232d8e2148b730ad0a5b8934446ec"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20251110-20251205_nmfp.zip",
+      "files": {
+        "n-mfp/20251110-20251205_nmfp/NMFP_SUBMISSION.tsv": "bd3f87576f0097c72bde57897a42ee1dd5a24b151299d586b18eb3500a478d94"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20251208-20260108_nmfp.zip",
+      "files": {
+        "n-mfp/20251208-20260108_nmfp/NMFP_SUBMISSION.tsv": "76b9c65c615d47d78c9663ef73bf1752655894c652460ec8c87e843c54167674"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260109-20260206_nmfp.zip",
+      "files": {
+        "n-mfp/20260109-20260206_nmfp/NMFP_SUBMISSION.tsv": "c05490690004c676eab107de266908ad92a1122c41f3944fcc92346601b4aeb6"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260209-20260306_nmfp.zip",
+      "files": {
+        "n-mfp/20260209-20260306_nmfp/NMFP_SUBMISSION.tsv": "11665ee506a34e2350de94332a54bf0bec1a62635bd8d5730d99af2f9c700afd"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260309-20260407_nmfp.zip",
+      "files": {
+        "n-mfp/20260309-20260407_nmfp/NMFP_SUBMISSION.tsv": "a574d46d753c9e36516d60e1654e24f431d978f443df5e004a62e9c974997cfe"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260409-20260507_nmfp.zip",
+      "files": {
+        "n-mfp/20260409-20260507_nmfp/NMFP_SUBMISSION.tsv": "8a331c63f91608f6ee8f7ceb3e7819b1a96ddd30715b8e9df8882fa1df0f8db1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260508-20260605_nmfp.zip",
+      "files": {
+        "n-mfp/20260508-20260605_nmfp/NMFP_SUBMISSION.tsv": "d9327252bdfcbe4ec00ecf1493d85f9b20f711ecef3c45b6eb6622487f322c7c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260608-20260708_nmfp.zip",
+      "files": {
+        "n-mfp/20260608-20260708_nmfp/NMFP_SUBMISSION.tsv": "fc21497f27aa20659ef9e01f903ceca6bc74577e8972161d18c61c4fdcea59af"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260709-20260807_nmfp.zip",
+      "files": {
+        "n-mfp/20260709-20260807_nmfp/NMFP_SUBMISSION.tsv": "4c75339126c33aed9f30e4903f3c3a7a38cba62b73661bface89eec8d2cacb58"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260810-20260908_nmfp.zip",
+      "files": {
+        "n-mfp/20260810-20260908_nmfp/NMFP_SUBMISSION.tsv": "ffe93c1170e6dfb7c7da091b92a6fcb410df3dd9095f468e25145f1f8939fb2a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20260909-20261007_nmfp.zip",
+      "files": {
+        "n-mfp/20260909-20261007_nmfp/NMFP_SUBMISSION.tsv": "a680d80dd6905f5b3be9ee0b4e3b7a97f20299ec93296f9b81eb2022528103c3"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/form-n-mfp-data-sets/20261008-20261106_nmfp.zip",
+      "files": {
+        "n-mfp/20261008-20261106_nmfp/NMFP_SUBMISSION.tsv": "969b89d7dcbd10fb839e872819e39370dde0080c9c732da57cc72bab53dd4988"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2010q4_rr1.zip",
+      "files": {
+        "mfrr/2010q4_rr1/scn.tsv": "328f6170c7686aad386105aa04472574d763ca468029c0f297298f63eb61ecdb",
+        "mfrr/2010q4_rr1/sub.tsv": "75b4165e3c5263db19b7d38c27c993ab059145ba04e1f6f0088bf403cecfc932",
+        "mfrr/2010q4_rr1/num.tsv": "aec52194662f89d9ac87132e72e6422cdadd7540c9d27cd42c00977c0e00e821"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2011_rr1.zip",
+      "files": {
+        "mfrr/2011_rr1/scn.tsv": "ea383b573b0b240e634126fc6d3da868b1ac27dcae6b26fac5709bbd1aa2c2d2",
+        "mfrr/2011_rr1/sub.tsv": "dc519fe73efdeee23f0d6107d5db310d6c7d3f75ddb2850c6542d18d51e10cd9",
+        "mfrr/2011_rr1/num.tsv": "ac826d2cc97d8dfbba980c307e0f724c39f99650d023d858732c590555af453d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2012_rr1.zip",
+      "files": {
+        "mfrr/2012_rr1/scn.tsv": "1f83f12caa33ba272e0c851cf9fb2eea1698deaef98ecf286e77932fc271e7c5",
+        "mfrr/2012_rr1/sub.tsv": "cbab6e9e1484890a441e5507ef5a15760ff9af65d6df14586135caa3511483a0",
+        "mfrr/2012_rr1/num.tsv": "ddf154ea6ac0c6d43346d8ccd07b81451ee84e5d01cfe0868c9387ed4364e4ed"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2013_rr1.zip",
+      "files": {
+        "mfrr/2013_rr1/scn.tsv": "f5b2c5454e4d7b7e896b57112736ab232e7691b45fda1fd52f8bf06d53cb1736",
+        "mfrr/2013_rr1/sub.tsv": "36956cbde826d74b4e35bd5e363bf14c3364687c51e9d79acd8d027252427682",
+        "mfrr/2013_rr1/num.tsv": "eff476d9d795b20c196ddface386697ee432ed46f8224b2949ece854177748db"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2014_rr1.zip",
+      "files": {
+        "mfrr/2014_rr1/scn.tsv": "1f11bed322304b4d1f1b1940cd486ed91773673b7d1937d2d5003e85a5f05f3a",
+        "mfrr/2014_rr1/sub.tsv": "d9c4c5a811c0449b55295b3157e711fa7057017b8595266e265094d01aa8396c",
+        "mfrr/2014_rr1/num.tsv": "a5ac13a2724f3f4bef0fc1c2260655c24a0c1b9d961f5aa976d4e2803d83d97d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2015_rr1.zip",
+      "files": {
+        "mfrr/2015_rr1/scn.tsv": "99a96648b749d67c177c146645d657acc7cc69a2e2ef86ba71446d6d952eb315",
+        "mfrr/2015_rr1/sub.tsv": "e153bf74e191c6ce4089ff8e4075ef4998d57967bd6d1e56a8f8ba75fe983426",
+        "mfrr/2015_rr1/num.tsv": "bb9d62e24bd2b2b1c4dd4fd954517d2924b739b6efb61fc69844d28b118484d8"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2016_rr1.zip",
+      "files": {
+        "mfrr/2016_rr1/scn.tsv": "c49acb3086cb465c44b300a9e9aea072dba84d248a9f81333e296825916b8b11",
+        "mfrr/2016_rr1/sub.tsv": "8854ca7937fa860dee01e195e794087749afb38eccf5528e67705f29ff5ad704",
+        "mfrr/2016_rr1/num.tsv": "85ded107951a3f2085a747900ffe3d05a4657bbde3bcc0150ac72af8d2ded92c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2018_rr1.zip",
+      "files": {
+        "mfrr/2018_rr1/scn.tsv": "f503e49b563650cc5a8f5d1ee899cfda99e834374622d0eec53f0dde2dc81fc0",
+        "mfrr/2018_rr1/sub.tsv": "355a9ecb3a20a74a90f4de8e7dbca4f0e0b59f45efdb8435ff064b7cd81faa92",
+        "mfrr/2018_rr1/num.tsv": "aaff9bdb4dd4304d2195fccc153b4d0c1102f2d2ac4a65d75186df65690cfedc"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2019_rr1.zip",
+      "files": {
+        "mfrr/2019_rr1/scn.tsv": "2cbd6a81c661a1a3535b855e90500d3a80c111dc948375f73889fb10c209b2ff",
+        "mfrr/2019_rr1/sub.tsv": "542b283ba20352288bdc781217b0bebec14502dc040216fa5d59cac013b46b0c",
+        "mfrr/2019_rr1/num.tsv": "f7d0db1a6289492af9e479d10cc40c19cd55303317e4942b8a8833ed7cc8fd9a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2020_rr1.zip",
+      "files": {
+        "mfrr/2020_rr1/scn.tsv": "8b5cf8b2c9650c14bc7bc394eeb6a72807b114368734b889f6fddf6de1fdcff1",
+        "mfrr/2020_rr1/sub.tsv": "6923bb4ae855cd5b1799a5c9b8e696b7e75ad628a084f5000ff33cfff9b2667c",
+        "mfrr/2020_rr1/num.tsv": "9c9a05551e7acb879744fff2b02e3c9f3485bfd8d6f96d7838d00eb99fc94932"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2021_rr1.zip",
+      "files": {
+        "mfrr/2021_rr1/scn.tsv": "aa8ad0346439d5bc6ff77394d617acd28a4378e19f66a9b298c264747f87141e",
+        "mfrr/2021_rr1/sub.tsv": "80d2276d0a826fca3cf651090d1741908028b18ff51a000451b2c62d4c4ef84c",
+        "mfrr/2021_rr1/num.tsv": "0cbda0fbfb5cdb7879426ea745bdd810ead2953c82524c36ac610c5273c4d073"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2022_rr1.zip",
+      "files": {
+        "mfrr/2022_rr1/scn.tsv": "7f425510eb741f9374b59077e692e3295582e53fb61eb07dceab88e777ec6aaa",
+        "mfrr/2022_rr1/sub.tsv": "734ce711eb78be9e27305f75bed24eb15f7f1af435cdfa7acef05723f9d1745a",
+        "mfrr/2022_rr1/num.tsv": "83fe68437c940377905c47e1a7b4c358ae7ae17a581cc60f9f6b0b513b6e2d7a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2023_rr1.zip",
+      "files": {
+        "mfrr/2023_rr1/scn.tsv": "873fc4804ad9b934f8f30d9945c102f15096b681ee3fa208c90391fc79abf9d3",
+        "mfrr/2023_rr1/sub.tsv": "00acd705beb2f41ba9836765e9dca624595752052e7bb3955cda09435fc8b942",
+        "mfrr/2023_rr1/num.tsv": "f7a1b0e7879860a86201b2942627db58e70162591ba3e53fe5936e5d6d82889c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2025q1_rr1.zip",
+      "files": {
+        "mfrr/2025q1_rr1/scn.tsv": "6056c875ffc3fc3478176061a7a07421d1a3b0a8f57201f216bc39b6d7be352f",
+        "mfrr/2025q1_rr1/sub.tsv": "da7eba964d1ff198bbe882db8234651ca399ef436802b9fae2f2a90bcda1db00",
+        "mfrr/2025q1_rr1/num.tsv": "13700b26b43a1d4d98dc91271e3593af186782145a002e4135b257920d4cb131"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2025q2_rr1.zip",
+      "files": {
+        "mfrr/2025q2_rr1/scn.tsv": "b0176c4370d043bf20bbb684b9dec15d28ad5555443db36d6d1e0a3a85672f2e",
+        "mfrr/2025q2_rr1/sub.tsv": "04a134bcaa1540b67654e83097f8eab12c6563eae411f918264140ba67a1c754",
+        "mfrr/2025q2_rr1/num.tsv": "5eada9407839d2731157d9c40550d8f4b45826deb981268a691887010a0206f2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2025q3_rr1.zip",
+      "files": {
+        "mfrr/2025q3_rr1/scn.tsv": "38126f1682005390f9bf894dcd1b512cae854caa2aefe870045362a38ba61a5f",
+        "mfrr/2025q3_rr1/sub.tsv": "9bed357eb84cf023cfafbb4c51229ad39b606c2e7d7c6de958feab39ca0ac127",
+        "mfrr/2025q3_rr1/num.tsv": "1bc08522cfa03fdd9a2faeb78dcc71b8f6eb54f80ff52465a5070061a0d5f862"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2025q4_rr1.zip",
+      "files": {
+        "mfrr/2025q4_rr1/scn.tsv": "a63008247ec59deff65e898f6bd88c0936b0b66ec9ee867eddb3f22bdd3b4a60",
+        "mfrr/2025q4_rr1/sub.tsv": "e9bce82a0daf44bc15a91cc884cb020b7b27cae3265df69350b1c5db9255c78a",
+        "mfrr/2025q4_rr1/num.tsv": "e0779de421d1790a76278e11583997940ab462738379b94b131b8186af52c104"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2026-10_rr1.zip",
+      "files": {
+        "mfrr/2026-10_rr1/scn.tsv": "e088bd2cce775b2151aaa9d99aca52535a7f18347cb3ba4a0c6633d67d70b3e9",
+        "mfrr/2026-10_rr1/sub.tsv": "23ec46d85c86a08edbfd9a70de92fda44c3e8d4d1de4fcb91ec2c39731a40ce9",
+        "mfrr/2026-10_rr1/num.tsv": "a0a75acb4c135e2f8bd21d19e7e5bfcbd8d2b15b5bc056800b858211e6d901e2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2026q1_rr1.zip",
+      "files": {
+        "mfrr/2026q1_rr1/scn.tsv": "a839ef70a5da1fc978b9808a71366e83f596cb18add1c86414ec98bb64756294",
+        "mfrr/2026q1_rr1/sub.tsv": "38164f6a62aa4557f493f658bbbf7aaa46bf98880c50c72959f630eb3413f69b",
+        "mfrr/2026q1_rr1/num.tsv": "aef8f616793cb7d41ce256d6166d719b69849956dd3d6cbccefdd2ad5a046543"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2026q2_rr1.zip",
+      "files": {
+        "mfrr/2026q2_rr1/scn.tsv": "12207f8f8fa6a9ca30a57e46f1340b65a2b5e070ddd6d5ba072cce4030c8a01f",
+        "mfrr/2026q2_rr1/sub.tsv": "708cbad7a5e5af166bb43ea2d632188acb5c6e0ccfc999b5319abdfed62ae9cd",
+        "mfrr/2026q2_rr1/num.tsv": "4afaf993888e3bcce1c3daecb3af8c1f8ffbc75d960ef201583e4192aba138e1"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/dera/data/mutual-fund-prospectus-risk/return-summary-data-sets/2026q3_rr1.zip",
+      "files": {
+        "mfrr/2026q3_rr1/scn.tsv": "1f238ec130954d8b024c561de5219c3ed55eb31629cd2b377e4b80d884707f10",
+        "mfrr/2026q3_rr1/sub.tsv": "fabaf5af4efb3691fbb4d05d304308b2ddb8c9f8a813750dea11524fe23652df",
+        "mfrr/2026q3_rr1/num.tsv": "9c30138dbcd102c8338149d34a06685f7997884f5b2788a15481ade8c47736f5"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment-company-series-class-2024.csv",
+      "files": {
+        "series_class/investment-company-series-class-2024.csv": "3fda2bbe552034e76a5a1c7b03017006159d8a01fb0d19b368f9db8eb08326c2"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-class-information/investment-company-series-class-2025.csv",
+      "files": {
+        "series_class/investment-company-series-class-2025.csv": "a5d267968f8f64bf64b09669179adce7d5c2b0c4911b2a3fae64e1f1ff10433c"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-class-information/investment-company-series-class-2026.csv",
+      "files": {
+        "series_class/investment-company-series-class-2026.csv": "9fdb6d24157bbec44244366dfddebe2300404ab591da479cf537db884078af6a"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investmentcompanyseriesclass2010.csv",
+      "files": {
+        "series_class/investment_company_series_class_2010.csv": "69ed376dbc40d04a2b3753829f81be2ba551a30407050101cdbd8fca293e6772"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2011.csv",
+      "files": {
+        "series_class/investment_company_series_class_2011.csv": "12ae9ba2be7bf6e35515b0a210d047f62a2e3a7c8bb1f663d988402a7d3f7cd4"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2012.csv",
+      "files": {
+        "series_class/investment_company_series_class_2012.csv": "e977b6d1e6aeea7d35cf2973bff062cbf7662c7e3fed1ee58c348ab1fb398aff"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2013.csv",
+      "files": {
+        "series_class/investment_company_series_class_2013.csv": "2f76e3baf00e69ec4c968ad49eeb80e48c9dc50fcba9ce9ee338c8f084896475"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2014.csv",
+      "files": {
+        "series_class/investment_company_series_class_2014.csv": "85b4707d2a9ac4bf84e60ff9944012793b232f4470b736d315329192c97ecd33"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2015.csv",
+      "files": {
+        "series_class/investment_company_series_class_2015.csv": "d0728708a10957bc2712f4139db34cea28a2539a68793fc294dba70fc85a64d5"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class.csv",
+      "files": {
+        "series_class/investment_company_series_class_2016.csv": "278a8f140c3c83fd0c23a74cb7b91a10859af164346c1bd55bd12c11baa7bf63"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2017.csv",
+      "files": {
+        "series_class/investment_company_series_class_2017.csv": "389f985f10695824ef4a09ed99bdf2ca309fefab7500ee8cb8da1430675d41aa"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2018.csv",
+      "files": {
+        "series_class/investment_company_series_class_2018.csv": "8ec95d680b0036aba992d18618a0efad1efe8f8bb185c71a25fc2c9fb525b84d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2019.csv",
+      "files": {
+        "series_class/investment_company_series_class_2019.csv": "b675c5e4f027c0afc2cdf86df2275fbc0832a4106eb23c88e78e738572c59b5d"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2020.csv",
+      "files": {
+        "series_class/investment_company_series_class_2020.csv": "69d5c01312086c3f118c121738d97344c697daf057156b4a7956bce2754f7844"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2021.csv",
+      "files": {
+        "series_class/investment_company_series_class_2021.csv": "19e92dde3de3a37b40d904e7f22eed5b22f60d7498c3494d329c4562881b3437"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-and-class-information/investment_company_series_class_2022.csv",
+      "files": {
+        "series_class/investment_company_series_class_2022.csv": "bdaf56d5b5e9bbc55fce843887bc2115f6898767d256387eabaa8de8aa28eaf0"
+      }
+    },
+    {
+      "url": "https://www.sec.gov/files/investment/data/other/investment-company-series-class-information/investment_company_series_class_2023.csv",
+      "files": {
+        "series_class/investment_company_series_class_2023.csv": "42befad11a9680a44c679d9ea5ac53f7fe104960f05f979a652598a3529eb47b"
+      }
+    }
+  ]
+}

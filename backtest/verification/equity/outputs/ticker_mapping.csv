@@ -1,0 +1,3 @@
+ticker,cik,sic,industry,source_sic_range,engine_industry,engine_ending_balance,status
+MSFT,0000789019,7372,Softw,7370-7372,Softw,12192.65,PASS
+NVDA,0001045810,3674,Chips,3670-3679,Chips,12965.04,PASS

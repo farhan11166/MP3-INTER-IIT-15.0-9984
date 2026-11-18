@@ -2,6 +2,10 @@
 
   GET  /                 the input page (static files from input_page/)
   GET  /api/health       {"status": "ok"}
+  GET  /api/capabilities  enabled historical data providers
+  POST /api/history      observed historical replay
+  POST /api/model        FF3 fit and walk-forward evaluation
+  POST /api/forecast     equity factor scenarios
   POST /api/analyze      intake JSON -> backtest + retirement projection rows
   POST /api/project      {asset_type, amount, years, ...} -> several projections of one holding
   POST /api/project_portfolios  {portfolios: [{name, holdings}], years, ...} -> portfolios on shared paths
@@ -25,6 +29,7 @@ MAX_BODY = 1_000_000
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".json": "application/json", ".ico": "image/x-icon"}
 ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
+          "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
           "/api/project_portfolios": service.project_portfolios,
           "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries}
 
@@ -51,6 +56,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/health":
             return self._json(HTTPStatus.OK, {"status": "ok"})
+        if path == "/api/capabilities":
+            return self._json(HTTPStatus.OK, service.capabilities())
         target = (WEB_DIR / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
         if (WEB_DIR.resolve() not in target.parents or not target.is_file()
                 or target.suffix not in CONTENT_TYPES):

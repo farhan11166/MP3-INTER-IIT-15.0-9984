@@ -1,0 +1,13 @@
+{
+  "max_unclassified_weight": 0.01,
+  "equity_or_debt_threshold": 0.8,
+  "minimum_alpha_months": 12,
+  "alpha_t_threshold": 2,
+  "etf_half_spread_bps": 0,
+  "etf_commission": 0,
+  "commodity_etfs": {
+    "GLD": {"block": "Gold", "annual_expense": 0.004, "since": "2004-11-18", "source": "https://www.spdrgoldshares.com/usa/gld/"}
+  },
+  "category_defaults": {},
+  "fund_overrides": {}
+}

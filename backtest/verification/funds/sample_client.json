@@ -1,0 +1,14 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {"persona_id": "F001", "current_age": 40, "retirement_age": 65, "eval_ages": [65], "risk_tolerance": 5},
+  "current_holdings": [
+    {"holding_id": "fund", "asset_class": "MUTUAL_FUND", "ticker": "C000007774", "account_tax_wrapper": "ROTH_IRA", "current_market_value": 10000}
+  ],
+  "proposed_options": [
+    {"option_id": "pi1", "option_name": "Compare Vanguard ETF shares", "holdings": [
+      {"replaces": "fund", "asset_class": "ETF", "ticker": "VOO", "account_tax_wrapper": "ROTH_IRA", "proposed_value": 10000}
+    ]}
+  ],
+  "options": {"start": "2020-12-31", "end": "2025-12-31"}
+}
