@@ -153,7 +153,7 @@ def project(payload: dict) -> dict:
         asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
-        assumptions=payload.get("assumptions"), ticker=_ticker(payload),
+        assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
         industry=_choice(payload, "industry"), size=_choice(payload, "size"))
     shown = tuple(sorted({y for y in (5, 10, years) if y <= years}))
     replay = result.results.get("replay_history")
@@ -196,21 +196,12 @@ def industries(payload=None) -> dict:
             "sizes": {name: vol for name, vol in stock_proxy.SIZE_VOL.items()}}
 
 
-def _ticker(item: dict) -> str | None:
-    value = item.get("ticker")
-    if value in (None, ""):
-        return None
-    if not isinstance(value, str) or len(value) > 20:
-        raise ValueError("ticker must be text of at most 20 characters")
-    return value
-
-
 def stock_lookup(payload: dict) -> dict:
     """Which industry a ticker maps to and how its industry regression came out. Never raises for a
     ticker that cannot be used: it answers with the status so the page can ask the advisor."""
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
-    ticker = _ticker(payload)
+    ticker = _choice(payload, "ticker")
     if ticker is None:
         raise ValueError("ticker is required")
     try:
@@ -238,7 +229,7 @@ def _holdings(raw, where: str) -> list[dict]:
                 entry[key] = _number(item, key, 0, 0, 0.99)
         if isinstance(item.get("assumptions"), dict):
             entry["assumptions"] = item["assumptions"]
-        for key, value in (("ticker", _ticker(item)), ("industry", _choice(item, "industry")), ("size", _choice(item, "size"))):
+        for key, value in (("ticker", _choice(item, "ticker")), ("industry", _choice(item, "industry")), ("size", _choice(item, "size"))):
             if value:
                 entry[key] = value
         holdings.append(entry)

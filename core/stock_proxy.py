@@ -315,7 +315,7 @@ def _ols(y: np.ndarray, x: np.ndarray):
 def fit_industry(column: str, universe: Universe | None = None, factors: dict | None = "auto",
                  window: int = WINDOW_MONTHS) -> Fit:
     """Regress one industry's returns on the factors over the latest `window` months."""
-    universe = universe or load_universe()
+    universe = universe or _cached_universe(INDUSTRY_CSV.stat().st_mtime)
     if factors == "auto":
         factors = load_factors()
     names = [c.strip() for c in universe.columns]

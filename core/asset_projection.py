@@ -132,11 +132,6 @@ def load_sp500_monthly(path: Path | str = SP500_CSV) -> tuple[list[str], np.ndar
     return [f"{y}-{m:02d}" for y, m in keys], np.array(returns)
 
 
-def load_sp500_monthly_log_returns(path: Path | str = SP500_CSV) -> np.ndarray:
-    """Month-end log returns only (see load_sp500_monthly)."""
-    return load_sp500_monthly(path)[1]
-
-
 def bootstrap_indices(n: int, n_paths: int, n_steps: int, mean_block: int,
                       rng: np.random.Generator) -> np.ndarray:
     """Month indices for the stationary block bootstrap (Politis & Romano 1994), circular.
@@ -150,12 +145,6 @@ def bootstrap_indices(n: int, n_paths: int, n_steps: int, mean_block: int,
     for t in range(1, n_steps):
         idx[:, t] = np.where(restart[:, t], fresh[:, t], (idx[:, t - 1] + 1) % n)
     return idx
-
-
-def stationary_bootstrap(r: np.ndarray, n_paths: int, n_steps: int, mean_block: int,
-                         rng: np.random.Generator) -> np.ndarray:
-    """Politis & Romano (1994) stationary block bootstrap with circular wrap-around."""
-    return r[bootstrap_indices(len(r), n_paths, n_steps, mean_block, rng)]
 
 
 def mean_standard_error(r: np.ndarray) -> float:
@@ -415,15 +404,9 @@ def _model_for(asset_type: str, assumptions: dict | None) -> AssetModel:
     return replace(ASSET_MODELS[key], **assumptions)
 
 
-@lru_cache(maxsize=1)
-def _universe(stamp: float):
-    return stock_proxy.load_universe()
-
-
 def _stock_proxy(ticker: str | None, industry: str | None = None, size: str | None = None):
     """The Fama-French industry proxy for a ticker or the advisor's industry (cached data load), or ValueError."""
-    return stock_proxy.build_proxy(ticker, industry=industry, size=size,
-                                   universe=_universe(stock_proxy.INDUSTRY_CSV.stat().st_mtime))
+    return stock_proxy.build_proxy(ticker, industry=industry, size=size)
 
 
 @lru_cache(maxsize=256)
