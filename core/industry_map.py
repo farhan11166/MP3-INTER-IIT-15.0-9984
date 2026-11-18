@@ -1,11 +1,11 @@
 """Map each listed ticker to one of the 49 Fama-French industries, through its SIC code.
 
-Inputs (all in data/):
+Inputs (all in data/equity/):
   cik_ticker_sic.csv        cik, name, ticker, exchange, sic, sicDescription   (one row per ticker)
   Siccodes49.txt            the 49 industry definitions: "<n> <Tag> <Name>" then "<lo>-<hi> <description>" lines
   49_Industry_Portfolios.csv   monthly returns whose column headers are the 49 tags
 
-Output: data/ticker_industry49.csv, one row per input ticker, in input order:
+Output: data/equity/ticker_industry49.csv, one row per input ticker, in input order:
   ticker, cik, name, exchange, sic, sic_description,
   industry_no, industry_tag, industry_name, csv_column, status, note
 
@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "equity"  # the inputs and the generated map live together
 SIC_TXT = DATA_DIR / "Siccodes49.txt"
 OUT_FIELDS = ("ticker", "cik", "name", "exchange", "sic", "sic_description", "industry_no", "industry_tag",
               "industry_name", "csv_column", "status", "note")

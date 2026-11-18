@@ -58,4 +58,4 @@ def test_sample_ticker_proxies_pass_through_portfolio_engine():
     assert out["series"][0]["dates"][0] == "2024-12-31"
     assert out["series"][0]["dates"][-1] == "2025-12-31"
     assert out["series"][0]["values"]["CI"][-1] == pytest.approx(12192.65)
-    assert all(row["net_wealth_age_90_nominal"] is None for row in out["results"])
+    assert all(row["net_wealth_age_90_nominal"] is not None for row in out["results"])  # retirement values for any mix

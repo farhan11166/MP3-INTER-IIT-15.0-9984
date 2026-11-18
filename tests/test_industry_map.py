@@ -6,9 +6,9 @@ import pytest
 
 from core import industry_map as im
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+DATA = Path(__file__).resolve().parents[1] / "data" / "equity"
 REAL = all((DATA / n).exists() for n in ("cik_ticker_sic.csv", "Siccodes49.txt", "49_Industry_Portfolios.csv"))
-needs_data = pytest.mark.skipif(not REAL, reason="the data files are not in data/")
+needs_data = pytest.mark.skipif(not REAL, reason="the data files are not in data/equity/")
 
 DEFINITIONS = """\
  1 Agric  Agriculture

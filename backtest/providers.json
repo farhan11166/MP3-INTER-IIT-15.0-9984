@@ -14,7 +14,7 @@
     ]
   },
   "FF49_INDUSTRY": {
-    "label": "Fama–French 49 industry portfolios",
+    "label": "Fama\u2013French 49 industry portfolios",
     "module": "backtest.providers.equity.ff49_industry",
     "modes": [
       "observed"
@@ -64,6 +64,51 @@
     "frequency": "monthly",
     "files": [
       "mf_etf_data/series_class/company_tickers_mf.json"
+    ]
+  },
+  "TREASURY": {
+    "label": "US Treasury bill (1-year yield)",
+    "module": "backtest.providers.rates.tbill",
+    "modes": [
+      "observed"
+    ],
+    "frequency": "monthly",
+    "identifiers": [
+      "TBILL"
+    ],
+    "files": [
+      "TBill.csv"
+    ]
+  },
+  "MONEY_MARKET": {
+    "label": "Money market (1-year T-bill yield)",
+    "module": "backtest.providers.rates.tbill",
+    "modes": [
+      "observed"
+    ],
+    "frequency": "monthly",
+    "identifiers": [
+      "TBILL"
+    ],
+    "files": [
+      "TBill.csv"
+    ]
+  },
+  "SP500_TR": {
+    "label": "S&P 500 total return (price + dividend yield)",
+    "module": "backtest.providers.benchmarks.sp500_total_return",
+    "modes": [
+      "observed"
+    ],
+    "frequency": "monthly",
+    "dependencies": [
+      "SP500_INDEX"
+    ],
+    "identifiers": [
+      "SP500"
+    ],
+    "files": [
+      "sp500-dividend-yield.csv"
     ]
   }
 }

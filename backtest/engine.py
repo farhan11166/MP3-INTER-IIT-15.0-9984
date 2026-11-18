@@ -222,6 +222,12 @@ def load_histories(holdings: Sequence[Holding], market: Registry, start: date, e
         except HistoryUnavailable as error:
             issues.append({"asset": asset, "code": error.code, "message": str(error)})
     if not issues and len({series.return_basis for series in found.values()}) > 1:
+        for asset in [a for a in found if a.kind == "SP500_INDEX"]:  # price index beside total-return holdings
+            try:
+                found[asset] = market.history(replace(asset, kind="SP500_TR"), start, end, frequency)
+            except HistoryUnavailable:
+                pass  # no total-return substitute: the check below reports the mismatch
+    if not issues and len({series.return_basis for series in found.values()}) > 1:
         issues.extend({"asset": asset, "code": "different_return_basis",
                        "message": "Portfolio analysis needs a shared return basis. "
                        "Price and total return series can be replayed side by side."} for asset in found)
@@ -463,18 +469,6 @@ def _fund(
     return principal, cash
 
 
-def _forward_cagr(holding: Holding) -> float | None:
-    """Net growth the projection charts use for a mapped individual stock (None for anything else)."""
-    if holding.asset_class != "INDIVIDUAL_STOCK" or not (holding.ticker or holding.industry):
-        return None
-    try:
-        from core.asset_projection import stock_forward_cagr
-        rate = stock_forward_cagr(holding.ticker, industry=holding.industry)
-    except (ImportError, ValueError):
-        return None
-    return None if rate is None else (1 + rate) * (1 - holding.annual_drag) - 1
-
-
 def _portfolio(
     holdings: list[Holding], growths: list[list[float]], before_drag: list[list[float]],
     costs: list[Friction], budget: float, dates: list[date], changed: set[int], risk_free_rate: float,
@@ -488,9 +482,8 @@ def _portfolio(
     values = path(growths, principal, cash)
     weighted_drag = sum(amount * holding.annual_drag for amount, holding in zip(principal, holdings, strict=True))
     cutoff = next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], 10))
-    weighted_cagr = sum(amount * (rate if (rate := _forward_cagr(holding)) is not None
-                                  else cagr(dates[cutoff:], path[cutoff:]) or 0.0)
-                        for amount, path, holding in zip(principal, growths, holdings, strict=True))
+    weighted_cagr = sum(amount * (cagr(dates[cutoff:], path[cutoff:]) or 0.0)
+                        for amount, path in zip(principal, growths, strict=True))
     income = sum(amount * holding.guaranteed_rate for amount, holding in zip(principal, holdings, strict=True)
                  if holding.guaranteed)
     only_guaranteed = cash == 0 and all(holding.guaranteed for amount, holding in

@@ -11,3 +11,5 @@ __pycache__/
 !/data/funds/GLD_issuer_history.xlsx
 /backtest/verification/asset_audit/results_local/
 /backtest/verification/equity/outputs/manual_run/
+
+.venv/

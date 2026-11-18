@@ -226,8 +226,6 @@ def test_portfolio_works_on_a_replay_market():
 
 
 # ----------------------------- calendar-month steps: a partial first step ---------------------
-from datetime import date  # noqa: E402
-
 from core.asset_projection import stub_fraction  # noqa: E402
 
 
@@ -333,3 +331,34 @@ def test_every_asset_kind_and_fee_and_inflation_use_the_same_elapsed_time():
     assert etf.paths[0, 5] == pytest.approx(1000 * 1.055 ** elapsed(5))
     total, parts = project_portfolio(m, [{"asset_type": "EQUITY_ETF", "amount": 1000}])
     assert total.offset == pytest.approx(stub / 12) and total.real(50)[5] == pytest.approx(parts[0].real(50)[5])
+
+
+def test_mean_block_can_be_a_number_or_arch_and_rejects_bad_values():
+    from core.asset_projection import MEAN_BLOCK, load_sp500_monthly
+    returns = load_sp500_monthly()[1]
+    default = build_market(returns, 5, n_paths=300, seed=3)
+    assert np.array_equal(default.equity_log, build_market(returns, 5, n_paths=300, seed=3, mean_block=MEAN_BLOCK).equity_log)
+    # shorter blocks make a different (more jumbled) set of paths from the same seed
+    assert not np.array_equal(default.equity_log, build_market(returns, 5, n_paths=300, seed=3, mean_block=3).equity_log)
+    for bad in (0, 0.5, -3, "weekly", True):
+        with pytest.raises(ValueError, match="mean_block"):
+            build_market(returns, 5, n_paths=50, mean_block=bad)
+
+
+def test_arch_block_length_for_the_sp500_is_about_twelve_months():
+    pytest.importorskip("arch")
+    from core.asset_projection import load_sp500_monthly, optimal_mean_block
+    returns = load_sp500_monthly()[1]
+    block = optimal_mean_block(returns)
+    assert 8 < block < 18  # the data's own optimum is near the fixed default of 12
+    assert isinstance(build_market(returns, 5, n_paths=200, mean_block="auto"), Market)
+    assert optimal_mean_block(returns, "returns") >= 1.0
+
+
+def test_auto_without_arch_explains_how_to_get_it(monkeypatch):
+    import builtins
+    real = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__", lambda name, *a, **k: (_ for _ in ()).throw(ImportError("no arch"))
+                        if name.startswith("arch") else real(name, *a, **k))
+    with pytest.raises(ValueError, match="pip install arch"):
+        build_market(NOISY, 5, n_paths=50, mean_block="auto")

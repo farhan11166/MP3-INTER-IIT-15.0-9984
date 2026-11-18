@@ -32,14 +32,20 @@ const incomeFields = [
   ['inflation_assumption', 'Inflation assumption (% / year)', 'percent']
 ];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
-const ASSET_TYPES = [
-  ['EQUITY_MUTUAL_FUND', 'Equity mutual fund'], ['EQUITY_ETF', 'Equity ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
-  ['TARGET_DATE_FUND', 'Target-date fund'], ['BOND_FUND', 'Bond mutual fund / ETF'], ['TREASURY', 'US Treasury / T-bill'],
-  ['CORPORATE_BOND', 'Corporate bond'], ['MUNICIPAL_BOND', 'Municipal bond'], ['FIXED_ANNUITY', 'Fixed annuity'],
-  ['VARIABLE_ANNUITY', 'Variable annuity'], ['INDEXED_ANNUITY', 'Indexed annuity'], ['MONEY_MARKET', 'Money market / cash'],
+const SUPPORTED_ASSETS = [
+  ['SP500_INDEX', 'S&P 500 index'], ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
+  ['TREASURY', 'US Treasury / T-bill'], ['MONEY_MARKET', 'Money market / cash']
+];
+const LATER_ASSETS = [
+  ['BOND_FUND', 'Bond mutual fund / ETF'], ['CORPORATE_BOND', 'Corporate bond'], ['MUNICIPAL_BOND', 'Municipal bond'],
+  ['FIXED_ANNUITY', 'Fixed annuity'], ['VARIABLE_ANNUITY', 'Variable annuity'], ['INDEXED_ANNUITY', 'Indexed annuity'],
   ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'], ['CRYPTO', 'Crypto'],
   ['GOLD_COMMODITIES', 'Gold / commodities'], ['OTHER', 'Other']
 ];
+const ASSET_TYPES = [...SUPPORTED_ASSETS, ...LATER_ASSETS.map(([code, text]) => [code, text + ' (no history source yet)'])];
+const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND' }; // older sessions and files
+const assetCode = code => LEGACY_ASSETS[code] || code;
+const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF']);
 const selectChoices = {
   assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
@@ -50,7 +56,8 @@ const selectChoices = {
 };
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
-  ['ticker', 'Stock ticker', 'ticker'],
+  ['ticker', 'Ticker', 'ticker'],
+  ['confirmed_us_common_stock', 'Is this a US common stock?', 'boolean'],
   ['industry', 'Industry (ticker not found)', 'industry'],
   ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
@@ -58,7 +65,8 @@ const holdingFields = [
 ];
 const proposedFields = [
   ['asset_class', 'Proposed investment type', 'assetclass', true],
-  ['ticker', 'Stock ticker', 'ticker'],
+  ['ticker', 'Ticker', 'ticker'],
+  ['confirmed_us_common_stock', 'Is this a US common stock?', 'boolean'],
   ['industry', 'Industry (ticker not found)', 'industry'],
   ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
@@ -163,13 +171,14 @@ function draftFromGroup(group, notes) {
     client[name] = importedValue(type, group.client[name], notes);
   });
   const entries = group.holdings.map(entry => {
-    const asset = String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_');
+    const asset = assetCode(String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_'));
     const known = ASSET_TYPES.some(([code]) => code === asset);
     if (!known) notes.untyped += 1;
     return {
       holding_id: String(entry.holding_id ?? '').trim(),
       asset_class: known ? asset : '',
-      ticker: known && asset === 'INDIVIDUAL_STOCK' ? String(entry.ticker ?? '').trim() : '',
+      ticker: known && TICKER_KINDS.has(asset) ? String(entry.ticker ?? '').trim() : '',
+      confirmed_us_common_stock: asset === 'INDIVIDUAL_STOCK' ? String(entry.confirmed_us_common_stock ?? '').trim().toLowerCase() : '',
       industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
       stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
       current_market_value: importedValue('money', entry.current_market_value, notes)
@@ -179,11 +188,12 @@ function draftFromGroup(group, notes) {
     number: option.number,
     name: option.name,
     rows: option.holdings.map(entry => {
-      const asset = String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_');
+      const asset = assetCode(String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_'));
       return {
         replaces: String(entry.replaces ?? '').trim(),
         asset_class: ASSET_TYPES.some(([code]) => code === asset) ? asset : '',
-        ticker: asset === 'INDIVIDUAL_STOCK' ? String(entry.ticker ?? '').trim() : '',
+        ticker: TICKER_KINDS.has(asset) ? String(entry.ticker ?? '').trim() : '',
+        confirmed_us_common_stock: asset === 'INDIVIDUAL_STOCK' ? String(entry.confirmed_us_common_stock ?? '').trim().toLowerCase() : '',
         industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
         stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
         proposed_value: importedValue('money', entry.proposed_value, notes),
@@ -572,21 +582,45 @@ function renderPortfolioChart(panel, payload, run, state) {
   Object.entries(run.skipped || {}).forEach(([asset, reason]) => panel.append(textBlock('p', 'result-note', assetLabel(asset) + ': ' + reason + '.')));
 }
 
-function renderProjectionPanel(panel, payload, projections, state, portfolioRun) {
+const pct = value => (value === null || value === undefined ? '—' : (value * 100).toFixed(1) + '%');
+const sourceLabel = text => String(text || '—').replace(/^cache:/, 'prices: ').replace(/^synthetic:.*/, 'assumed growth').replace(/^local:.*/, 'S&P 500 index');
+
+// The backtest of one holding: what keeping it did, and what each proposal does with it.
+function assetBacktest(analysis, holding) {
+  if (analysis.status === 'incomplete') return textBlock('p', 'result-note', 'The backtest could not run for this portfolio (reasons above), so there is no history to show for this holding.');
+  const rows = (analysis.decisions || []).filter(row => row.sleeve_id === holding.holding_id);
+  if (!rows.length) return textBlock('p', 'result-note', 'Add a proposal to compare this holding with an alternative.');
+  return makeTable(
+    ['Proposal', 'Action', 'Current: history', 'Current: 10-yr return', 'Current: worst fall', 'Proposed: history',
+      'Proposed: 10-yr return', 'Proposed: worst fall', 'Day-1 cost', 'Break-even', 'Verdict'],
+    rows.map(row => ({
+      picked: row.approve_sleeve,
+      cells: [row.option_name || row.option_id, String(row.transition_action || '—').replace(/_/g, ' ').toLowerCase(),
+        sourceLabel(row.current_price_source), pct(row.ci_cagr_10y), pct(row.ci_max_drawdown_10yr),
+        sourceLabel(row.proposed_price_source), pct(row.pi_cagr_10y), pct(row.pi_max_drawdown_10yr),
+        money(row.upfront_friction), row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs',
+        (row.approve_sleeve ? 'Switch' : 'Keep current') + ' (' + String(row.reason || '').replace(/_/g, ' ') + ')']
+    }))
+  );
+}
+
+function renderProjectionPanel(panel, assetPanel, payload, analysis, projections, state, portfolioRun) {
   panel.replaceChildren();
+  assetPanel.replaceChildren();
+  const redraw = () => { renderProjectionPanel(panel, assetPanel, payload, analysis, projections, state, portfolioRun); Charts.redrawAll(); };
   const controls = document.createElement('div');
   controls.className = 'chart-controls';
   const toggle = document.createElement('label');
   const box = document.createElement('input');
   box.type = 'checkbox';
   box.checked = state.real;
-  box.addEventListener('change', () => { state.real = box.checked; renderProjectionPanel(panel, payload, projections, state, portfolioRun); Charts.redrawAll(); });
+  box.addEventListener('change', () => { state.real = box.checked; redraw(); });
   toggle.append(box, "Show in today's dollars");
   const logLabel = document.createElement('label');
   const logBox = document.createElement('input');
   logBox.type = 'checkbox';
   logBox.checked = state.log;
-  logBox.addEventListener('change', () => { state.log = logBox.checked; renderProjectionPanel(panel, payload, projections, state, portfolioRun); Charts.redrawAll(); });
+  logBox.addEventListener('change', () => { state.log = logBox.checked; redraw(); });
   logLabel.append(logBox, 'Log scale (equal steps mean equal growth; easier to read over decades)');
   controls.append(toggle, logLabel);
   panel.append(controls);
@@ -597,9 +631,14 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
   const basis = state.real ? 'real' : 'nominal';
   projections.forEach((projection, index) => {
     const holding = payload.current_holdings[index];
-    const years = Array.from({ length: projection.years + 1 }, (_, y) => y);
-    panel.append(textBlock('h4', 'chart-title', assetLabel(holding.asset_class) + ' · ' + money(holding.current_market_value)
-      + ': where it could be (' + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
+    const card = document.createElement('div');
+    card.className = 'asset-card';
+    assetPanel.append(card);
+    card.append(textBlock('h3', 'asset-title', 'Asset ' + (index + 1) + ' · ' + assetLabel(holding.asset_class)
+      + (holding.ticker ? ' (' + holding.ticker + ')' : '') + ' · ' + money(holding.current_market_value)));
+    card.append(textBlock('h4', 'chart-title', 'Backtest: what it did, and what the proposals do with it'));
+    card.append(assetBacktest(analysis, holding));
+    card.append(textBlock('h4', 'chart-title', 'Projection: where it could be (' + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
 
     const options = EXTRA_CURVES.filter(([name]) => projection.series[name]);
     if (options.length) {
@@ -611,13 +650,14 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
       select.add(new Option('Nothing extra', ''));
       options.forEach(([name, text]) => select.add(new Option(text, name)));
       select.value = state.extra[index] || '';
-      select.addEventListener('change', () => { state.extra[index] = select.value; renderProjectionPanel(panel, payload, projections, state, portfolioRun); Charts.redrawAll(); });
+      select.addEventListener('change', () => { state.extra[index] = select.value; redraw(); });
       label.append(select);
       wrap.append(label);
-      panel.append(wrap);
+      card.append(wrap);
     }
 
-    panel.append(Charts.line({
+    const years = Array.from({ length: projection.years + 1 }, (_, y) => y);
+    card.append(Charts.line({
       xs: years, xKind: 'number', yScale: state.log ? 'log' : 'linear', yZero: !state.log, height: 280,
       xTick: y => (age === null ? 'Year ' : 'Age ') + (age === null ? y : age + y),
       xLabel: y => (age === null ? 'Year ' + y : 'Age ' + (age + y) + ' (year ' + y + ')'),
@@ -629,7 +669,7 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
       + (state.log ? ' The vertical axis is logarithmic.' : '')];
     if (projection.replay) caption.push('Real history: the worst start (' + projection.replay.worst[0] + ') ended at ' + money(projection.replay.worst[1])
       + ' and the best (' + projection.replay.best[0] + ') at ' + money(projection.replay.best[1]) + ' (nominal).');
-    panel.append(textBlock('p', 'chart-caption', caption.join(' ')));
+    card.append(textBlock('p', 'chart-caption', caption.join(' ')));
 
     const details = document.createElement('details');
     details.className = 'chart-table';
@@ -645,52 +685,80 @@ function renderProjectionPanel(panel, payload, projections, state, portfolioRun)
           (row.prob_below_start * 100).toFixed(0) + '%']
       }))
     ));
-    panel.append(details);
+    card.append(details);
+    (projection.notes || []).filter(text => !/^method=/.test(text)).slice(0, 2).forEach(text => card.append(textBlock('p', 'result-note', text)));
   });
 
+  // Sleeves that exist only in a proposal (new purchases) have no current holding to attach to.
+  const known = new Set(payload.current_holdings.map(holding => holding.holding_id));
+  const added = (analysis.decisions || []).filter(row => !known.has(row.sleeve_id));
+  if (added.length) {
+    const card = document.createElement('div');
+    card.className = 'asset-card';
+    card.append(textBlock('h3', 'asset-title', 'New purchases in the proposals'));
+    card.append(makeTable(['Proposal', 'Bought', 'History', '10-yr return', 'Worst fall', 'Day-1 cost'],
+      added.map(row => ({ cells: [row.option_name || row.option_id, row.sleeve_id, sourceLabel(row.proposed_price_source),
+        pct(row.pi_cagr_10y), pct(row.pi_max_drawdown_10yr), money(row.upfront_friction)] }))));
+    assetPanel.append(card);
+  }
   const seen = new Set();
-  [...projections.flatMap(projection => Object.entries(projection.skipped || {}).map(([name, reason]) => 'Skipped ' + name + ': ' + reason)),
-    ...projections.flatMap(projection => projection.notes)].forEach(text => {
-    if (seen.has(text)) return;
-    seen.add(text);
-    panel.append(textBlock('p', 'result-note', text));
-  });
+  projections.flatMap(projection => Object.entries(projection.skipped || {}).map(([name, reason]) => 'Skipped ' + name + ': ' + reason))
+    .forEach(text => {
+      if (seen.has(text)) return;
+      seen.add(text);
+      assetPanel.append(textBlock('p', 'result-note', text));
+    });
+}
+
+const ISSUE_TEXT = {
+  provider_disabled: 'No history source for this asset type yet', data_missing: 'The source data for this asset is not installed',
+  eligibility_unconfirmed: 'Confirm that it is a US common stock', unknown_identifier: 'This asset takes no ticker, or the ticker is not recognised',
+  unknown_ticker: 'Ticker not found', unsupported_exchange: 'Not listed on NYSE or Nasdaq', unsupported_security: 'Not an ordinary operating-company stock',
+  missing_sic: 'No industry code on file', unclassified_sic: 'Industry code could not be classified',
+  different_return_basis: 'Cannot be compared on one basis with the other holdings', partial_coverage: 'The history does not cover the requested dates',
+  insufficient_history: 'Not enough history', history_gap: 'The history has a gap'
+};
+const KIND_LABEL = { LISTED_EQUITY: 'Individual stock', FF49_INDUSTRY: 'Industry (stock stand-in)', SP500_TR: 'S&P 500 total return' };
+
+function renderIncomplete(analysis) {
+  const block = document.createElement('div');
+  block.className = 'result-block';
+  block.append(textBlock('h3', '', 'The backtest could not run for this portfolio'));
+  block.append(textBlock('p', 'result-note', 'Every holding needs a real history to be compared. The projections below do not depend on it, so they are still shown.'));
+  block.append(makeTable(['Holding', 'Why', 'Detail'], (analysis.holdings || []).map(issue => ({
+    cells: [(assetLabel(issue.asset.kind) || KIND_LABEL[issue.asset.kind] || issue.asset.kind) + (issue.asset.identifier ? ' · ' + issue.asset.identifier : ''),
+      ISSUE_TEXT[issue.code] || issue.code, issue.message]
+  }))));
+  setText('resultsHeadline', 'The backtest could not run for this portfolio. Projections are shown below.');
+  return block;
 }
 
 function renderResults(payload, analysis, projections, portfolioRun) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, real: false, log: true, extra: {} };
+  const incomplete = analysis.status === 'incomplete';
   const summary = document.createElement('div');
-  summary.append(renderStrategies(payload, analysis));
-  analysis.notes.forEach(text => summary.append(textBlock('p', 'result-note', text)));
-  const backtest = document.createElement('div');
-  renderBacktestPanel(backtest, analysis, state);
-  const projection = document.createElement('div');
-  renderProjectionPanel(projection, payload, projections, state, portfolioRun);
-
-  const tabs = [['Summary', summary], ['Backtest', backtest], ['Projection', projection]];
-  const bar = document.createElement('div');
-  bar.className = 'tabs';
-  bar.setAttribute('role', 'tablist');
-  const buttons = tabs.map(([label, panel], index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'tab';
-    button.setAttribute('role', 'tab');
-    button.textContent = label;
-    button.addEventListener('click', () => select(index));
-    bar.append(button);
-    panel.setAttribute('role', 'tabpanel');
-    return button;
-  });
-  function select(active) {
-    tabs.forEach(([, panel], index) => { panel.hidden = index !== active; buttons[index].setAttribute('aria-selected', String(index === active)); });
-    Charts.redrawAll();
+  if (incomplete) summary.append(renderIncomplete(analysis));
+  else {
+    summary.append(renderStrategies(payload, analysis));
+    analysis.notes.forEach(text => summary.append(textBlock('p', 'result-note', text)));
   }
-  body.replaceChildren(bar, ...tabs.map(([, panel]) => panel));
-  select(0);
+  const backtest = document.createElement('div');
+  if (!incomplete) renderBacktestPanel(backtest, analysis, state);
+  const projection = document.createElement('div');
+  const assets = document.createElement('div');
+  renderProjectionPanel(projection, assets, payload, analysis, projections, state, portfolioRun);
+
+  const portfolio = document.createElement('section');
+  portfolio.className = 'results-part';
+  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), summary, backtest, projection);
+  const each = document.createElement('section');
+  each.className = 'results-part';
+  each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
+  body.replaceChildren(portfolio, each);
   document.getElementById('resultsStale').hidden = true;
   resultsSection.hidden = false;
+  Charts.redrawAll();
 }
 
 function hideResults() {
@@ -715,7 +783,7 @@ async function runAnalysis() {
       }, holding)))
     ]);
     renderResults(payload, analysis, projections, portfolioRun);
-    setText('status', 'Analysis complete.');
+    setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
     setText('status', error && error.name === 'TypeError' ? BACKEND_HINT : 'Analysis failed: ' + error.message);
@@ -739,7 +807,7 @@ function createField([key, labelText, type, required = false]) {
     input.type = 'text';
     input.maxLength = type === 'ticker' ? 20 : 160;
     if (type === 'ticker') {
-      input.placeholder = 'e.g. AAPL';
+      input.placeholder = 'e.g. AAPL, VFIAX, VTI';
       input.autocomplete = 'off';
       input.spellcheck = false;
       const note = document.createElement('small');
@@ -805,12 +873,18 @@ function tickerMessage(result, chosen) {
   if (result.status === 'mapped') {
     const reg = result.proxy.regression;
     const betas = Object.entries(reg.betas).map(([name, value]) => name + ' ' + value.toFixed(2)).join(', ');
-    return result.ticker + ' → ' + result.industry + ' (' + result.industry_name + '); ' + betas + '. Projected through this industry.';
+    return result.ticker + ' → ' + result.industry + ' (' + result.industry_name + '); ' + betas + '. Projected through this industry. '
+      + 'To include it in the backtest, confirm below that it is a US common stock (not an ADR, fund or preferred share).';
   }
-  const why = { not_found: 'not in the ticker list', no_sic: 'no industry code on file', sic_not_in_49: 'its industry is not one of the 49' };
+  const why = {
+    not_found: 'not in the ticker list', unknown_ticker: 'not in the ticker list', no_sic: 'no industry code on file',
+    missing_sic: 'no industry code on file', sic_not_in_49: 'its industry is not one of the 49',
+    unsupported_exchange: 'not listed on NYSE or Nasdaq', unsupported_security: 'not an ordinary operating-company stock',
+    unclassified_sic: 'its industry code could not be classified'
+  };
   const head = (result.ticker || 'Ticker') + ': ' + (why[result.status] || result.status) + '. ';
-  return head + (chosen ? 'Projected through the ' + chosen + ' industry you picked.'
-    : 'Pick an industry to project it through that industry, or a generic single-stock assumption is used.');
+  return head + (chosen ? 'Projected and tested through the ' + chosen + ' industry you picked.'
+    : 'Pick an industry to project and test it through that industry, or a generic single-stock assumption is used.');
 }
 
 function setField(el, value) {
@@ -842,24 +916,26 @@ postJson('/api/industries', {}).then(data => {
 
 function syncTicker(fields) {
   const get = name => fields.querySelector('[name="' + name + '"]');
+  const box = name => get(name).closest('label');
   const input = get('ticker');
   const industry = get('industry');
   const size = get('stock_size');
-  const tickerLabel = input.closest('label');
-  const note = tickerLabel.querySelector('.ticker-note');
-  const isStock = get('asset_class').value === 'INDIVIDUAL_STOCK';
-  tickerLabel.hidden = !isStock;
-  // industry and company size are only for a stock the ticker list cannot place
-  industry.closest('label').hidden = size.closest('label').hidden = true;
-  if (!isStock) {
-    input.value = industry.value = size.value = '';
-    note.textContent = '';
+  const confirm = get('confirmed_us_common_stock');
+  const note = box('ticker').querySelector('.ticker-note');
+  const kind = get('asset_class').value;
+  box('ticker').hidden = !TICKER_KINDS.has(kind);
+  // industry, company size and the stock confirmation depend on what the ticker lookup says
+  box('industry').hidden = box('stock_size').hidden = box('confirmed_us_common_stock').hidden = true;
+  if (kind !== 'INDIVIDUAL_STOCK') {
+    industry.value = size.value = confirm.value = '';
+    if (!TICKER_KINDS.has(kind)) input.value = '';
+    note.textContent = TICKER_KINDS.has(kind) ? 'The fund ticker, for example ' + (kind === 'ETF' ? 'VTI.' : 'VFIAX.') : '';
     return;
   }
   const ticker = input.value.trim();
   if (!ticker) {
-    industry.value = size.value = '';
-    note.textContent = 'Optional. Enter the ticker to project this stock through its industry.';
+    industry.value = size.value = confirm.value = '';
+    note.textContent = 'Enter the ticker to project and test this stock through its industry.';
     return;
   }
   note.textContent = 'Checking…';
@@ -867,7 +943,9 @@ function syncTicker(fields) {
     if (input.value.trim() !== ticker) return;
     const mapped = result.status === 'mapped';
     if (mapped) industry.value = size.value = '';
-    industry.closest('label').hidden = size.closest('label').hidden = mapped;
+    else confirm.value = '';
+    box('industry').hidden = box('stock_size').hidden = mapped;
+    box('confirmed_us_common_stock').hidden = !mapped;
     note.textContent = tickerMessage(result, industry.value);
   }, error => {
     if (input.value.trim() === ticker) note.textContent = error && error.name === 'TypeError' ? BACKEND_HINT : error.message;
@@ -925,7 +1003,7 @@ function currentById() {
     const id = section.querySelector('[name="holding_id"]').value;
     if (!id) return;
     const amount = section.querySelector('[name="current_market_value"]').value;
-    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, ticker: section.querySelector('[name="ticker"]').value, industry: section.querySelector('[name="industry"]').value, stock_size: section.querySelector('[name="stock_size"]').value, value: amount });
+    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, ticker: section.querySelector('[name="ticker"]').value, confirmed: section.querySelector('[name="confirmed_us_common_stock"]').value, industry: section.querySelector('[name="industry"]').value, stock_size: section.querySelector('[name="stock_size"]').value, value: amount });
   });
   return map;
 }
@@ -1058,7 +1136,7 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   addFields(fields, proposedFields);
   row.append(heading, fields);
   container.append(row);
-  ['asset_class', 'ticker', 'industry', 'stock_size', 'proposed_value', 'replaces'].forEach(name => {
+  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'proposed_value', 'replaces'].forEach(name => {
     if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
   wireTicker(fields);
@@ -1083,6 +1161,7 @@ function syncProposed() {
       if (row.dataset.pristine === '1') {
         row.querySelector('[name="asset_class"]').value = current.get(id).asset_class;
         row.querySelector('[name="ticker"]').value = current.get(id).ticker;
+        row.querySelector('[name="confirmed_us_common_stock"]').value = current.get(id).confirmed;
         setField(row.querySelector('[name="industry"]'), current.get(id).industry);
         row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
         row.querySelector('[name="proposed_value"]').value = current.get(id).value;
@@ -1090,7 +1169,7 @@ function syncProposed() {
       }
     });
     current.forEach((entry, id) => {
-      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, industry: entry.industry, stock_size: entry.stock_size, proposed_value: entry.value }, { pristine: true });
+      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, confirmed_us_common_stock: entry.confirmed, industry: entry.industry, stock_size: entry.stock_size, proposed_value: entry.value }, { pristine: true });
     });
     Array.from(container.children).forEach(refreshProposedTitle);
   });
@@ -1324,12 +1403,12 @@ function applyDraft(draft) {
     if (field) field.value = value;
   });
   form.elements.client_notes.value = draft.notes || '';
-  draft.holdings.forEach(entry => addHolding('', entry));
+  draft.holdings.forEach(entry => addHolding('', { ...entry, asset_class: assetCode(entry.asset_class) }));
   if (draft.unlocked || draft.holdings.length) showHoldings();
   const proposals = draft.proposals || (draft.proposed && draft.proposed.length ? [{ name: '', rows: draft.proposed }] : []);
   proposals.forEach(option => {
     const panel = createOption(option.name || '', option.number);
-    (option.rows || []).forEach(entry => addProposed(rowsOf(panel), entry));
+    (option.rows || []).forEach(entry => addProposed(rowsOf(panel), { ...entry, asset_class: assetCode(entry.asset_class) }));
   });
   if (proposals.length) setActive(panels()[Math.min(Math.max(draft.activeIndex || 0, 0), proposals.length - 1)]);
   if (draft.unlockedPi || proposals.length) showProposed();

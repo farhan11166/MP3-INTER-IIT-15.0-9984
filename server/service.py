@@ -10,6 +10,7 @@ from dataclasses import asdict, is_dataclass
 from datetime import date, timedelta
 from functools import lru_cache
 
+from backtest.contracts import AssetRequest, HistoryUnavailable
 from backtest.engine import IncompleteHistory, StockTaxRates
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
@@ -119,12 +120,17 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
                                if row["frequency"] == "monthly"}):
         if (first, last) != (start, end):
             notes.append(f"Backtest used the shared monthly range {first} to {last} within the requested dates {start} to {end}.")
-    if any(row["return_basis"] == "price_return" for row in value_series):
-        notes.append("S&P 500 retirement values in intake use a historical CAGR scenario.")
+    if value_series:
+        notes.append("Retirement values assume each holding keeps growing at its own trailing 10-year rate, after fees. "
+                     "That is a historical scenario, not a forecast.")
     if any(holding.mode == "industry_proxy" or holding.asset_class == "FF49_INDUSTRY"
            for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
            for holding in (sleeve.current, sleeve.proposed) if holding.value > 0):
         notes.append("Use the separate FF3 forecast for industry and stock proxy scenarios with explicit long-term assumptions.")
+    if any(str(row.get(f"{side}_price_source", "")).startswith("S&P 500 total return")
+           for row in decisions for side in ("current", "proposed")):
+        notes.append("The S&P 500 holding is shown as total return (its price index plus the dividend yield, about 2% a "
+                     "year) because the other holdings include dividends or interest.")
     if any(row["reason"] == "industry_proxy_history" for row in decisions):
         notes.append("The decision rule requires actual stock returns to approve a stock transition.")
     if any(row["reason"] == "fund_proxy_history" for row in decisions):
@@ -154,6 +160,14 @@ def _sp500_history(path=None):
     return months, log_returns, load_sp500_last_date(path)
 
 
+# The page and the backtest name these kinds SP500_INDEX, ETF and MUTUAL_FUND; the projection models use older names.
+_PROJECTION_TYPE = {"SP500_INDEX": "EQUITY_ETF", "ETF": "EQUITY_ETF", "MUTUAL_FUND": "EQUITY_MUTUAL_FUND"}
+
+
+def _projection_type(asset_type: str) -> str:
+    return _PROJECTION_TYPE.get(asset_type.upper(), asset_type)
+
+
 def project(payload: dict) -> dict:
     """Project one holding by several methods. Needs numpy and the S&P 500 CSV."""
     if not isinstance(payload, dict):
@@ -163,7 +177,7 @@ def project(payload: dict) -> dict:
     except ImportError as error:  # numpy missing
         raise RuntimeError("Projection needs numpy: pip install numpy") from error
     asset_type = payload.get("asset_type")
-    if not isinstance(asset_type, str) or asset_type.upper() not in ASSET_MODELS:
+    if not isinstance(asset_type, str) or _projection_type(asset_type).upper() not in ASSET_MODELS:
         raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
     for key in ("amount", "years", "expense_ratio", "advisory_fee", "inflation"):
@@ -174,7 +188,7 @@ def project(payload: dict) -> dict:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
     months, log_returns, last_date = _sp500_history(Registry().data_dir / "S&P_500_Historical_Data.csv")
     result = project_all_methods(
-        asset_type, float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
+        _projection_type(asset_type), float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
         assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
@@ -186,7 +200,7 @@ def project(payload: dict) -> dict:
     reference = result.results.get("bootstrap_base") or next(iter(result.results.values()), None)
     notes = reference.notes if reference else ()
     return _clean({
-        "asset_type": result.asset_type, "amount": result.amount, "years": years, "shown_years": shown,
+        "asset_type": asset_type.upper(), "amount": result.amount, "years": years, "shown_years": shown,
         "table": result.table(shown), "skipped": result.skipped, "series": curves,
         "start_date": last_date.isoformat(), "basis": result.basis, "sample": result.sample,
         "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best")},
@@ -254,6 +268,22 @@ def industries(payload=None) -> dict:
             "sizes": {name: vol for name, vol in stock_proxy.SIZE_VOL.items()}}
 
 
+@lru_cache(maxsize=1)
+def _lookup_registry() -> Registry:
+    return Registry()
+
+
+def _backtest_refusal(ticker: str) -> tuple[str, str] | None:
+    """(code, reason) if the backtest's own stock rules refuse this ticker; None if they accept it or their data
+    is not installed (the lookup then relies on the industry map alone)."""
+    try:
+        _lookup_registry().provider("LISTED_EQUITY").resolve(AssetRequest("LISTED_EQUITY", ticker, "industry_proxy", True))
+    except HistoryUnavailable as error:
+        unavailable = ("data_missing", "provider_disabled", "source_invalid", "dependency_unavailable", "provider_missing")
+        return None if error.code in unavailable else (error.code, str(error))
+    return None
+
+
 def stock_lookup(payload: dict) -> dict:
     """Which industry a ticker maps to and how its industry regression came out. Never raises for a
     ticker that cannot be used: it answers with the status so the page can ask the advisor."""
@@ -269,7 +299,10 @@ def stock_lookup(payload: dict) -> dict:
     res = stock_proxy.resolve(ticker)
     out = {"ticker": res.ticker, "status": res.status, "note": res.note, "name": res.name, "sic": res.sic,
            "sic_description": res.sic_description, "industry": res.industry_tag, "industry_name": res.industry_name}
-    if res.usable:
+    refusal = _backtest_refusal(ticker) if res.usable else None
+    if refusal:  # the same rules the backtest applies, so "mapped" always means it will run
+        out.update(status=refusal[0], note=refusal[1])
+    elif res.usable:
         out["proxy"] = stock_proxy.build_proxy(ticker).describe()
     return _clean(out)
 
@@ -281,7 +314,8 @@ def _holdings(raw, where: str) -> list[dict]:
     for item in raw:
         if not isinstance(item, dict) or not isinstance(item.get("asset_type"), str):
             raise ValueError(f"{where}: every holding needs an asset_type")
-        entry = {"asset_type": item["asset_type"], "amount": _number(item, "amount", 0, 0, 1e13)}
+        entry = {"asset_type": _projection_type(item["asset_type"]), "page_type": item["asset_type"].upper(),
+                 "amount": _number(item, "amount", 0, 0, 1e13)}
         for key in ("expense_ratio", "advisory_fee"):
             if key in item:
                 entry[key] = _number(item, key, 0, 0, 0.99)
@@ -336,7 +370,7 @@ def project_portfolios(payload: dict) -> dict:
         "portfolios": [{
             "name": name, "amount": total.amount, "series": curves(total),
             "prob_below_start": total.prob_below_start(),
-            "holdings": [{"asset_type": part.label, "amount": part.amount, "basis": part.basis,
+            "holdings": [{"asset_type": held["page_type"], "amount": part.amount, "basis": part.basis,
                           "ticker": held.get("ticker"),
                           "notes": [n for n in part.notes if n.startswith(("own history", "Starts from")) or "Own loadings for" in n]}
                          for part, held in zip(parts, portfolios[name])],

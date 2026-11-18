@@ -295,13 +295,10 @@ def test_checked_in_json_without_proposal(tmp_path):
 
 @pytest.mark.parametrize(("proposed", "code"), [
     ({"asset_class": "BOND_FUND"}, "provider_disabled"),
-    ({"asset_class": "FF49_INDUSTRY", "ticker": "Softw"}, "different_return_basis"),
 ])
 def test_cli_withholds_incomplete_portfolio_rows(tmp_path, proposed, code):
-    if code == "different_return_basis" and not next(
-        item for item in Registry().capabilities() if item["kind"] == "FF49_INDUSTRY"
-    )["available"]:
-        pytest.skip("Install the offline French source files")
+    # An S&P 500 price index beside a total-return holding is no longer incomplete: it is replayed on the
+    # total-return proxy (tests/test_sp500_total_return.py).
     input_path = tmp_path / "client-intake.json"
     input_path.write_text(json.dumps({
         "client": {"persona_id": "INCOMPLETE", "current_age": 50, "retirement_age": 60},

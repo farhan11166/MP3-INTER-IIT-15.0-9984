@@ -125,44 +125,6 @@ def test_service_lookup_reports_status_and_regression():
         service.stock_lookup({})
 
 
-def test_industry_prices_are_a_weekday_index_matching_month_ends():
-    from datetime import date
-    prices, tag = sp.industry_prices("XOM", date(2014, 12, 31), date(2020, 12, 31))
-    days = sorted(prices)
-    assert tag == "Oil" and prices[days[0]] == 1.0 and all(d.weekday() < 5 for d in days)
-    u = sp.load_universe()
-    i, j = u.months.index("2015-01"), u.months.index("2020-12")
-    col = [c.strip() for c in u.columns].index("Oil")
-    growth = np.prod(1 + u.returns[i:j + 1, col])  # Jan 2015 through Dec 2020
-    assert prices[date(2020, 12, 31)] / prices[date(2014, 12, 31)] == pytest.approx(growth, rel=1e-9)
-    assert sp.industry_prices("ZZZZ9", date(2015, 1, 1), date(2020, 12, 31)) is None
-    assert max(sp.industry_prices("AAPL", date(2025, 1, 1), date(2030, 1, 1))[0]) <= date(2026, 9, 30)
-
-
-def test_backtest_uses_the_industry_for_a_mapped_stock_and_the_old_path_otherwise():
-    from datetime import date
-    from backtest.market_data import MarketData
-    market = MarketData(offline=True)
-    mapped = market.series("INDIVIDUAL_STOCK", date(2016, 1, 4), date(2020, 1, 3), ticker="AAPL")
-    assert mapped.source.startswith("industry:Hardw")
-    other = market.series("INDIVIDUAL_STOCK", date(2016, 1, 4), date(2020, 1, 3), ticker="ZZZZ9")
-    assert not other.source.startswith("industry:")
-    etf = market.series("EQUITY_ETF", date(2016, 1, 4), date(2020, 1, 3), ticker="AAPL")
-    assert not etf.source.startswith("industry:")
-
-
-def test_retirement_growth_for_a_stock_matches_the_projection_charts():
-    from backtest.engine import Holding, _forward_cagr
-    from core.asset_projection import project_portfolios, stock_forward_cagr
-    assert _forward_cagr(Holding("EQUITY_ETF", 1000, ticker="AAPL")) is None
-    assert _forward_cagr(Holding("INDIVIDUAL_STOCK", 1000)) is None
-    assert _forward_cagr(Holding("INDIVIDUAL_STOCK", 1000, ticker="ZZZZ9")) is None
-    run = project_portfolios({"x": [{"asset_type": "INDIVIDUAL_STOCK", "amount": 1, "ticker": "AAPL"}]}, 20, n_paths=3000)
-    chart = run.results["x"][0]
-    chart_cagr = np.median(chart.paths[:, -1]) ** (1 / chart.elapsed[-1]) - 1
-    assert stock_forward_cagr("AAPL") == pytest.approx(chart_cagr, abs=0.005)
-
-
 def test_alpha_is_stored_but_only_used_at_its_weight():
     zero = np.zeros((1, 60))
     base = proxy_for(alpha=0.01, concentration_vol=0.0)
@@ -213,18 +175,11 @@ def test_projection_uses_the_picked_industry_and_a_small_company_has_a_wider_ran
 
 def test_backtest_and_analyze_follow_the_picked_industry():
     import json
-    from datetime import date
-    from backtest.engine import Holding, _forward_cagr
-    from backtest.market_data import MarketData
-    s = MarketData(offline=True).series("INDIVIDUAL_STOCK", date(2016, 1, 4), date(2020, 1, 3), ticker="SPY", industry="Drugs")
-    assert s.source.startswith("industry:Drugs")
-    assert _forward_cagr(Holding("INDIVIDUAL_STOCK", 1000, ticker="SPY", industry="Drugs")) is not None
-    assert _forward_cagr(Holding("INDIVIDUAL_STOCK", 1000, ticker="SPY")) is None
     data = json.load(open("data/sample_inputs/p102_mid_career.json"))
     data["current_holdings"][0].update(asset_class="INDIVIDUAL_STOCK", ticker="SPY", industry="Drugs")
     out = service.analyze(data)
-    assert out["status"] == "incomplete"
-    assert any(issue["code"] == "different_return_basis" for issue in out["holdings"])
+    assert out["status"] == "ok"  # the S&P 500 holding moves to its total-return proxy beside the industry stock
+    assert any(row["current_price_source"].startswith("S&P 500 total return") for row in out["decisions"])
 
     for holding in data["current_holdings"] + [
         holding for option in data["proposed_options"] for holding in option["holdings"]

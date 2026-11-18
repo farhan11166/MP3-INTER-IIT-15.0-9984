@@ -454,8 +454,7 @@ def evaluate_client(
                            },
                            "gross_values": {strategy: test.portfolios[strategy].gross_values for strategy in strategies},
                            **{strategy: test.portfolios[strategy].values for strategy in strategies}})
-        projections = {strategy: _project(client, test.portfolios[strategy]) if test.return_basis == "price_return" else None
-                       for strategy in strategies}
+        projections = {strategy: _project(client, test.portfolios[strategy]) for strategy in strategies}
         wealth_by_age = {
             f"{strategy.lower()}_wealth_by_eval_age": json.dumps(
                 {age: round(wealth, 2) for age, wealth in projection.snapshots.items()}, separators=(",", ":"),

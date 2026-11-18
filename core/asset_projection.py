@@ -28,14 +28,13 @@ from __future__ import annotations
 import csv
 import sys
 import zlib
-from functools import lru_cache
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np
 
-from . import stock_proxy
+from . import stock_proxy, tbill
 from .history import HISTORY_DIR, Panel, build_panel, load_registry, load_series
 
 SP500_CSV = Path(__file__).resolve().parent.parent / "data" / "S&P_500_Historical_Data.csv"
@@ -48,7 +47,7 @@ SCENARIOS: dict[str, float | None] = {"low": 0.035, "base": 0.055, "historical":
 class AssetModel:
     """How one asset type is projected. median_cagr/vol/corr are used by 'assumption' and 'fixed'."""
 
-    kind: str  # equity | variable | indexed | fixed | assumption
+    kind: str  # equity | variable | indexed | fixed | short_rate | assumption
     median_cagr: float = 0.0
     vol: float = 0.0
     corr_equity: float = 0.0
@@ -67,14 +66,14 @@ ASSET_MODELS: dict[str, AssetModel] = {
     "INDIVIDUAL_STOCK": AssetModel("assumption", 0.07, 0.28, 0.65, note=_PLACEHOLDER + " (single-stock risk)"),
     "TARGET_DATE_FUND": AssetModel("assumption", 0.06, 0.12, 0.95, note=_PLACEHOLDER),
     "BOND_FUND": AssetModel("assumption", 0.035, 0.05, 0.10, note=_PLACEHOLDER),
-    "TREASURY": AssetModel("fixed", 0.035, note="Fixed yield held to maturity; " + _PLACEHOLDER),
+    "TREASURY": AssetModel("short_rate", 0.035, note="T-bill rate model; 3.5% fixed only if its data file is missing"),
     "CORPORATE_BOND": AssetModel("assumption", 0.045, 0.07, 0.40, note=_PLACEHOLDER),
     "MUNICIPAL_BOND": AssetModel("assumption", 0.03, 0.05, 0.20, note=_PLACEHOLDER),
     "FIXED_ANNUITY": AssetModel("fixed", 0.0325, note="Contract rate; override with the contract's rate"),
     "VARIABLE_ANNUITY": AssetModel("variable", contract_fee=0.0225, note="S&P paths minus contract fees"),
     "INDEXED_ANNUITY": AssetModel("indexed", floor=0.0, cap=0.06, participation=1.0,
                                   note="S&P annual return, floored and capped; cap/floor illustrative"),
-    "MONEY_MARKET": AssetModel("fixed", 0.04, note="Cash rate; " + _PLACEHOLDER),
+    "MONEY_MARKET": AssetModel("short_rate", 0.04, note="T-bill rate model; 4% fixed only if its data file is missing"),
     "CD": AssetModel("fixed", 0.042, note="Stated CD rate; " + _PLACEHOLDER),
     "REAL_ESTATE": AssetModel("assumption", 0.055, 0.17, 0.70, note=_PLACEHOLDER),
     "GOLD_COMMODITIES": AssetModel("assumption", 0.03, 0.15, 0.0, note=_PLACEHOLDER),
@@ -202,14 +201,28 @@ def _monthly_target(key: str, j: int, scenario: str, targets: dict | None, mean:
     return float(np.log1p(annual) / 12) if annual is not None else float(mean)
 
 
+def optimal_mean_block(log_returns: np.ndarray, series: str = "squared_demeaned") -> float:
+    """Stationary-bootstrap block length in months from arch (Politis and White 2004, with the Patton, Politis
+    and White 2009 correction), at least 1. Needs the optional arch package. About 12.3 for the S&P 500 file."""
+    from arch.bootstrap import optimal_block_length  # optional dependency, imported only when asked for
+
+    r = np.asarray(log_returns, dtype=float)
+    d = r - r.mean()
+    x = {"returns": r, "squared_demeaned": d ** 2, "absolute_demeaned": np.abs(d)}[series]
+    return max(1.0, float(optimal_block_length(x)["stationary"].iloc[0]))
+
+
 def build_panel_market(panel: Panel, years: int, *, scenario: str = "base", n_paths: int = 2000,
                        seed: int = 7, mean_uncertainty: bool = True, stub: float = 0.0,
-                       start_date: str = "", targets: dict | None = None) -> Market:
+                       start_date: str = "", targets: dict | None = None,
+                       mean_block: float | str = MEAN_BLOCK) -> Market:
     """Bootstrap the panel's shared months so all assets move together as they did historically.
 
     Per asset: returns are shifted to its target growth, get a drift error (correlated across assets
     through the sample covariance), and a final nudge pins its horizon median to the target.
     `targets` maps an asset type to a target CAGR (or None for its historical mean).
+    `mean_block` is the mean block length in months: a number (default 12), or "auto" for arch's choice
+    on the first asset (the S&P 500), which needs the optional arch package.
     """
     if scenario not in SCENARIOS:
         raise ValueError(f"Unknown scenario {scenario!r}; choose from {sorted(SCENARIOS)}")
@@ -217,13 +230,20 @@ def build_panel_market(panel: Panel, years: int, *, scenario: str = "base", n_pa
         raise ValueError("years and n_paths must be at least 1")
     returns = panel.returns
     n, k = returns.shape
+    if mean_block == "auto":
+        try:
+            mean_block = optimal_mean_block(returns[:, 0])
+        except ImportError:
+            raise ValueError('mean_block="auto" needs the arch package: pip install arch') from None
+    if not isinstance(mean_block, (int, float)) or isinstance(mean_block, bool) or mean_block < 1:
+        raise ValueError('mean_block must be a number of months, at least 1, or "auto"')
     w = _weights(years * 12, stub)
     n_steps = len(w)
     mean = returns.mean(axis=0)
     m = np.array([_monthly_target(key, j, scenario, targets, mean[j]) for j, key in enumerate(panel.keys)])
     shifted = returns - mean + m
     rng = np.random.default_rng(seed)
-    x = shifted[bootstrap_indices(n, n_paths, n_steps, MEAN_BLOCK, rng)]  # (paths, steps, assets)
+    x = shifted[bootstrap_indices(n, n_paths, n_steps, mean_block, rng)]  # (paths, steps, assets)
     if stub > 0:
         x[:, 0, :] = stub * m + np.sqrt(stub) * (x[:, 0, :] - m)
     if mean_uncertainty:
@@ -245,7 +265,7 @@ def build_panel_market(panel: Panel, years: int, *, scenario: str = "base", n_pa
 
 def build_market(log_returns: np.ndarray, years: int, *, scenario: str = "base", n_paths: int = 2000,
                  seed: int = 7, mean_uncertainty: bool = True, stub: float = 0.0,
-                 start_date: str = "") -> Market:
+                 start_date: str = "", mean_block: float | str = MEAN_BLOCK) -> Market:
     """Bootstrap S&P months, set the median growth to the scenario target, add mean uncertainty.
 
     `stub` is the fraction of a month left in the current month (see stub_fraction); with stub > 0
@@ -253,7 +273,8 @@ def build_market(log_returns: np.ndarray, years: int, *, scenario: str = "base",
     """
     panel = Panel(("SP500",), (), np.asarray(log_returns, dtype=float)[:, None], {})
     return build_panel_market(panel, years, scenario=scenario, n_paths=n_paths, seed=seed,
-                              mean_uncertainty=mean_uncertainty, stub=stub, start_date=start_date)
+                              mean_uncertainty=mean_uncertainty, stub=stub, start_date=start_date,
+                              mean_block=mean_block)
 
 
 def _history_std(log_returns: np.ndarray) -> float:
@@ -409,20 +430,6 @@ def _stock_proxy(ticker: str | None, industry: str | None = None, size: str | No
     return stock_proxy.build_proxy(ticker, industry=industry, size=size)
 
 
-@lru_cache(maxsize=256)
-def stock_forward_cagr(ticker: str | None, years: int = 20, industry: str | None = None) -> float | None:
-    """Median annual growth of the stock's base-scenario simulated paths, or None if it cannot be mapped."""
-    try:
-        _stock_proxy(ticker, industry)
-    except ValueError:
-        return None
-    months, log_returns = load_sp500_monthly()
-    last = load_sp500_last_date()
-    market = build_market(log_returns, years, n_paths=1000, stub=stub_fraction(last), start_date=last.isoformat())
-    result = project(market, "INDIVIDUAL_STOCK", 1.0, ticker=ticker, industry=industry)
-    return float(np.median(result.paths[:, -1]) ** (1 / result.elapsed[-1]) - 1)
-
-
 def project(market: Market, asset_type: str, amount: float, *, expense_ratio: float = 0.0,
             advisory_fee: float = 0.0, inflation: float = 0.025,
             assumptions: dict | None = None, ticker: str | None = None, industry: str | None = None,
@@ -441,6 +448,13 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         raise ValueError("inflation must be greater than -100%")
     key = asset_type.upper()
     model = _model_for(key, assumptions)
+    if model.kind == "short_rate":  # an explicit rate, or no data file, makes it a plain fixed rate
+        try:
+            tbill.model()
+            if assumptions and "median_cagr" in assumptions:
+                raise ValueError
+        except ValueError:
+            model = replace(model, kind="fixed")
     n_paths, n_steps = market.equity_log.shape
     years = (n_steps - market.stub_steps) // 12
     total_fee = expense_ratio + advisory_fee + model.contract_fee
@@ -468,6 +482,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         basis = "S&P 500 history (proxy)"
     elif model.kind == "fixed":
         basis = "assumed rate"
+    elif model.kind == "short_rate":
+        basis = tbill.BASIS
     else:
         basis = "placeholder assumption (no history file)"
 
@@ -486,6 +502,11 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         growth = np.hstack([np.ones((n_paths, 1)), np.cumprod(1 + credited, axis=1)])
     elif model.kind == "fixed":
         growth = np.broadcast_to((1 + model.median_cagr) ** elapsed, (n_paths, years + 1))
+    elif model.kind == "short_rate":
+        noisy = not (market.deterministic or market.method == "replay_history")
+        rng = np.random.default_rng([market.seed, zlib.crc32(b"TBILL")]) if noisy else None  # one rate path for all cash types
+        steps = tbill.step_log_growth(market.weights, n_paths, rng)
+        growth = np.broadcast_to(_yearly(steps, market.stub_steps), (n_paths, years + 1))
     elif model.kind == "assumption":
         eq = market.equity_log
         w = market.weights  # step lengths in months
@@ -546,6 +567,9 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     if model.kind in ("assumption", "fixed") and own is None and proxy is None:
         notes.append("scenario target applies to S&P-based types only")
         notes.append(f"median growth {model.median_cagr:.2%}, vol {model.vol:.0%}, corr to equities {model.corr_equity:.2f}")
+    if model.kind == "short_rate":
+        notes.append("yearly 1-year Treasury yield: mean-reverting AR(1) fitted to 1962-2026, started from the latest yield"
+                     + ("" if noisy else "; no rate shocks in this method"))
     if model.kind == "indexed":
         notes.append(f"floor {model.floor:.1%}, cap {model.cap:.1%}, participation {model.participation:.0%}")
     if total_fee:
