@@ -2,13 +2,12 @@ __pycache__/
 .pytest_cache/
 /backtest/market_cache/
 /backtest/outputs/
-/data/equity/49_Industry_Portfolios.csv
-/data/equity/F-F_Research_Data_Factors.csv
-/data/equity/Siccodes49.txt
-/data/equity/cik_ticker_sic.csv
 /data/funds/**/*.csv
 /data/mf_etf_data/
 /data/funds/*_CSV.zip
 /data/funds/*_issuer_history.xlsx
+!/data/funds/Developed_ex_US_3_Factors_CSV.zip
+!/data/funds/Emerging_5_Factors_CSV.zip
+!/data/funds/GLD_issuer_history.xlsx
 /backtest/verification/asset_audit/results_local/
 /backtest/verification/equity/outputs/manual_run/

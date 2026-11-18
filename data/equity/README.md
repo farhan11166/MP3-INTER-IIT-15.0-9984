@@ -1,6 +1,6 @@
 # Equity source files
 
-Copy the four supplied files into this directory for offline equity analysis. They are local inputs. The benchmark uses the existing S&P 500 file one directory above.
+This directory includes the four supplied inputs for offline equity analysis. The benchmark uses the S&P 500 file one directory above.
 
 | File | Source and coverage | SHA-256 of the supplied copy |
 |---|---|---|
