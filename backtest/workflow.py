@@ -5,9 +5,11 @@ from datetime import date
 from math import isfinite, sqrt
 from statistics import stdev
 
+from core.inflation import CPI_FILE, load_monthly_cpi
+
 from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable
-from .engine import cagr, max_drawdown
-from .registry import Registry
+from .engine import cagr, max_drawdown, real_backtest
+from .registry import DATA_DIR, Registry
 
 
 def asset_from_data(data: dict) -> AssetRequest:
@@ -33,7 +35,7 @@ def unavailable(asset: AssetRequest, error: HistoryUnavailable) -> dict:
     return {"status": "unavailable", "asset": asdict(asset), "code": error.code, "message": str(error)}
 
 
-def _replay(series: HistoricalSeries, amount: float) -> dict:
+def _replay(series: HistoricalSeries, amount: float, cpi: dict[date, float]) -> dict:
     dates, levels = zip(*series.points)
     values = [amount * (level / levels[0]) for level in levels]
     if not all(isfinite(value) for value in values):
@@ -43,6 +45,7 @@ def _replay(series: HistoricalSeries, amount: float) -> dict:
         "status": "ok", "asset": asdict(series.request), "source": series.source, "mapping": series.mapping,
         "frequency": series.frequency, "return_basis": series.return_basis, "return_units": "decimal",
         "start": dates[0], "end": dates[-1], "observations": len(dates),
+        "real": real_backtest(dates, {"holding": values}, cpi),
         "metrics": {"ending_value": values[-1], "total_return": levels[-1] / levels[0] - 1,
                     "cagr": cagr(dates, values), "max_drawdown": max_drawdown(values),
                     "volatility": stdev(returns) * sqrt(series.periods_per_year) if len(returns) > 1 else None},
@@ -64,11 +67,12 @@ def historical_replay(market: Registry, asset: AssetRequest, start: date | None 
     if frequency is None and any(market.default_frequency(item.kind) == "monthly" for item in assets):
         frequency = "monthly"
     results = []
+    cpi = load_monthly_cpi(getattr(market, "data_dir", DATA_DIR) / CPI_FILE)
     for item in assets:
         try:
             series = (market.longest_history(item, frequency) if longest
                       else market.history(item, start, end, frequency))
-            results.append(_replay(series, amount))
+            results.append(_replay(series, amount, cpi))
         except HistoryUnavailable as error:
             results.append(unavailable(item, error))
     ok = all(row["status"] == "ok" for row in results)

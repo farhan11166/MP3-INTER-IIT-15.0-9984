@@ -64,17 +64,18 @@ def test_duplicate_months_are_rejected(tmp_path):
         read_factors(source)
 
 
-def test_stock_proxy_preserves_ticker_cik_sic_and_requires_confirmation(industry):
+def test_stock_proxy_preserves_ticker_cik_sic_and_uses_snapshot_eligibility(industry):
     if not (DATA_DIR / "equity" / listed_equity.TICKER_FILE).exists():
         pytest.skip("Install the ticker source file in data/equity")
     provider = listed_equity.build(DATA_DIR, {"FF49_INDUSTRY": industry})
-    request = AssetRequest("LISTED_EQUITY", " msft ", "industry_proxy", True)
+    request = AssetRequest("LISTED_EQUITY", " msft ", "industry_proxy")
     proxy = provider.history(request, START, END)
     assert proxy.request == request
     assert proxy.points == industry.history(AssetRequest("FF49_INDUSTRY", "Softw"), START, END).points
     assert (proxy.mapping["ticker"], proxy.mapping["cik"], proxy.mapping["sic"], proxy.mapping["industry"]) == (
         "MSFT", "0000789019", "7372", "Softw"
     )
+    assert proxy.mapping["eligibility"] == "matched_listing_snapshot"
     nvidia = provider.resolve(AssetRequest("LISTED_EQUITY", "NVDA", "industry_proxy", True))
     assert (nvidia["cik"], nvidia["sic"], nvidia["industry"]) == ("0001045810", "3674", "Chips")
     berkshire_a = provider.resolve(AssetRequest("LISTED_EQUITY", "BRK/A", "industry_proxy", True))
@@ -82,7 +83,7 @@ def test_stock_proxy_preserves_ticker_cik_sic_and_requires_confirmation(industry
     assert berkshire_a["cik"] == berkshire_b["cik"]
     assert berkshire_a["ticker"] != berkshire_b["ticker"]
     with pytest.raises(HistoryUnavailable) as unavailable:
-        provider.history(AssetRequest("LISTED_EQUITY", "MSFT", "industry_proxy"), START, END)
+        provider.history(AssetRequest("LISTED_EQUITY", "ZZZZ9", "industry_proxy"), START, END)
     assert unavailable.value.code == "eligibility_unconfirmed"
     with pytest.raises(HistoryUnavailable) as unavailable:
         provider.history(AssetRequest("LISTED_EQUITY", "MSFT", "actual", True), START, END)
@@ -108,7 +109,7 @@ def _actual_provider(tmp_path, rows):
     return listed_equity.ListedEquityProvider(tmp_path, _Industries())
 
 
-ACTUAL = AssetRequest("LISTED_EQUITY", "aapl", "actual", True)
+ACTUAL = AssetRequest("LISTED_EQUITY", "aapl", "actual")
 MONTHS = [date(2024, 12, 31), date(2025, 1, 31), date(2025, 2, 28), date(2025, 3, 31)]
 
 
@@ -124,7 +125,6 @@ def test_ticker_level_returns_replay_month_end_levels(tmp_path):
 @pytest.mark.parametrize(("rows", "request_", "code"), [
     ([(day, 100) for day in MONTHS if day.month != 2], ACTUAL, "history_gap"),
     ([(date(2024, 12, 15), 100), (MONTHS[1], 101)], ACTUAL, "invalid_source"),
-    ([(day, 100) for day in MONTHS], AssetRequest("LISTED_EQUITY", "AAPL", "actual"), "eligibility_unconfirmed"),
     ([(day, 100) for day in MONTHS], AssetRequest("LISTED_EQUITY", "MSFT", "actual", True), "actual_history_unavailable"),
     ([(day, 100) for day in MONTHS[:2]], ACTUAL, "partial_coverage"),
 ])

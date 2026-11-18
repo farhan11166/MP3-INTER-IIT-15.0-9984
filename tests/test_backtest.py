@@ -8,14 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable
+from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
 from backtest.engine import (
     Holding, IncompleteHistory, Sleeve, StockTaxRates, breakeven_years, cagr,
-    empirical_breakeven, max_drawdown, metrics, run_backtest, sortino_ratio,
+    empirical_breakeven, max_drawdown, metrics, real_backtest, run_backtest, sortino_ratio,
 )
 from backtest.projection import project_retirement
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client, main
+from core.inflation import load_monthly_cpi
 
 ROOT = Path(__file__).resolve().parents[1]
 START = date(2016, 1, 4)
@@ -113,6 +114,45 @@ def test_same_benchmark_fee_and_upfront_friction_path():
     assert result.decisions[0].first_breakeven_date is None
 
 
+def test_cpi_deflator_is_shared_and_preserves_nominal_portfolio_paths():
+    old = Holding("TEST_ASSET", 100_000, ticker="KEEP")
+    new = Holding("TEST_ASSET", 100_000, ticker="SWITCH", lockup_years=5)
+    test = run_backtest(
+        [Sleeve(sleeve_id, old, new, "LIQUIDATE_AND_REBUY") for sleeve_id in ("a", "b")],
+        ControlledMarket(), START, END, current_age=50, retirement_age=60, min_liquidity_buffer=75_000,
+    )
+    cpi = load_monthly_cpi(ROOT / "data" / "shiller-monthly.csv")
+    factors = [cpi[month_end(START)] / cpi[month_end(day)] for day in test.dates]
+    years = (END - START).days / 365.25
+    cpi_cagr = (cpi[END] / cpi[month_end(START)]) ** (1 / years) - 1
+    assert test.real["dates"] == test.dates
+    elapsed_years = [(day - START).days / 365.25 for day in test.dates]
+    for strategy, keep_count, switch_count in (("CI", 2, 0), ("PI", 0, 2), ("RI", 1, 1)):
+        nominal = test.portfolios[strategy].values
+        assert nominal == pytest.approx([
+            100_000 * (keep_count * 1.04 ** elapsed + switch_count * 1.12 ** elapsed)
+            for elapsed in elapsed_years
+        ])
+        real = test.real["values"][strategy]
+        assert real == pytest.approx([value * factor for value, factor in zip(nominal, factors, strict=True)])
+        result = test.real["metrics"][strategy]
+        assert result["ending_value"] == real[-1]
+        assert result["max_drawdown"] == max_drawdown(real)
+        assert result["cagr"] == pytest.approx((1 + cagr(test.dates, nominal)) / (1 + cpi_cagr) - 1)
+
+
+def test_cpi_gaps_keep_the_nominal_path_and_report_real_coverage():
+    dates = [date(2026, month, day) for month, day in ((6, 30), (7, 31), (8, 31), (9, 30), (10, 31))]
+    nominal = {"CI": [100, 105, 110, 120, 140]}
+    cpi = dict(zip(dates[1:4], (100, 102, 103), strict=True))
+    result = real_backtest(dates, nominal, cpi)
+    assert result["dates"] == dates[1:4]
+    assert result["values"]["CI"] == pytest.approx([105, 110 / 1.02, 120 / 1.03])
+    assert "2026-07-31 to 2026-09-30" in result["note"]
+    assert nominal["CI"] == [100, 105, 110, 120, 140]
+    assert real_backtest(dates, nominal, {})["metrics"] == {}
+
+
 def test_expenses_already_in_returns_and_roth_tax_drag():
     holding = Holding("LISTED_EQUITY", 100, wrapper="ROTH_IRA", turnover_tax=0.01,
                       expense_ratio=0.02, expense_in_price=True, advisory_fee=0.005)
@@ -181,7 +221,7 @@ def test_projection_inflates_net_spending_and_keeps_paying_annuity():
     assert projection.first_unfunded_age == 62
     assert projection.survival_prob_age_90 == 0
     covered = project_retirement(0, 0, current_age=60, retirement_age=60, eval_ages=[90],
-                                 annual_income_need=25, guaranteed_annuity_income=25)
+                                 annual_income_need=25, guaranteed_annuity_income=25, inflation_assumption=0)
     assert covered.survival_prob_age_90 == 1
 
 
@@ -195,6 +235,19 @@ def test_projection_real_value_matches_deflated_nominal_and_no_withdrawal_before
     assert projection.real_snapshots[50] == 700_000
     assert projection.withdrawals[50] == 0
     assert projection.withdrawals[60] == pytest.approx(42_000 * 1.025 ** 10)
+
+
+def test_missing_inflation_assumption_uses_two_and_a_half_percent():
+    client_data = {"persona_id": "CPI", "current_age": 50, "retirement_age": 60}
+    payload = {"client": client_data, "current_holdings": [
+        {"holding_id": "h1", "asset_class": "SP500_INDEX", "current_market_value": 100_000}
+    ]}
+    assert clients_from_data(payload)[0].inflation == 0.025
+    assert clients_from_data({**payload, "client": {**client_data, "inflation_assumption": 0}})[0].inflation == 0
+    result = project_retirement(100_000, 0, current_age=50, retirement_age=60, eval_ages=[60],
+                                annual_income_need=1000)
+    assert result.real_snapshots[60] == pytest.approx(100_000 / 1.025 ** 10)
+    assert result.withdrawals[60] == pytest.approx(1000 * 1.025 ** 10)
 
 
 def _run(input_path, output_dir, expected_status=0):
@@ -215,7 +268,8 @@ def _run(input_path, output_dir, expected_status=0):
                     "net_wealth_age_70_real,net_wealth_age_80_real,net_wealth_age_90_real,"
                     "implied_withdrawal_rate_age_60,implied_withdrawal_rate_age_70,"
                     "implied_withdrawal_rate_age_80,implied_withdrawal_rate_age_90,"
-                    "survival_prob_age_90,composite_utility_score,recommendation_verdict"
+                    "survival_prob_age_90,composite_utility_score,recommendation_verdict,"
+                    "real_ending_value,real_cagr,real_max_drawdown,real_start,real_end,real_note"
                 ).split(",")
             outputs.append(list(reader))
     return outputs

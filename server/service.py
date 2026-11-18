@@ -11,10 +11,11 @@ from datetime import date, timedelta
 from functools import lru_cache
 
 from backtest.contracts import AssetRequest, HistoryUnavailable
-from backtest.engine import IncompleteHistory, StockTaxRates
+from backtest.engine import IncompleteHistory, StockTaxRates, backtest_holding
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
 from backtest.workflow import asset_from_data, historical_replay
+from core.inflation import CPI_FILE, DEFAULT_INFLATION
 
 MAX_PROJECTION_YEARS = 50
 
@@ -46,10 +47,16 @@ def _chart_series(row: dict) -> dict:
     """Shrink one proposal's daily value series to month-ends for the browser."""
     keep = _month_ends(row["dates"])
     strategies = [key for key in ("CI", "PI", "RI") if key in row]
+    real = row["real"]
+    real_keep = _month_ends(real["dates"])
     return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
             "dates": [row["dates"][i] for i in keep], "frequency": row["frequency"],
             "return_basis": row["return_basis"],
             "window_metrics": row["window_metrics"],
+            "real": {"dates": [real["dates"][i] for i in real_keep], "note": real["note"],
+                     "metrics": {key: real["metrics"][key] for key in strategies if key in real["metrics"]},
+                     "values": {key: [round(real["values"][key][i], 2) for i in real_keep]
+                                for key in strategies if key in real["values"]}},
             "unpriced_costs": row["unpriced_costs"],
             "values": {key: [round(row[key][i], 2) for i in keep] for key in strategies},
             "gross_values": {key: [round(row["gross_values"][key][i], 2) for i in keep] for key in strategies}}
@@ -72,6 +79,39 @@ def _default_start(end: date) -> date:
         return end.replace(year=end.year - DEFAULT_WINDOW_YEARS, day=28)
 
 
+def _asset_backtests(clients, market, requested_start, requested_end, as_of):
+    @lru_cache(maxsize=None)
+    def replay(holding):
+        end = requested_end or market.latest_date((holding.asset.kind,), as_of)
+        start = requested_start or _default_start(end)
+        try:
+            if start >= end:
+                return {"status": "unavailable", "code": "no_history_in_range",
+                        "message": f"No history after the requested start date {start}."}
+            return {"status": "ok", **backtest_holding(holding, market, start, end)}
+        except IncompleteHistory as error:
+            issue = error.issues[0]
+            return {"status": "unavailable", "code": issue["code"], "message": issue["message"]}
+        except ValueError as error:
+            return {"status": "unavailable", "code": "invalid_holding", "message": str(error)}
+
+    rows = []
+    for client in clients:
+        for index, proposal in enumerate(client.proposals):
+            for sleeve in proposal.sleeves:
+                for side, holding in (("CI", sleeve.current), ("PI", sleeve.proposed)):
+                    if holding.value <= 0 or (side == "CI" and index) or (side == "PI" and not proposal.option_id):
+                        continue
+                    rows.append({
+                        "persona_id": client.persona_id, "sleeve_id": sleeve.sleeve_id,
+                        "strategy": side, "option_id": proposal.option_id if side == "PI" else "",
+                        "option_name": proposal.name if side == "PI" else "",
+                        "asset": holding.asset, "asset_class": holding.asset_class, "ticker": holding.ticker,
+                        **replay(holding),
+                    })
+    return rows
+
+
 def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     """Run the backtest for the intake JSON in `payload`.
 
@@ -91,10 +131,12 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     market = market or Registry()
     kinds = (holding.asset.kind for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
              for holding in (sleeve.current, sleeve.proposed) if holding.value > 0)
-    end = (date.fromisoformat(options["end"]) if options.get("end") else
-           market.latest_date(kinds, date.today() - timedelta(days=1)))
-    start = date.fromisoformat(options["start"]) if options.get("start") else _default_start(end)
-    if start >= end:
+    as_of = date.today() - timedelta(days=1)
+    requested_start = date.fromisoformat(options["start"]) if options.get("start") else None
+    requested_end = date.fromisoformat(options["end"]) if options.get("end") else None
+    end = requested_end or market.latest_date(kinds, as_of)
+    start = requested_start or _default_start(end)
+    if requested_end is not None and start >= end:
         raise ValueError("start must be before end")
     gain = _rate(options, "gain_tax_rate", 0.15)
     conversion = _rate(options, "conversion_tax_rate", 0.24)
@@ -103,6 +145,12 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     results: list[dict] = []
     decisions: list[dict] = []
     value_series: list[dict] = []
+    asset_backtests = _asset_backtests(clients, market, requested_start, requested_end, as_of)
+    if start >= end:
+        return _clean({"status": "incomplete", "results": [], "decisions": [], "series": [],
+                       "asset_backtests": asset_backtests,
+                       "holdings": [{"asset": row["asset"], "code": row["code"], "message": row["message"]}
+                                    for row in asset_backtests if row["status"] == "unavailable"]})
     for client in clients:
         try:
             client_results, client_decisions = evaluate_client(
@@ -110,6 +158,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
                 row_offset=len(results), series=value_series, stock_rates=stock_rates)
         except IncompleteHistory as error:
             return _clean({"status": "incomplete", "results": [], "decisions": [], "series": [],
+                           "asset_backtests": asset_backtests,
                            "holdings": [{"persona_id": client.persona_id, **issue} for issue in error.issues]})
         except ValueError as error:
             raise ValueError(f"{client.persona_id}: {error}") from error
@@ -146,6 +195,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     notes.append("Historical results are evidence, not a guarantee of future performance.")
     return _clean({
         "status": "ok", "results": results, "decisions": decisions, "notes": notes,
+        "asset_backtests": asset_backtests,
         "series": [_chart_series(row) for row in value_series],
         "options_used": {"start": start, "end": end, "offline": True,
                          "gain_tax_rate": gain, "conversion_tax_rate": conversion},
@@ -161,7 +211,8 @@ def _sp500_history(path=None):
 
 
 # The page and the backtest name these kinds SP500_INDEX, ETF and MUTUAL_FUND; the projection models use older names.
-_PROJECTION_TYPE = {"SP500_INDEX": "EQUITY_ETF", "ETF": "EQUITY_ETF", "MUTUAL_FUND": "EQUITY_MUTUAL_FUND"}
+_PROJECTION_TYPE = {"SP500_INDEX": "EQUITY_ETF", "ETF": "EQUITY_ETF", "MUTUAL_FUND": "EQUITY_MUTUAL_FUND",
+                    "LISTED_EQUITY": "INDIVIDUAL_STOCK"}
 
 
 def _projection_type(asset_type: str) -> str:
@@ -180,16 +231,20 @@ def project(payload: dict) -> dict:
     if not isinstance(asset_type, str) or _projection_type(asset_type).upper() not in ASSET_MODELS:
         raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
-    for key in ("amount", "years", "expense_ratio", "advisory_fee", "inflation"):
+    for key in ("amount", "years", "expense_ratio", "advisory_fee"):
         if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))):
             raise ValueError(f"{key} must be a number")
     years = int(number("years", 20))
     if not 1 <= years <= MAX_PROJECTION_YEARS:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
-    months, log_returns, last_date = _sp500_history(Registry().data_dir / "S&P_500_Historical_Data.csv")
+    inflation = DEFAULT_INFLATION if payload.get("inflation") is None else payload["inflation"]
+    if isinstance(inflation, bool) or not isinstance(inflation, (int, float)):
+        raise ValueError("inflation must be a number")
+    data_dir = Registry().data_dir
+    months, log_returns, last_date = _sp500_history(data_dir / "S&P_500_Historical_Data.csv")
     result = project_all_methods(
         _projection_type(asset_type), float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
-        n_paths=int(number("n_paths", 1000)), inflation=float(number("inflation", 0.025)),
+        n_paths=int(number("n_paths", 1000)), inflation=float(inflation), cpi_path=data_dir / CPI_FILE,
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
         assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
         industry=_choice(payload, "industry"), size=_choice(payload, "size"))
@@ -203,11 +258,12 @@ def project(payload: dict) -> dict:
         "asset_type": asset_type.upper(), "amount": result.amount, "years": years, "shown_years": shown,
         "table": result.table(shown), "skipped": result.skipped, "series": curves,
         "start_date": last_date.isoformat(), "basis": result.basis, "sample": result.sample,
-        "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best")},
+        "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best"),
+                                               "real_note": replay.real_note},
         "notes": [n for n in notes if not n.startswith("method=")] + [
-            "Price-only and nominal; real values use the inflation shown.",
+            "Real simulations use the inflation assumption. Real historical replay uses observed monthly CPI.",
             "S&P 500 scenarios use price-return observations and the selected model assumptions."],
-        "inflation": float(number("inflation", 0.025)),
+        "inflation": float(inflation),
     })
 
 
@@ -273,14 +329,12 @@ def _lookup_registry() -> Registry:
     return Registry()
 
 
-def _backtest_refusal(ticker: str) -> tuple[str, str] | None:
-    """(code, reason) if the backtest's own stock rules refuse this ticker; None if they accept it or their data
-    is not installed (the lookup then relies on the industry map alone)."""
+def _backtest_refusal(ticker: str) -> HistoryUnavailable | None:
+    """Return the backtest's stock lookup error, if any."""
     try:
-        _lookup_registry().provider("LISTED_EQUITY").resolve(AssetRequest("LISTED_EQUITY", ticker, "industry_proxy", True))
+        _lookup_registry().provider("LISTED_EQUITY").resolve(AssetRequest("LISTED_EQUITY", ticker, "industry_proxy"))
     except HistoryUnavailable as error:
-        unavailable = ("data_missing", "provider_disabled", "source_invalid", "dependency_unavailable", "provider_missing")
-        return None if error.code in unavailable else (error.code, str(error))
+        return error
     return None
 
 
@@ -297,11 +351,12 @@ def stock_lookup(payload: dict) -> dict:
     except ImportError as error:
         raise RuntimeError("Stock lookup needs numpy: pip install numpy") from error
     res = stock_proxy.resolve(ticker)
+    refusal = _backtest_refusal(ticker)
     out = {"ticker": res.ticker, "status": res.status, "note": res.note, "name": res.name, "sic": res.sic,
-           "sic_description": res.sic_description, "industry": res.industry_tag, "industry_name": res.industry_name}
-    refusal = _backtest_refusal(ticker) if res.usable else None
-    if refusal:  # the same rules the backtest applies, so "mapped" always means it will run
-        out.update(status=refusal[0], note=refusal[1])
+           "sic_description": res.sic_description, "industry": res.industry_tag, "industry_name": res.industry_name,
+           "confirmed_us_common_stock": refusal is None}
+    if res.usable and refusal:
+        out.update(status=refusal.code, note=str(refusal))
     elif res.usable:
         out["proxy"] = stock_proxy.build_proxy(ticker).describe()
     return _clean(out)
@@ -356,7 +411,7 @@ def project_portfolios(payload: dict) -> dict:
     scenario = payload.get("scenario", "base")
     if scenario not in SCENARIOS:
         raise ValueError(f"scenario must be one of {sorted(SCENARIOS)}")
-    inflation = _number(payload, "inflation", 0.025, -0.5, 1.0)
+    inflation = DEFAULT_INFLATION if payload.get("inflation") is None else _number(payload, "inflation", DEFAULT_INFLATION, -0.5, 1.0)
     months, log_returns, last_date = _sp500_history()
     run = run_portfolios(portfolios, years, scenario=scenario, n_paths=int(_number(payload, "n_paths", 2000, 100, 5000)),
                          inflation=inflation, log_returns=log_returns, months=months, last_date=last_date)

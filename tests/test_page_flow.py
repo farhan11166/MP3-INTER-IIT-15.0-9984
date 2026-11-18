@@ -31,12 +31,25 @@ def test_the_page_sends_blank_fields_as_null_and_the_supported_kinds_run():
     assert mixed["status"] == "ok" and any("shown as total return" in n for n in mixed["notes"])
 
 
-def test_a_stock_runs_only_once_the_advisor_confirms_it_is_us_common_stock():
+def test_a_stock_matches_automatically_and_an_unknown_ticker_needs_input():
     stock = {"asset_class": "INDIVIDUAL_STOCK", "ticker": "AAPL"}
-    assert issue_codes(run([stock])) == {"eligibility_unconfirmed"}
-    assert run([{**stock, "confirmed_us_common_stock": True}])["status"] == "ok"
+    assert run([stock], [{**stock, "ticker": "MSFT", "confirmed_us_common_stock": False}])["status"] == "ok"
+    unknown = {**stock, "ticker": "ZZZZ9", "confirmed_us_common_stock": False}
+    assert issue_codes(run([unknown])) == {"eligibility_unconfirmed"}
+    assert issue_codes(run([{**unknown, "confirmed_us_common_stock": True}])) == {"unknown_ticker"}
     picked = {"asset_class": "INDIVIDUAL_STOCK", "ticker": "SPY", "industry": "Drugs", "stock_size": "small"}
     assert run([picked])["status"] == "ok"  # an industry the advisor picked needs no confirmation
+
+
+def test_legacy_listed_equity_works_in_backtest_and_projections():
+    stock = {"asset_class": "LISTED_EQUITY", "ticker": "AAPL", "mode": "observed",
+             "account_tax_wrapper": "ROTH_IRA"}
+    result = run([stock], [{**stock, "ticker": "MSFT", "mode": None}])
+    assert result["status"] == "ok"
+    assert all(row["asset"]["mode"] == "industry_proxy" for row in result["asset_backtests"])
+    portfolio = service.project_portfolios({"years": 5, "portfolios": [{"name": "x", "holdings": [
+        {"asset_type": "LISTED_EQUITY", "amount": 10000, "ticker": "AAPL"}]}]})
+    assert portfolio["portfolios"][0]["holdings"][0]["basis"].startswith("industry proxy: Hardw")
 
 
 def test_mutual_funds_run_when_their_data_is_installed_and_say_why_when_it_is_not():
@@ -52,6 +65,23 @@ def test_unsupported_kinds_come_back_incomplete_with_a_reason_the_page_can_show(
     out = run([{"asset_class": "BOND_FUND"}])
     assert out["status"] == "incomplete" and issue_codes(out) == {"provider_disabled"}
     assert out["holdings"][0]["asset"]["kind"] == "BOND_FUND" and out["holdings"][0]["message"]
+
+
+def test_each_current_and_proposed_holding_has_its_own_backtest():
+    out = run(
+        [{"asset_class": "SP500_INDEX"}, {"asset_class": "TREASURY"}],
+        [{"asset_class": "INDIVIDUAL_STOCK", "ticker": "AAPL"},
+         {"asset_class": "INDIVIDUAL_STOCK", "ticker": "ZZZZ9"}],
+    )
+    assert out["status"] == "incomplete"
+    rows = {(row["strategy"], row["sleeve_id"]): row for row in out["asset_backtests"]}
+    assert rows["CI", "h1"]["return_basis"] == "price_return"
+    assert rows["CI", "h2"]["return_basis"] == "total_return"
+    assert rows["PI", "h1"]["status"] == "ok"
+    assert rows["PI", "h1"]["ending_value"] == pytest.approx(
+        50000 * (1 + rows["PI", "h1"]["total_return"])
+    )
+    assert rows["PI", "h2"]["code"] == "eligibility_unconfirmed"
 
 
 def test_projections_accept_the_page_codes_and_answer_in_them():
@@ -76,6 +106,7 @@ def test_projections_accept_the_page_codes_and_answer_in_them():
 def test_the_lookup_uses_the_same_rules_as_the_backtest(ticker, status):
     out = service.stock_lookup({"ticker": ticker})
     assert out["status"] == status
+    assert out["confirmed_us_common_stock"] is (status == "mapped")
     assert ("proxy" in out) == (status == "mapped")
 
 

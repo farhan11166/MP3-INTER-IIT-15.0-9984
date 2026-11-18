@@ -6,8 +6,17 @@
 
 The equity files live only in `equity/`: the provider registry (`backtest/providers.json`), the funds code and `core/` all read them
 from there. `TBill.csv`, `sp500-dividend-yield.csv` and `S&P_500_Historical_Data.csv` sit here in `data/`, where their providers expect
-them. `Inflation rate.csv` is read only by the standalone T-bill script. `shiller-monthly.csv` is a cross-check and is not used by the app.
-Record the source and download date of `sp500-dividend-yield.csv`, `shiller-monthly.csv` and `TBill.csv` before the report cites them.
+them. `Inflation rate.csv` is read only by the standalone T-bill script.
+Record the source and download date of `sp500-dividend-yield.csv` and `TBill.csv` before the report cites them.
+
+## Historical inflation
+
+The app uses the `cpi` column of `shiller-monthly.csv` for real backtests and historical replay.
+The local snapshot is the October 2026 vintage and covers February 1871 through October 2026.
+Each valuation uses its calendar month's CPI, so daily valuations within a month share a deflator.
+Historical replay adjusts each window from its own starting price level. A partial first month uses
+the corresponding fraction of that month's log CPI change. Nominal results cover the full asset
+history even when real results cover a shorter span. [Robert Shiller's Yale data and methodology](https://www.econ.yale.edu/~shiller/data.htm)
 
 ## equity/ticker_industry49.csv
 

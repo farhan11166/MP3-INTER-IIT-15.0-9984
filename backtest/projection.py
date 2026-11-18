@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Sequence
 
+from core.inflation import DEFAULT_INFLATION
+
 DEFAULT_EVAL_AGES = (60, 70, 80, 90)
 
 
@@ -32,7 +34,7 @@ def project_retirement(
     principal: float, net_cagr: float, *,
     current_age: int, retirement_age: int, eval_ages: Sequence[int] = DEFAULT_EVAL_AGES,
     annual_income_need: float = 0.0, other_retire_income: float = 0.0,
-    inflation_assumption: float = 0.0, guaranteed_annuity_income: float = 0.0,
+    inflation_assumption: float = DEFAULT_INFLATION, guaranteed_annuity_income: float = 0.0,
 ) -> Projection:
     """Project wealth at the start of each requested age and test funding through 90.
 

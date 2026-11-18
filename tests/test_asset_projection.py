@@ -1,11 +1,13 @@
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from core.asset_projection import (
-    ASSET_MODELS, Market, build_market, load_sp500_monthly, project, project_portfolio,
+    ASSET_MODELS, Market, build_market, build_replay_market, load_sp500_monthly, project, project_portfolio,
 )
+from core.inflation import load_monthly_cpi
 
 NOISY = np.random.default_rng(1).normal(0.007, 0.04, 400)
 
@@ -16,6 +18,24 @@ def market(scenario="base", years=10, log_r=NOISY, **kw):
 
 def test_sp500_has_its_own_projection_model():
     assert ASSET_MODELS["SP500_INDEX"].kind == "equity"
+
+
+def test_real_1970s_replay_uses_observed_cpi_before_percentiles():
+    months = [f"1974-{month:02d}" for month in range(1, 13)] + ["1975-01"]
+    returns = np.log1p(np.linspace(-0.02, 0.03, len(months)))
+    result = project(build_replay_market(returns, months, 1), "SP500_INDEX", 1000, inflation=0.025)
+    cpi = load_monthly_cpi(Path(__file__).resolve().parents[1] / "data" / "shiller-monthly.csv")
+    deflators = [cpi[date(1974, 12, 31)] / cpi[date(1973, 12, 31)],
+                 cpi[date(1975, 1, 31)] / cpi[date(1974, 1, 31)]]
+    assert result.real(50)[1] == pytest.approx(np.median(result.paths[:, 1] / deflators))
+    assert result.real(50)[1] < result.nominal(50)[1] / 1.025
+    partial_cpi = {day: value for day, value in cpi.items() if day >= date(1974, 1, 31)}
+    partial = project(build_replay_market(returns, months, 1, cpi=partial_cpi), "SP500_INDEX", 1000)
+    assert partial.real(50)[1] == pytest.approx(result.paths[1, 1] / deflators[1])
+    assert "1974-02-28 to 1975-01-31" in partial.real_note
+    missing = project(build_replay_market(returns, months, 1, cpi={}), "SP500_INDEX", 1000)
+    np.testing.assert_array_equal(missing.paths, result.paths)
+    assert np.isnan(missing.real(50)[1])
 
 
 def test_fixed_rate_is_exact_compounding_and_fees_reduce_it():
@@ -140,7 +160,7 @@ def test_real_sp500_file_loads_and_builds_a_market():
 
 # ----------------------------- several methods on one holding -----------------------------
 from core.asset_projection import (  # noqa: E402
-    STRESS_EPISODES, build_fixed_market, build_replay_market, build_stress_market, project_all_methods,
+    STRESS_EPISODES, build_fixed_market, build_stress_market, project_all_methods,
 )
 
 MONTHS = [f"{1999 + i // 12}-{i % 12 + 1:02d}" for i in range(144)]  # 1999-01 .. 2010-12

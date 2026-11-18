@@ -14,6 +14,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Sequence
 
+from core.inflation import DEFAULT_INFLATION
+
 from .engine import (
     HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, IncompleteHistory, Portfolio, Sleeve, StockTaxRates,
     breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
@@ -32,6 +34,7 @@ RESULT_FIELDS = (
     *(f"net_wealth_age_{age}_real" for age in DEFAULT_EVAL_AGES),
     *(f"implied_withdrawal_rate_age_{age}" for age in DEFAULT_EVAL_AGES),
     "survival_prob_age_90", "composite_utility_score", "recommendation_verdict",
+    "real_ending_value", "real_cagr", "real_max_drawdown", "real_start", "real_end", "real_note",
 )
 DECISION_FIELDS = (
     "persona_id", "option_id", "option_name", "ci_results_row", "pi_results_row", "ri_results_row",
@@ -126,7 +129,7 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
     if not 1 <= risk_score <= 10:
         raise ValueError(f"{persona}: risk tolerance must be between 1 and 10")
     return Client(persona, age, retirement, ages, risk_score, _number(row, "annual_income_need"),
-                  _number(row, "other_retire_income"), _number(row, "inflation_assumption"),
+                  _number(row, "other_retire_income"), _number(row, "inflation_assumption", DEFAULT_INFLATION),
                   _number(row, "min_liquidity_buffer"), proposals, _optional_number(row, "max_drawdown_increase"))
 
 
@@ -315,7 +318,7 @@ def _withdrawal_rate(projection: Projection, age: int) -> float | None:
 
 
 def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portfolio,
-            projection: Projection | None) -> Record:
+            projection: Projection | None, real: dict) -> Record:
     risk = portfolio.metrics
     cost = portfolio.friction
     principal = portfolio.values[0]
@@ -325,6 +328,8 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
     weight = (client.risk - 1) / 9
     utility = 100 * ((projection.survival_prob_age_90 if projection else 0) + weight * (risk.observed_cagr or 0)
                      - (1 - weight) * risk.max_drawdown_10yr)
+    real_metrics = real["metrics"].get(strategy, {})
+    real_dates = real["dates"]
     return {
         "persona_id": client.persona_id, "strategy_type": strategy,
         "day1_cap_gains_tax": cost.capital_gains, "day1_conversion_income_tax": cost.conversion_tax,
@@ -344,6 +349,11 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
         "survival_prob_age_90": projection.survival_prob_age_90 if projection else None,
         "composite_utility_score": utility, "recommendation_verdict": "NOT_SELECTED",
         "unpriced_costs": " ".join(dict.fromkeys(cost.unpriced_costs)),
+        "real_ending_value": real_metrics.get("ending_value"),
+        "real_cagr": real_metrics.get("cagr"),
+        "real_max_drawdown": real_metrics.get("max_drawdown"),
+        "real_start": real_dates[0] if real_dates else None, "real_end": real_dates[-1] if real_dates else None,
+        "real_note": real["note"],
     }
 
 
@@ -441,6 +451,7 @@ def evaluate_client(
                            "option_name": proposal.name, "dates": test.dates,
                            "return_basis": test.return_basis,
                            "frequency": "monthly" if test.periods_per_year == 12 else "daily",
+                           "real": test.real,
                            "window_metrics": {
                                strategy: {
                                    # Measure from the starting capital, so day-1 costs count against the return.
@@ -461,11 +472,11 @@ def evaluate_client(
             ) for strategy, projection in projections.items() if projection is not None
         }
         if not results:
-            results.append(_result(client, "CI", baseline, baseline, projections["CI"]))
+            results.append(_result(client, "CI", baseline, baseline, projections["CI"], test.real))
         pi_row = None
         if proposal.option_id:
             pi_row = row_offset + len(results) + 2
-            results.extend(_result(client, strategy, test.portfolios[strategy], baseline, projections[strategy])
+            results.extend(_result(client, strategy, test.portfolios[strategy], baseline, projections[strategy], test.real)
                            for strategy in ("PI", "RI"))
             evaluated += 1
             if any(d.reason in {"industry_proxy_history", "fund_proxy_history"} for d in test.decisions):

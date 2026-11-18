@@ -11,7 +11,7 @@ This directory includes the four supplied inputs for offline equity analysis. Th
 
 `ticker_industry49.csv` is generated from the other files by `python -m core.industry_map` (the projection charts use it; the backtest classifies directly from the SIC ranges).
 
-The stock provider accepts an industry proxy after the caller confirms US common stock status. The listing snapshot does not establish security type, issuer domicile, historical membership or stock returns. The provider flags an operating SIC outside the French ranges as an `Other` proxy and rejects missing SIC, unsupported exchanges, and [known out-of-scope SEC classifications](https://www.sec.gov/search-filings/standard-industrial-classification-sic-code-list).
+The stock provider automatically accepts a ticker that passes the snapshot's exchange and SIC checks. An unmatched ticker prompts the advisor to confirm the security type and choose an industry. An explicit industry choice runs a replay of that industry. The snapshot records the listing and SIC. Security type, issuer domicile, historical membership and stock returns require separate sources. The provider flags an operating SIC outside the French ranges as an `Other` proxy and rejects missing SIC, unsupported exchanges, and [known out-of-scope SEC classifications](https://www.sec.gov/search-filings/standard-industrial-classification-sic-code-list).
 
 Industry replay uses reported monthly total returns and starts at a calendar month end. Supply December 31, 2024 through December 31, 2025 to include all 12 returns for 2025. Factor and industry percentages are converted to decimal returns once. Missing data codes leave gaps in replay and are excluded from factor fits.
 

@@ -123,7 +123,14 @@ class ListedEquityProvider:
         ticker = _ticker_key(request.identifier)
         listing = self._listings.get(ticker)
         if listing is None:
-            raise HistoryUnavailable("unknown_ticker", f"{ticker!r} is absent from the ticker snapshot")
+            if not request.confirmed_us_common_stock:
+                raise HistoryUnavailable(
+                    "eligibility_unconfirmed",
+                    f"{ticker!r} is absent from the ticker snapshot. Confirm the security type and choose an industry proxy.",
+                )
+            raise HistoryUnavailable(
+                "unknown_ticker", f"{ticker!r} is absent from the ticker snapshot. Choose an industry proxy."
+            )
         if listing.exchange.upper() not in EXCHANGES:
             exchange = listing.exchange or "exchange unavailable"
             raise HistoryUnavailable("unsupported_exchange", f"{ticker} has {exchange}; this provider supports NYSE and Nasdaq")
@@ -133,12 +140,6 @@ class ListedEquityProvider:
             raise HistoryUnavailable(
                 "unsupported_security", f"SEC SIC {listing.sic} for {ticker} is outside the common stock scope"
             )
-        if not request.confirmed_us_common_stock:
-            raise HistoryUnavailable(
-                "eligibility_unconfirmed",
-                f"Confirm {ticker} is a US common stock; {TICKER_FILE} lacks security type and issuer domicile",
-            )
-
         industry = self._industries.classify_sic(listing.sic)
         if industry is None and not listing.sic_description:
             raise HistoryUnavailable("unclassified_sic", f"{ticker} has unclassified SIC {listing.sic}")
@@ -151,7 +152,7 @@ class ListedEquityProvider:
             "sic_description": listing.sic_description,
             "industry": industry or "Other",
             "industry_mapping": "sic_range" if industry else "unmatched_operating_sic",
-            "eligibility": "user_confirmed_us_common_stock",
+            "eligibility": "matched_listing_snapshot",
             "classification_source": f"Supplied {TICKER_FILE} snapshot and Siccodes49.txt",
         }
 

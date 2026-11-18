@@ -8,10 +8,11 @@ from math import expm1, isfinite, log1p, sqrt
 from statistics import mean, stdev
 from typing import Sequence
 
+from core.inflation import CPI_FILE, load_monthly_cpi
 from core.transition import Position, evaluate
 
 from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
-from .registry import Registry
+from .registry import DATA_DIR, Registry
 from .sources.french import shift_month_end
 
 HORIZONS = (1, 3, 5, 10)
@@ -47,10 +48,11 @@ class Holding:
 
     @property
     def asset(self) -> AssetRequest:
-        if self.asset_class == "INDIVIDUAL_STOCK":
+        if self.asset_class in ("INDIVIDUAL_STOCK", "LISTED_EQUITY"):
             if self.industry:
                 return AssetRequest("FF49_INDUSTRY", self.industry)
-            return AssetRequest("LISTED_EQUITY", self.ticker or "", "industry_proxy", self.confirmed_us_common_stock)
+            mode = "industry_proxy" if self.mode == "observed" else self.mode
+            return AssetRequest("LISTED_EQUITY", self.ticker or "", mode, self.confirmed_us_common_stock)
         identifier = self.ticker or ("SP500" if self.asset_class == "SP500_INDEX" else "")
         return AssetRequest(self.asset_class, identifier, self.mode, self.confirmed_us_common_stock)
 
@@ -159,6 +161,7 @@ class Backtest:
     decisions: list[SleeveDecision]
     periods_per_year: int
     return_basis: str
+    real: dict
 
 
 class IncompleteHistory(ValueError):
@@ -252,6 +255,39 @@ def max_drawdown(values: Sequence[float]) -> float:
         if peak > 0:
             worst = max(worst, 1 - value / peak)
     return worst
+
+
+def real_backtest(dates: Sequence[date], values: dict[str, Sequence[float]],
+                  cpi: dict[date, float], *, starting_capital: float | None = None) -> dict:
+    """Measure all paths over the same uninterrupted CPI-covered observations."""
+    levels = [cpi.get(month_end(day)) for day in dates]
+    spans = []
+    start = 0
+    for i, level in enumerate([*levels, None]):
+        if level is None:
+            if i - start >= 2:
+                spans.append((start, i))
+            start = i + 1
+    if not spans:
+        return {"dates": [], "values": {}, "metrics": {},
+                "note": "Real results unavailable. CPI covers fewer than two consecutive valuations."}
+    first, stop = max(spans, key=lambda span: (dates[span[1] - 1] - dates[span[0]], span[1]))
+    covered = dates[first:stop]
+    factors = [levels[first] / level for level in levels[first:stop]]
+    real_values = {key: [value * factor for value, factor in zip(path[first:stop], factors, strict=True)]
+                   for key, path in values.items()}
+    return {
+        "dates": covered, "values": real_values,
+        "metrics": {
+            key: {"ending_value": path[-1],
+                  "cagr": cagr(covered, [starting_capital, *path[1:]]
+                               if first == 0 and starting_capital is not None else path),
+                  "max_drawdown": max_drawdown(path)}
+            for key, path in real_values.items()
+        },
+        "note": (f"Real results cover {covered[0]} to {covered[-1]}. CPI coverage limits the continuous window."
+                 if first != 0 or stop != len(dates) else ""),
+    }
 
 
 def sortino_ratio(
@@ -448,6 +484,26 @@ def _net_growth(holding, levels, dates):
     return values
 
 
+def backtest_holding(holding: Holding, market: Registry, start: date, end: date) -> dict:
+    """Replay one allocation over its available history, before transition costs."""
+    histories, _ = load_histories((holding,), market, start, end)
+    series = histories[holding.asset]
+    dates = [day for day, _ in series.points]
+    levels = {holding.asset: dict(series.points)}
+    values = [holding.value * growth for growth in _net_growth(holding, levels, dates)]
+    real = real_backtest(dates, {"holding": values}, load_monthly_cpi(market.data_dir / CPI_FILE))
+    return {
+        "start": dates[0], "end": dates[-1], "frequency": series.frequency,
+        "source": series.source, "return_basis": series.return_basis,
+        "starting_value": holding.value, "ending_value": values[-1],
+        "total_return": values[-1] / holding.value - 1,
+        "annualized_return": cagr(dates, values), "max_drawdown": max_drawdown(values),
+        "real": {"start": real["dates"][0] if real["dates"] else None,
+                 "end": real["dates"][-1] if real["dates"] else None,
+                 "metrics": real["metrics"].get("holding"), "note": real["note"]},
+    }
+
+
 def _fund(
     holdings: list[Holding], costs: list[Friction], budget: float, changed: set[int],
 ) -> tuple[list[float], float]:
@@ -574,7 +630,9 @@ def run_backtest(
             reason = "unpriced_transition_costs"
         elif s.current.guaranteed and not (s.proposed.guaranteed and s.proposed.value > 0):
             reason = "lifetime_guarantee_lost"
-        elif any(h.value and (h.mode == "industry_proxy" or h.asset_class == "INDIVIDUAL_STOCK") for h in (old, new)):
+        elif any(h.value and (h.asset.mode == "industry_proxy"
+                              or (h.asset_class in ("INDIVIDUAL_STOCK", "LISTED_EQUITY") and h.industry))
+                 for h in (old, new)):
             reason = "industry_proxy_history"
         elif any(h.value and (histories[h.asset].mapping or {}).get('proxy_months') for h in (old,new)):
             reason = "fund_proxy_history"
@@ -626,5 +684,9 @@ def run_backtest(
         [costs[i] if i in selected else Friction() for i in range(len(sleeves))],
         budget, dates, selected, risk_free_rate, periods_per_year,
     )
-    return Backtest(dates, {"CI": keep, "PI": switch, "RI": recommended}, decisions, periods_per_year,
-                    next(iter(histories.values())).return_basis)
+    portfolios = {"CI": keep, "PI": switch, "RI": recommended}
+    real = real_backtest(dates, {key: portfolio.values for key, portfolio in portfolios.items()},
+                         load_monthly_cpi(getattr(market, "data_dir", DATA_DIR) / CPI_FILE),
+                         starting_capital=keep.values[0])
+    return Backtest(dates, portfolios, decisions, periods_per_year,
+                    next(iter(histories.values())).return_basis, real)

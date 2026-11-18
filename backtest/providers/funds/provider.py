@@ -47,17 +47,16 @@ class FundProvider:
                 raise HistoryUnavailable('wrong_fund_type', f'{symbol} is a commodity ETF.')
             return {'ticker': symbol, 'category': 'commodity', 'commodity': commodity, 'is_etf': True,
                     'as_of': end.isoformat(), 'source': commodity['source']}
+        ticker_source = {}
         try:
             item = identify(self.root, symbol, end.year)
         except HistoryUnavailable as error:
-            manual = self.policy['fund_overrides'].get(symbol, {})
-            if (error.code != 'fund_not_found' or manual.get('kind') != request.kind
-                    or manual.get('effective','9999') > end.isoformat() or not manual.get('source')
-                    or 'default_category' not in manual):
-                raise
-            return {'ticker':symbol,'lookup_key':symbol,'category':manual['default_category'],
-                    'is_etf':request.kind=='ETF','as_of':end.isoformat(),'source':manual['source'],
-                    'quality_flag':'No SEC identity. Uses configured category.'}
+            alias = self.policy.get('ticker_aliases', {}).get(symbol)
+            if error.code == 'fund_not_found' and alias:
+                item = identify(self.root, alias['class_id'], end.year)
+                ticker_source = {'ticker': symbol, 'ticker_source': alias['source']}
+            else:
+                return self._manual_profile(request, symbol, end, error)
         flags = census(self.root, item.series, end)
         etf = is_etf(item, flags, self.root)
         if (request.kind == 'ETF') != etf:
@@ -67,8 +66,18 @@ class FundProvider:
             nmfp = money_filing(self.root, item.series, end)
         category = next((label for key,label in [('IS_MONEY_MARKET','money_market'),('IS_TARGET_DATE','target_date'),
                         ('IS_FUND_OF_FUND','fund_of_funds'),('IS_INDEX','index')] if flags.get(key)), 'registered')
-        return {**asdict(item), 'is_etf': etf, 'flags': flags, 'category': 'money_market' if nmfp else category,
-                'nmfp_accession': nmfp, 'as_of': end.isoformat()}
+        return {**asdict(item), **ticker_source, 'is_etf': etf, 'flags': flags,
+                'category': 'money_market' if nmfp else category, 'nmfp_accession': nmfp, 'as_of': end.isoformat()}
+
+    def _manual_profile(self, request, symbol, end, error):
+        manual = self.policy['fund_overrides'].get(symbol, {})
+        if (error.code != 'fund_not_found' or manual.get('kind') != request.kind
+                or manual.get('effective','9999') > end.isoformat() or not manual.get('source')
+                or 'default_category' not in manual):
+            raise error
+        return {'ticker':symbol,'lookup_key':symbol,'category':manual['default_category'],
+                'is_etf':request.kind=='ETF','as_of':end.isoformat(),'source':manual['source'],
+                'quality_flag':'No SEC identity. Uses configured category.'}
 
     @lru_cache(maxsize=4)
     def commodity_actuals(self, ticker):

@@ -5,6 +5,12 @@
   "alpha_t_threshold": 2,
   "etf_half_spread_bps": 0,
   "etf_commission": 0,
+  "ticker_aliases": {
+    "SNAG": {
+      "class_id": "C000267763",
+      "source": "https://m.nasdaqtrader.com/content/newsalerts/2025/infocircular/SNAG_Circular_NQ.pdf"
+    }
+  },
   "commodity_etfs": {
     "GLD": {"block": "Gold", "annual_expense": 0.004, "since": "2004-11-18", "source": "https://www.spdrgoldshares.com/usa/gld/"}
   },

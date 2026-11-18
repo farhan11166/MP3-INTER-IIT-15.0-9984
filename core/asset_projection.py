@@ -7,7 +7,7 @@ PROTOTYPE. The only market data is the repo's S&P 500 price history, so:
 * every other type uses a labelled PLACEHOLDER assumption (median growth, volatility,
   correlation with equities) that must be replaced with sourced data.
 
-Everything is price-only (no dividends) and nominal; real values deflate by a fixed inflation.
+Historical replay uses observed CPI for real values. Other methods use a fixed inflation assumption.
 All holdings share one Market, so a current and a proposed portfolio see identical shocks.
 
 Time steps follow calendar months. When the data ends mid-month, the first step covers only the rest
@@ -34,8 +34,12 @@ from pathlib import Path
 
 import numpy as np
 
+from backtest.contracts import month_end
+from backtest.sources.french import shift_month_end
+
 from . import stock_proxy, tbill
 from .history import HISTORY_DIR, Panel, build_panel, load_registry, load_series
+from .inflation import CPI_FILE, DEFAULT_INFLATION, load_monthly_cpi
 
 SP500_CSV = Path(__file__).resolve().parent.parent / "data" / "S&P_500_Historical_Data.csv"
 MEAN_BLOCK = 12  # mean bootstrap block length, months
@@ -168,6 +172,8 @@ class Market:
     asset_log: dict = field(default_factory=dict)  # own-history paths by asset type, each (n_paths, n_steps)
     own_series: bool = False  # True: equity_log is this holding's OWN history (a replay of its file)
     sample: dict = field(default_factory=dict)  # months shared by the assets in the panel
+    real_deflators: np.ndarray | None = None
+    real_note: str = ""
 
     @property
     def n_paths(self) -> int:
@@ -301,7 +307,7 @@ def build_fixed_market(log_returns: np.ndarray, years: int, *, scenario: str = "
 
 def build_replay_market(log_returns: np.ndarray, months: list[str], years: int, *,
                         seed: int = 7, stub: float = 0.0, start_date: str = "",
-                        own_series: bool = False) -> Market:
+                        own_series: bool = False, cpi: dict[date, float] | None = None) -> Market:
     """Every actual start month in the history, replayed for the horizon (overlapping windows)."""
     if years < 1:
         raise ValueError("years must be at least 1")
@@ -314,9 +320,29 @@ def build_replay_market(log_returns: np.ndarray, months: list[str], years: int, 
     normal = float(log_returns.mean())
     if stub > 0:
         windows[:, 0] = _scale_first_step(windows[:, 0], normal, stub)
+    if cpi is None:
+        cpi = load_monthly_cpi(SP500_CSV.with_name(CPI_FILE))
+    dates = [month_end(date.fromisoformat(month + "-01")) for month in months]
+    cpi_steps = []
+    for i, day in enumerate(dates):
+        previous = dates[i - 1] if i else shift_month_end(day, -1)
+        if previous not in cpi or day not in cpi or shift_month_end(previous, 1) != day:
+            cpi_steps.append(np.nan)
+        else:
+            cpi_steps.append(np.log(cpi[day] / cpi[previous]))
+    inflation_windows = np.stack([cpi_steps[i:i + n_steps] for i in starts])
+    inflation_windows *= _weights(years * 12, stub)
+    deflators = _yearly(inflation_windows, int(stub > 0))
+    covered = [day for day, step in zip(dates, cpi_steps, strict=True) if np.isfinite(step)]
+    note = "Real replay values use observed monthly CPI and are in each replay's start-date dollars."
+    if not np.isfinite(deflators[:, 1:]).any():
+        note = "Real replay unavailable after the starting value. CPI covers no reported horizon."
+    elif not np.isfinite(deflators).all():
+        note += (f" CPI return months overlap {covered[0]} to {covered[-1]}. "
+                 "Each horizon uses only replay windows with complete CPI through that horizon.")
     return Market(windows, "history", seed, method="replay_history", labels=tuple(months[i] for i in starts),
                   normal_monthly=normal, ref_std=_history_std(log_returns), stub=stub, start_date=start_date,
-                  own_series=own_series)
+                  own_series=own_series, real_deflators=deflators, real_note=note)
 
 
 STRESS_EPISODES: dict[str, tuple[str, str]] = {
@@ -365,6 +391,8 @@ class ProjectionResult:
     labels: tuple[str, ...] = ()
     offset: float = 0.0  # years added to every year point after today (the partial first step)
     basis: str = ""  # where the returns came from: own history, S&P proxy, placeholder, or an assumed rate
+    real_deflators: np.ndarray | None = None
+    real_note: str = ""
 
     @property
     def years(self) -> int:
@@ -386,7 +414,12 @@ class ProjectionResult:
         return np.percentile(self.paths, q, axis=0)
 
     def real(self, q: float = 50) -> np.ndarray:
-        """Percentile in today's dollars: nominal / (1 + inflation) ** elapsed years."""
+        """Percentile after deflating each path by its corresponding price change."""
+        if self.real_deflators is not None:
+            covered = np.isfinite(self.real_deflators).any(axis=0)
+            values = np.full(self.years + 1, np.nan)
+            values[covered] = np.nanpercentile(self.paths[:, covered] / self.real_deflators[:, covered], q, axis=0)
+            return values
         return self.nominal(q) / (1 + self.inflation) ** self.elapsed
 
     def prob_below_start(self, year: int | None = None) -> float:
@@ -431,7 +464,7 @@ def _stock_proxy(ticker: str | None, industry: str | None = None, size: str | No
 
 
 def project(market: Market, asset_type: str, amount: float, *, expense_ratio: float = 0.0,
-            advisory_fee: float = 0.0, inflation: float = 0.025,
+            advisory_fee: float = 0.0, inflation: float = DEFAULT_INFLATION,
             assumptions: dict | None = None, ticker: str | None = None, industry: str | None = None,
             size: str | None = None) -> ProjectionResult:
     """Project one holding. Fees (expense ratio, advisory fee, contract fee) reduce growth yearly.
@@ -576,10 +609,10 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         notes.append(f"fees {total_fee:.2%} a year")
     return ProjectionResult(key, float(amount), amount * growth * fee_growth, inflation,
                             tuple(n for n in notes if n), method=market.method, labels=market.labels,
-                            offset=offset, basis=basis)
+                            offset=offset, basis=basis, real_deflators=market.real_deflators, real_note=market.real_note)
 
 
-def project_portfolio(market: Market, holdings: list[dict], *, inflation: float = 0.025,
+def project_portfolio(market: Market, holdings: list[dict], *, inflation: float = DEFAULT_INFLATION,
                       label: str = "PORTFOLIO") -> tuple[ProjectionResult, list[ProjectionResult]]:
     """Project each holding on the same market paths and add them path by path."""
     parts = [project(market, h["asset_type"], h["amount"], expense_ratio=h.get("expense_ratio", 0.0),
@@ -590,7 +623,8 @@ def project_portfolio(market: Market, holdings: list[dict], *, inflation: float 
         raise ValueError("At least one holding is required")
     total = sum(p.paths for p in parts)
     return ProjectionResult(label, sum(p.amount for p in parts), total, inflation,
-                            (f"scenario={market.scenario}",), offset=market.stub / 12), parts
+                            (f"scenario={market.scenario}",), offset=market.stub / 12,
+                            real_deflators=market.real_deflators, real_note=market.real_note), parts
 
 
 # ----------------------------- many methods on one holding ------------------
@@ -625,10 +659,12 @@ class ProjectionSet:
 
 def project_all_methods(asset_type: str, amount: float, years: int, *,
                         log_returns: np.ndarray | None = None, months: list[str] | None = None,
-                        n_paths: int = 2000, seed: int = 7, inflation: float = 0.025,
+                        n_paths: int = 2000, seed: int = 7, inflation: float = DEFAULT_INFLATION,
                         expense_ratio: float = 0.0, advisory_fee: float = 0.0,
                         assumptions: dict | None = None, ticker: str | None = None,
-                        industry: str | None = None, size: str | None = None, last_date: date | None = None, history_dir: Path | str = HISTORY_DIR, registry: dict | None = None) -> ProjectionSet:
+                        industry: str | None = None, size: str | None = None, last_date: date | None = None,
+                        history_dir: Path | str = HISTORY_DIR, registry: dict | None = None,
+                        cpi_path: Path = SP500_CSV.with_name(CPI_FILE)) -> ProjectionSet:
     """Run fixed, bootstrap, replay and stress projections of one holding with identical inputs.
 
     `last_date` is the last data date. If the data ends mid-month, every method starts with a
@@ -676,10 +712,11 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
         else:
             build(f"bootstrap_{scenario}", lambda sc=scenario: build_market(
                 log_returns, years, scenario=sc, n_paths=n_paths, seed=seed, **timing))
+    cpi = load_monthly_cpi(cpi_path)
     if own is not None:
-        build("replay_history", lambda: build_replay_market(own[1], own[0], years, seed=seed, own_series=True, **timing))
+        build("replay_history", lambda: build_replay_market(own[1], own[0], years, seed=seed, own_series=True, cpi=cpi, **timing))
     else:
-        build("replay_history", lambda: build_replay_market(log_returns, months, years, seed=seed, **timing))
+        build("replay_history", lambda: build_replay_market(log_returns, months, years, seed=seed, cpi=cpi, **timing))
     for episode in STRESS_EPISODES:
         build(f"stress_{episode}", lambda e=episode: build_stress_market(
             log_returns, months, years, e, seed=seed, **timing))
@@ -709,7 +746,7 @@ class PortfolioRun:
 
 
 def project_portfolios(portfolios: dict[str, list[dict]], years: int, *, scenario: str = "base",
-                       n_paths: int = 2000, seed: int = 7, inflation: float = 0.025,
+                       n_paths: int = 2000, seed: int = 7, inflation: float = DEFAULT_INFLATION,
                        log_returns: np.ndarray | None = None, months: list[str] | None = None,
                        last_date: date | None = None, history_dir: Path | str = HISTORY_DIR,
                        registry: dict | None = None) -> PortfolioRun:

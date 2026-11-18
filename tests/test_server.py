@@ -75,7 +75,8 @@ def test_project_runs_every_method_for_one_holding():
     assert "fixed_base" in methods and "bootstrap_base" in methods and "replay_history" in methods
     assert any(m.startswith("stress_") for m in methods)
     assert out["shown_years"] == [5, 10]
-    assert set(out["replay"]) == {"worst", "best"} and out["skipped"] == {}
+    assert set(out["replay"]) == {"worst", "best", "real_note"} and out["skipped"] == {}
+    assert "observed monthly CPI" in out["replay"]["real_note"]
     json.dumps(out, allow_nan=False)
 
 
