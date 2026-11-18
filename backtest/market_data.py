@@ -195,11 +195,20 @@ class MarketData:
         *,
         ticker: str | None = None,
         fixed_rate: float | None = None,
+        industry: str | None = None,
     ) -> PriceSeries:
         """Resolve an asset to adjusted prices, a price proxy, or modeled growth."""
         if start >= end:
             raise ValueError("Start date must precede end date")
         proxy = ASSET_CLASS_PROXIES[asset_class]
+        if asset_class == "INDIVIDUAL_STOCK" and (ticker or industry) and fixed_rate is None:
+            try:  # a mapped stock follows its Fama-French industry; otherwise the usual lookup runs
+                from core.stock_proxy import industry_prices
+                found = industry_prices(ticker, start, end, industry)
+            except (ImportError, ValueError):
+                found = None
+            if found:
+                return PriceSeries(found[0], f"industry:{found[1]} (Fama-French 49)")
         if proxy.ticker is None or fixed_rate is not None:
             rate = proxy.fallback_rate if fixed_rate is None else fixed_rate
             return PriceSeries(fixed_rate_series(_weekdays(start, end), rate), f"fixed:{rate:g}", True)
