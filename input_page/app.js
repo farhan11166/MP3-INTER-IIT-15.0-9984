@@ -6,6 +6,7 @@ const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: '
 let holdingNumber = 0;
 let dirty = false;
 let pendingDraft = null;
+let analysisOptions = null;
 const DRAFT_KEY = 'lpl_intake_draft_v1';
 const holdingsSection = document.getElementById('holdingsSection');
 const continueRow = document.getElementById('continueRow');
@@ -61,6 +62,7 @@ const holdingFields = [
   ['industry', 'Industry (ticker not found)', 'industry'],
   ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
+  ['advisory_fee', 'Advisory fee (% / year)', 'percent', false, 'any'],
   ['holding_id', 'Holding ID (assigned automatically)', 'id']
 ];
 const proposedFields = [
@@ -70,6 +72,7 @@ const proposedFields = [
   ['industry', 'Industry (ticker not found)', 'industry'],
   ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
+  ['advisory_fee', 'Advisory fee (% / year)', 'percent', false, 'any'],
   ['replaces', 'Replaces current holding', 'id']
 ];
 
@@ -137,6 +140,7 @@ function groupsFromJson(data) {
     if (!item || typeof item.client !== 'object' || item.client === null) throw new Error('Missing "client" object.');
     return {
       client: item.client,
+      options: item.options,
       holdings: Array.isArray(item.current_holdings) ? item.current_holdings : [],
       proposals: proposalsFromItem(item)
     };
@@ -181,6 +185,7 @@ function draftFromGroup(group, notes) {
       confirmed_us_common_stock: asset === 'INDIVIDUAL_STOCK' ? String(entry.confirmed_us_common_stock ?? '').trim().toLowerCase() : '',
       industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
       stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
+      advisory_fee: importedValue('percent', entry.advisory_fee, notes),
       current_market_value: importedValue('money', entry.current_market_value, notes)
     };
   });
@@ -196,6 +201,7 @@ function draftFromGroup(group, notes) {
         confirmed_us_common_stock: asset === 'INDIVIDUAL_STOCK' ? String(entry.confirmed_us_common_stock ?? '').trim().toLowerCase() : '',
         industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
         stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
+        advisory_fee: importedValue('percent', entry.advisory_fee, notes),
         proposed_value: importedValue('money', entry.proposed_value, notes),
         pristine: false
       };
@@ -203,6 +209,7 @@ function draftFromGroup(group, notes) {
   }));
   return {
     client,
+    options: group.options,
     notes: group.client.client_notes ? String(group.client.client_notes) : '',
     holdings: entries,
     proposals,
@@ -316,7 +323,7 @@ function renderStrategies(payload, analysis) {
   const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—' };
   const table = makeTable(
     ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', '10-yr net CAGR', 'Max drawdown',
-      ...ages.map(age => 'Wealth at ' + age + ' (real)'), 'Funds spending to 90', 'Verdict'],
+      ...ages.map(age => 'Wealth at ' + age + ' (real)'), 'Funds spending to 90 (historical-growth scenario)', 'Verdict'],
     rows.map((row, index) => ({
       picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
       cells: [
@@ -327,7 +334,7 @@ function renderStrategies(payload, analysis) {
         row.backtest_10yr_net_cagr === null ? '—' : (row.backtest_10yr_net_cagr * 100).toFixed(1) + '%',
         row.max_drawdown_10yr === null ? '—' : (row.max_drawdown_10yr * 100).toFixed(1) + '%',
         ...ages.map(age => [money(row['net_wealth_age_' + age + '_nominal']), money(row['net_wealth_age_' + age + '_real']) + ' real']),
-        row.survival_prob_age_90 >= 1 ? 'Yes' : 'No',
+        row.survival_prob_age_90 == null ? '—' : row.survival_prob_age_90 >= 1 ? 'Yes' : 'No',
         verdict[row.recommendation_verdict] || row.recommendation_verdict
       ]
     }))
@@ -335,7 +342,10 @@ function renderStrategies(payload, analysis) {
   const block = document.createElement('div');
   block.className = 'result-block';
   const title = document.createElement('h3');
-  title.textContent = 'Strategy comparison (backtest ' + analysis.options_used.start + ' to ' + analysis.options_used.end + ')';
+  const dates = analysis.series?.[0]?.dates;
+  title.textContent = dates?.length
+    ? 'Strategy comparison (full backtest: ' + dates[0] + ' to ' + dates.at(-1) + ')'
+    : 'Strategy comparison';
   block.append(title, table);
   const winner = rows.findIndex(row => row.recommendation_verdict === 'RECOMMENDED');
   setText('resultsHeadline', rows.length === 1
@@ -418,11 +428,64 @@ function renderBacktestPanel(panel, analysis, state) {
     label.append(select);
     controls.append(label);
   }
-  if (controls.children.length) panel.append(controls);
+  const proposal = rows[Math.min(state.optionIndex, rows.length - 1)];
+  const windows = { ...proposal.windows, max: proposal };
+  if (!windows[state.backtestWindow]?.dates) state.backtestWindow = 'max';
+  const windowControls = document.createElement('div');
+  windowControls.className = 'pi-tabs';
+  windowControls.setAttribute('role', 'group');
+  windowControls.setAttribute('aria-label', 'Backtest window');
+  const unavailable = [];
+  const maxYears = yearsBetween(toMs(proposal.dates[0]), toMs(proposal.dates.at(-1))).toFixed(1);
+  for (const [key, label] of [['1yr', '1Y'], ['3yr', '3Y'], ['5yr', '5Y'], ['10yr', '10Y'], ['max', 'Max']]) {
+    const selected = state.backtestWindow === key;
+    const text = key === 'max' && !windows['10yr']?.dates ? label + ' · ' + maxYears + ' years' : label;
+    const button = textBlock('button', 'pi-tab' + (selected ? ' active' : ''), text);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(selected));
+    button.disabled = !windows[key]?.dates;
+    if (key === 'max') button.title = maxYears + ' years of shared history in this run';
+    if (button.disabled) {
+      button.title = windows[key]?.unavailable || 'History unavailable for this window.';
+      unavailable.push(label + ' · ' + button.title);
+    }
+    button.addEventListener('click', () => {
+      state.backtestWindow = key;
+      renderBacktestPanel(panel, analysis, state);
+      panel.querySelector('[role="group"] button[aria-pressed="true"]')?.focus({ preventScroll: true });
+      Charts.redrawAll();
+    });
+    windowControls.append(button);
+  }
+  controls.append(windowControls);
 
-  const row = rows[Math.min(state.optionIndex, rows.length - 1)];
-  const xs = row.dates.map(toMs);
-  const values = row.values;
+  const row = windows[state.backtestWindow];
+  const dollarsLabel = document.createElement('label');
+  const dollars = document.createElement('input');
+  dollars.type = 'checkbox';
+  dollars.disabled = !row.real?.dates.length;
+  dollars.checked = state.backtestReal && !dollars.disabled;
+  dollars.addEventListener('change', () => {
+    state.backtestReal = dollars.checked;
+    renderBacktestPanel(panel, analysis, state);
+    panel.querySelector('.chart-controls input[type="checkbox"]')?.focus({ preventScroll: true });
+    Charts.redrawAll();
+  });
+  dollarsLabel.append(dollars, 'Adjust for historical inflation');
+  controls.append(dollarsLabel);
+  panel.append(controls);
+  if (unavailable.length) panel.append(textBlock('p', 'result-note', unavailable.join(' ')));
+  if (row.real?.note) panel.append(textBlock('p', 'result-note', row.real.note));
+
+  const active = dollars.checked ? row.real : row;
+  const xs = active.dates.map(toMs);
+  const values = active.values;
+  const metrics = dollars.checked ? row.real.metrics : row.window_metrics;
+  panel.append(makeTable(['Strategy', 'Ending value', 'Cumulative return', 'Annualized return', 'Annualized volatility', 'Max drawdown'],
+    Object.keys(values).map(key => ({
+      cells: [STRATEGY[key].name, money(metrics[key].ending_value ?? values[key].at(-1)),
+        pct(metrics[key].total_return), pct(metrics[key].cagr), pct(metrics[key].volatility), pct(metrics[key].max_drawdown)]
+    }))));
   const drawn = ['CI'];
   const notes = [];
   if ('PI' in values) {
@@ -439,7 +502,8 @@ function renderBacktestPanel(panel, analysis, state) {
   };
   const span = monthYear(xs[0]) + ' to ' + monthYear(xs[xs.length - 1]);
 
-  panel.append(textBlock('h4', 'chart-title', 'What the portfolio would have been worth, ' + span + ' (after day-1 costs, nominal dollars)'));
+  const units = dollars.checked ? 'start-date dollars' : 'nominal dollars';
+  panel.append(textBlock('h4', 'chart-title', 'What the portfolio would have been worth, ' + span + ' (after day-1 costs, ' + units + ')'));
   panel.append(Charts.line({
     ...base, label: 'Historical portfolio value', yFormat: compactMoney, valueFormat: money,
     series: drawn.map(key => ({ id: key, name: STRATEGY[key].name, shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: values[key], endLabel: true }))
@@ -452,26 +516,30 @@ function renderBacktestPanel(panel, analysis, state) {
     series: drawn.map(key => ({ id: key, name: STRATEGY[key].name, shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: drawdown(values[key]), area: 'zero', endLabel: true }))
   }));
 
-  const compared = drawn.filter(key => key !== 'CI');
+  const nominal = row.values;
+  const nominalXs = row.dates.map(toMs);
+  const compared = ['PI', 'RI'].filter(key => key in nominal && !sameSeries(nominal[key], nominal.CI)
+    && (key !== 'RI' || !sameSeries(nominal.RI, nominal.PI || [])));
   if (compared.length) {
     panel.append(textBlock('h4', 'chart-title', 'Proposal minus current: when is the day-1 cost recovered?'));
-    const diffs = Object.fromEntries(compared.map(key => [key, values[key].map((value, index) => value - values.CI[index])]));
+    const diffs = Object.fromEntries(compared.map(key => [key, nominal[key].map((value, index) => value - nominal.CI[index])]));
     const points = compared.flatMap(key => {
-      const result = breakEven(diffs[key], xs);
-      return result.startsBehind && result.first > 0 ? [{ series: key, i: result.first, text: STRATEGY[key].name + ' catches up in ' + monthYear(xs[result.first]) }] : [];
+      const result = breakEven(diffs[key], nominalXs);
+      return result.startsBehind && result.first > 0 ? [{ series: key, i: result.first, text: STRATEGY[key].name + ' catches up in ' + monthYear(nominalXs[result.first]) }] : [];
     });
     panel.append(Charts.line({
-      ...base, height: 220, yZero: true, baseline0: true, label: 'Value of the proposal minus value of the current portfolio',
+      ...base, xs: nominalXs, height: 220, yZero: true, baseline0: true, label: 'Nominal value of the proposal minus value of the current portfolio',
       yFormat: compactMoney, valueFormat: money, points,
       series: compared.map(key => ({ id: key, name: STRATEGY[key].name + ' minus current', shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: diffs[key], endLabel: true }))
     }));
-    compared.forEach(key => panel.append(textBlock('p', 'chart-caption', breakEvenSentence(STRATEGY[key].name, diffs[key], xs))));
-  } else if ('PI' in values) {
+    compared.forEach(key => panel.append(textBlock('p', 'chart-caption', breakEvenSentence(STRATEGY[key].name, diffs[key], nominalXs))));
+  } else if ('PI' in nominal) {
     panel.append(textBlock('p', 'chart-caption', 'Nothing to compare: the proposal and the current portfolio have identical histories in this test.'));
   } else {
     panel.append(textBlock('p', 'chart-caption', 'Add a proposal to compare it with the current portfolio.'));
   }
   notes.forEach(text => panel.append(textBlock('p', 'result-note', text)));
+  [...new Set(Object.values(row.unpriced_costs || {}).flat())].forEach(text => panel.append(textBlock('p', 'result-note', text)));
   (analysis.notes || []).filter(text => /offline/i.test(text)).forEach(text => panel.append(textBlock('p', 'result-note', text)));
   panel.append(textBlock('p', 'result-note', 'Historical results are evidence of how this mix behaved in the past, not a promise about the future. Monthly points; costs are applied on day one.'));
 }
@@ -506,7 +574,8 @@ function fanSeries(projection, basis, extra) {
   return out;
 }
 
-function withStock(request, holding) {
+function withProjectionInputs(request, holding) {
+  if (holding.advisory_fee != null) request.advisory_fee = holding.advisory_fee;
   if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
   if (holding.ticker) request.ticker = holding.ticker;
   if (holding.industry) request.industry = holding.industry;
@@ -516,6 +585,7 @@ function withStock(request, holding) {
 
 function portfolioRequest(payload, years, inflation) {
   const seen = new Set();
+  const currentByHoldingId = new Map(payload.current_holdings.map(holding => [holding.holding_id, holding]));
   const unique = name => {
     let candidate = name;
     for (let n = 2; seen.has(candidate); n += 1) candidate = name + ' (' + n + ')';
@@ -524,17 +594,24 @@ function portfolioRequest(payload, years, inflation) {
   };
   const portfolios = [{
     name: unique('Current (CI)'),
-    holdings: payload.current_holdings.map(h => withStock({ asset_type: h.asset_class, amount: h.current_market_value }, h))
+    holdings: payload.current_holdings.map(h => withProjectionInputs({ asset_type: h.asset_class, amount: h.current_market_value }, h))
   }];
   (payload.proposed_options || []).forEach((option, index) => {
-    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0)
-      .map(h => withStock({ asset_type: h.asset_class, amount: h.proposed_value }, h));
-    if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), holdings });
+    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0).map(h => {
+      const current = currentByHoldingId.get(h.replaces);
+      const sameAsset = current?.asset_class === h.asset_class
+        && (!h.ticker || h.ticker.toUpperCase() === current.ticker?.toUpperCase());
+      const advisoryFee = h.advisory_fee ?? (sameAsset ? current.advisory_fee : null);
+      return withProjectionInputs({ asset_type: h.asset_class, amount: h.proposed_value }, { ...h, advisory_fee: advisoryFee });
+    });
+    if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), option_id: option.option_id, holdings });
   });
-  return { years, inflation, scenario: 'base', portfolios };
+  const { current_age, retirement_age, annual_income_need, other_retire_income } = payload.client;
+  return { years, inflation, scenario: 'base', portfolios,
+    retirement: { current_age, retirement_age, annual_income_need, other_retire_income } };
 }
 
-function renderPortfolioChart(panel, payload, run, state) {
+function renderPortfolioChart(panel, payload, analysis, run, state) {
   if (!run) return;
   if (run.error) {
     panel.append(textBlock('p', 'result-note', 'The whole-portfolio projection could not be computed: ' + run.error));
@@ -544,6 +621,21 @@ function renderPortfolioChart(panel, payload, run, state) {
   const basis = state.real ? 'real' : 'nominal';
   const colors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
   const shown = run.portfolios.slice(0, colors.length);
+  const liquidityByOption = new Map((analysis.series || []).map(row => [row.option_id, row.starting_liquidity]));
+  const reserve = payload.client.min_liquidity_buffer;
+  panel.append(textBlock('h4', 'chart-title', 'Retirement funding and liquidity'));
+  panel.append(makeTable(['Portfolio', 'Probability of funding spending through age 90', 'Average age of first shortfall',
+    'Day-1 liquidity after known costs', 'Meets liquidity reserve'],
+  run.portfolios.map((portfolio, index) => {
+    const funding = portfolio.retirement_funding;
+    const liquidity = index === 0 ? analysis.series?.[0]?.starting_liquidity?.CI
+      : liquidityByOption.get(portfolio.option_id)?.PI;
+    return { cells: [portfolio.name, pct(funding?.probability_through_age_90),
+      funding?.average_shortfall_age != null ? funding.average_shortfall_age.toFixed(1) : funding ? 'None by age 90' : '—',
+      money(liquidity), liquidity == null || reserve == null ? '—' : liquidity + 1e-7 >= reserve ? 'Yes' : 'No'] };
+  })));
+  panel.append(textBlock('p', 'result-note', 'The funding simulation uses the entered balances before transition costs and subtracts inflation-adjusted spending after other retirement income. The average shortfall age uses only paths with a shortfall by age 90.'));
+  if (payload.client.annual_income_need == null) panel.append(textBlock('p', 'result-note', 'Enter annual retirement spending to see funding probabilities.'));
   panel.append(textBlock('h4', 'chart-title', 'Whole portfolio, current vs proposals, on the same simulated markets ('
     + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
   panel.append(Charts.line({
@@ -585,6 +677,19 @@ function renderPortfolioChart(panel, payload, run, state) {
 const pct = value => (value === null || value === undefined ? '—' : (value * 100).toFixed(1) + '%');
 const sourceLabel = text => String(text || '—').replace(/^cache:/, 'prices: ').replace(/^synthetic:.*/, 'assumed growth').replace(/^local:.*/, 'S&P 500 index');
 
+function holdingHistoryTable(history) {
+  return makeTable(['Holding', 'Historical window', 'Cumulative return', 'Annualized return', 'Annualized volatility',
+    'Max drawdown'], history.map(row => {
+    const strategy = row.strategy === 'CI' ? 'Current (CI)' : row.option_name || row.option_id;
+    const asset = row.ticker || assetLabel(row.asset_class) || row.asset_class;
+    const name = strategy + ' · ' + asset;
+    return { cells: row.status === 'ok'
+      ? [name, row.start + ' to ' + row.end, pct(row.total_return), pct(row.annualized_return),
+        pct(row.volatility), pct(row.max_drawdown)]
+      : [name, row.message, '—', '—', '—', '—'] };
+  }));
+}
+
 // The backtest of one holding: what keeping it did, and what each proposal does with it.
 function assetBacktest(analysis, holding) {
   if (analysis.status === 'incomplete') return textBlock('p', 'result-note', 'The backtest could not run for this portfolio (reasons above), so there is no history to show for this holding.');
@@ -625,7 +730,7 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
   controls.append(toggle, logLabel);
   panel.append(controls);
 
-  renderPortfolioChart(panel, payload, portfolioRun, state);
+  renderPortfolioChart(panel, payload, analysis, portfolioRun, state);
 
   const age = payload.client.current_age;
   const basis = state.real ? 'real' : 'nominal';
@@ -637,6 +742,8 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
     card.append(textBlock('h3', 'asset-title', 'Asset ' + (index + 1) + ' · ' + assetLabel(holding.asset_class)
       + (holding.ticker ? ' (' + holding.ticker + ')' : '') + ' · ' + money(holding.current_market_value)));
     card.append(textBlock('h4', 'chart-title', 'Backtest: what it did, and what the proposals do with it'));
+    const history = (analysis.asset_backtests || []).filter(row => row.sleeve_id === holding.holding_id);
+    if (history.length) card.append(holdingHistoryTable(history));
     card.append(assetBacktest(analysis, holding));
     card.append(textBlock('h4', 'chart-title', 'Projection: where it could be (' + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
 
@@ -692,11 +799,13 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
   // Sleeves that exist only in a proposal (new purchases) have no current holding to attach to.
   const known = new Set(payload.current_holdings.map(holding => holding.holding_id));
   const added = (analysis.decisions || []).filter(row => !known.has(row.sleeve_id));
-  if (added.length) {
+  const addedHistory = (analysis.asset_backtests || []).filter(row => !known.has(row.sleeve_id));
+  if (added.length || addedHistory.length) {
     const card = document.createElement('div');
     card.className = 'asset-card';
     card.append(textBlock('h3', 'asset-title', 'New purchases in the proposals'));
-    card.append(makeTable(['Proposal', 'Bought', 'History', '10-yr return', 'Worst fall', 'Day-1 cost'],
+    if (addedHistory.length) card.append(holdingHistoryTable(addedHistory));
+    if (added.length) card.append(makeTable(['Proposal', 'Bought', 'History', '10-yr return', 'Worst fall', 'Day-1 cost'],
       added.map(row => ({ cells: [row.option_name || row.option_id, row.sleeve_id, sourceLabel(row.proposed_price_source),
         pct(row.pi_cagr_10y), pct(row.pi_max_drawdown_10yr), money(row.upfront_friction)] }))));
     assetPanel.append(card);
@@ -735,7 +844,7 @@ function renderIncomplete(analysis) {
 
 function renderResults(payload, analysis, projections, portfolioRun) {
   const body = document.getElementById('resultsBody');
-  const state = { optionIndex: 0, real: false, log: true, extra: {} };
+  const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
   const incomplete = analysis.status === 'incomplete';
   const summary = document.createElement('div');
   if (incomplete) summary.append(renderIncomplete(analysis));
@@ -778,7 +887,7 @@ async function runAnalysis() {
     const [analysis, portfolioRun, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
-      ...payload.current_holdings.map(holding => postJson('/api/project', withStock({
+      ...payload.current_holdings.map(holding => postJson('/api/project', withProjectionInputs({
         asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
       }, holding)))
     ]);
@@ -793,7 +902,7 @@ async function runAnalysis() {
 }
 // --- analysis end
 
-function createField([key, labelText, type, required = false]) {
+function createField([key, labelText, type, required = false, step]) {
   const label = document.createElement('label');
   label.className = 'field';
   label.append(labelText + (required ? ' *' : ''));
@@ -821,7 +930,7 @@ function createField([key, labelText, type, required = false]) {
     input.type = 'number';
     input.min = type === 'score' ? '1' : type === 'age' ? '18' : '0';
     input.max = type === 'age' ? '120' : type === 'score' ? '10' : type === 'percent' ? '100' : '1000000000000';
-    input.step = ['age', 'score'].includes(type) ? '1' : '0.01';
+    input.step = step ?? (['age', 'score'].includes(type) ? '1' : '0.01');
   }
   label.append(input);
   return label;
@@ -1003,7 +1112,15 @@ function currentById() {
     const id = section.querySelector('[name="holding_id"]').value;
     if (!id) return;
     const amount = section.querySelector('[name="current_market_value"]').value;
-    map.set(id, { asset_class: section.querySelector('[name="asset_class"]').value, ticker: section.querySelector('[name="ticker"]').value, confirmed: section.querySelector('[name="confirmed_us_common_stock"]').value, industry: section.querySelector('[name="industry"]').value, stock_size: section.querySelector('[name="stock_size"]').value, value: amount });
+    map.set(id, {
+      asset_class: section.querySelector('[name="asset_class"]').value,
+      ticker: section.querySelector('[name="ticker"]').value,
+      confirmed: section.querySelector('[name="confirmed_us_common_stock"]').value,
+      industry: section.querySelector('[name="industry"]').value,
+      stock_size: section.querySelector('[name="stock_size"]').value,
+      advisory_fee: section.querySelector('[name="advisory_fee"]').value,
+      value: amount
+    });
   });
   return map;
 }
@@ -1136,7 +1253,7 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   addFields(fields, proposedFields);
   row.append(heading, fields);
   container.append(row);
-  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'proposed_value', 'replaces'].forEach(name => {
+  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'advisory_fee', 'proposed_value', 'replaces'].forEach(name => {
     if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
   wireTicker(fields);
@@ -1164,12 +1281,16 @@ function syncProposed() {
         row.querySelector('[name="confirmed_us_common_stock"]').value = current.get(id).confirmed;
         setField(row.querySelector('[name="industry"]'), current.get(id).industry);
         row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
+        row.querySelector('[name="advisory_fee"]').value = current.get(id).advisory_fee;
         row.querySelector('[name="proposed_value"]').value = current.get(id).value;
         syncTicker(row.querySelector('.fields'));
       }
     });
     current.forEach((entry, id) => {
-      if (!kept.has(id)) addProposed(container, { replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, confirmed_us_common_stock: entry.confirmed, industry: entry.industry, stock_size: entry.stock_size, proposed_value: entry.value }, { pristine: true });
+      if (!kept.has(id)) addProposed(container, {
+        replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, confirmed_us_common_stock: entry.confirmed,
+        industry: entry.industry, stock_size: entry.stock_size, advisory_fee: entry.advisory_fee, proposed_value: entry.value
+      }, { pristine: true });
     });
     Array.from(container.children).forEach(refreshProposedTitle);
   });
@@ -1240,7 +1361,10 @@ function collectInputs() {
     option_name: panelName(panel),
     holdings: panelHoldings(panel)
   }));
-  return { schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions };
+  return {
+    schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions,
+    ...(analysisOptions ? { options: analysisOptions } : {})
+  };
 }
 
 function setText(id, value) {
@@ -1363,6 +1487,7 @@ function snapshot() {
   }));
   return {
     client,
+    options: analysisOptions,
     notes: form.elements.client_notes.value,
     holdings: entries,
     proposals,
@@ -1389,6 +1514,7 @@ function saveDraft() {
 }
 
 function applyDraft(draft) {
+  analysisOptions = draft.options || null;
   form.reset();
   holdings.replaceChildren();
   proposed.replaceChildren();
@@ -1460,6 +1586,7 @@ form.addEventListener('input', event => {
 });
 document.getElementById('clear').addEventListener('click', () => {
   if (!isEmptyDraft(snapshot()) && !confirm('Clear the client information entered on this page?')) return;
+  analysisOptions = null;
   form.reset();
   holdings.replaceChildren();
   proposed.replaceChildren();

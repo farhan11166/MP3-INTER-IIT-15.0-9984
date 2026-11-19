@@ -426,6 +426,24 @@ class ProjectionResult:
         year = self.years if year is None else year
         return float((self.paths[:, year] < self.amount).mean())
 
+    def retirement_funding(self, current_age: int, retirement_age: int, annual_spending_gap: float) -> dict:
+        """Apply annual withdrawals to each path through age 90, in today's dollars."""
+        balance = self.paths[:, 0].astype(float)
+        shortfall = np.full(balance.shape, np.nan)
+        inflation_growth = (1 + self.inflation) ** np.diff(self.elapsed)
+        for year, age in enumerate(range(current_age, 91), 1):
+            previous = self.paths[:, year - 1]
+            growth = np.divide(self.paths[:, year], previous, out=np.zeros_like(balance), where=previous > 0)
+            balance *= growth / inflation_growth[year - 1]
+            if age >= retirement_age:
+                shortfall[np.isnan(shortfall) & (balance < annual_spending_gap)] = age
+                balance = np.maximum(0.0, balance - annual_spending_gap)
+        failed = shortfall[np.isfinite(shortfall)]
+        return {
+            "probability_through_age_90": 1.0 - failed.size / shortfall.size,
+            "average_shortfall_age": float(failed.mean()) if failed.size else None,
+        }
+
     def rows(self) -> list[dict]:
         """One flat row per year, ready for a CSV."""
         return [{

@@ -19,7 +19,7 @@ from core.inflation import DEFAULT_INFLATION
 from .engine import (
     HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, IncompleteHistory, Portfolio, Sleeve, StockTaxRates,
     breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
-    sortino_ratio, years_ago,
+    sortino_ratio, window_performance, years_ago,
 )
 from .registry import BACKTEST_DIR, Registry
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
@@ -414,6 +414,27 @@ def _window_rows(
     return rows
 
 
+def _backtest_series(test: Backtest, strategies: Sequence[str]) -> Record:
+    starting_capital = test.portfolios["CI"].values[0]
+    return {
+        "dates": test.dates, "return_basis": test.return_basis,
+        "frequency": "monthly" if test.periods_per_year == 12 else "daily",
+        "real": test.real,
+        "starting_liquidity": {strategy: test.portfolios[strategy].starting_liquidity for strategy in strategies},
+        "window_metrics": {
+            strategy: window_performance(test.dates, test.portfolios[strategy].values,
+                                         test.periods_per_year, starting_capital=starting_capital)
+            for strategy in strategies
+        },
+        "unpriced_costs": {
+            strategy: list(dict.fromkeys(test.portfolios[strategy].friction.unpriced_costs))
+            for strategy in strategies if test.portfolios[strategy].friction.unpriced_costs
+        },
+        "gross_values": {strategy: test.portfolios[strategy].gross_values for strategy in strategies},
+        **{strategy: test.portfolios[strategy].values for strategy in strategies},
+    }
+
+
 def evaluate_client(
     client: Client, market: Registry, start: date, end: date, *,
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24, row_offset: int = 0,
@@ -441,6 +462,7 @@ def evaluate_client(
             gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
             funding_budget=budget, comparison_holdings=all_proposed,
             max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
+            include_windows=series is not None,
         )
         baseline = test.portfolios["CI"]
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
@@ -448,23 +470,10 @@ def evaluate_client(
             window_rows.extend(_window_rows(client, proposal, test, strategies, risk_free_rate))
         if series is not None:  # daily net portfolio values, for charts
             series.append({"persona_id": client.persona_id, "option_id": proposal.option_id,
-                           "option_name": proposal.name, "dates": test.dates,
-                           "return_basis": test.return_basis,
-                           "frequency": "monthly" if test.periods_per_year == 12 else "daily",
-                           "real": test.real,
-                           "window_metrics": {
-                               strategy: {
-                                   # Measure from the starting capital, so day-1 costs count against the return.
-                                   "cagr": cagr(test.dates, [baseline.values[0], *test.portfolios[strategy].values[1:]]),
-                                   "max_drawdown": max_drawdown(test.portfolios[strategy].values),
-                               } for strategy in strategies
-                           },
-                           "unpriced_costs": {
-                               strategy: list(dict.fromkeys(test.portfolios[strategy].friction.unpriced_costs))
-                               for strategy in strategies if test.portfolios[strategy].friction.unpriced_costs
-                           },
-                           "gross_values": {strategy: test.portfolios[strategy].gross_values for strategy in strategies},
-                           **{strategy: test.portfolios[strategy].values for strategy in strategies}})
+                           "option_name": proposal.name, **_backtest_series(test, strategies),
+                           "windows": {f"{years}yr": {"unavailable": window} if isinstance(window, str)
+                                       else _backtest_series(window, strategies)
+                                       for years, window in test.windows.items()}})
         projections = {strategy: _project(client, test.portfolios[strategy]) for strategy in strategies}
         wealth_by_age = {
             f"{strategy.lower()}_wealth_by_eval_age": json.dumps(

@@ -401,6 +401,29 @@ def test_summary_return_counts_day1_costs_from_starting_capital():
     assert metrics_by_strategy["CI"]["cagr"] == pytest.approx(cagr(row["dates"], row["CI"]))
 
 
+def test_chart_windows_restart_both_strategies_and_rebase_cpi():
+    series = []
+    client = _verdict_client(COSTLY_KEEP)
+    evaluate_client(client, ControlledMarket(), START, END, series=series)
+    full = series[0]
+    assert set(full["windows"]) == {"1yr", "3yr", "5yr", "10yr"}
+    for years in (1, 3, 5, 10):
+        window = full["windows"][f"{years}yr"]
+        assert window["dates"][-1] == full["dates"][-1] == END
+        assert abs((window["dates"][0] - date(END.year - years, END.month, END.day)).days) <= 7
+        assert window["CI"][0] == window["RI"][0] == 100_000
+        assert window["PI"][0] == 95_000
+        assert window["window_metrics"]["PI"]["ending_value"] == pytest.approx(window["CI"][-1] * 0.95)
+        assert window["window_metrics"]["PI"]["cagr"] == pytest.approx(
+            cagr(window["dates"], [100_000, *window["PI"][1:]])
+        )
+        assert window["real"]["dates"] == window["dates"]
+        assert window["real"]["values"]["PI"][0] == window["PI"][0]
+        assert window["real"]["values"]["PI"][-1] / window["PI"][-1] == pytest.approx(
+            window["real"]["values"]["CI"][-1] / window["CI"][-1]
+        )
+
+
 def test_cli_uses_intake_dates_and_rates_and_flags_take_precedence(tmp_path):
     input_path = tmp_path / "intake.json"
     input_path.write_text(json.dumps([{

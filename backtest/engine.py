@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from bisect import bisect_left
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from math import expm1, isfinite, log1p, sqrt
 from statistics import mean, stdev
@@ -133,6 +134,7 @@ class Portfolio:
     before_drag_values: list[float]
     guaranteed_only: bool
     gross_values: list[float]
+    starting_liquidity: float
 
 
 @dataclass(frozen=True)
@@ -162,6 +164,7 @@ class Backtest:
     periods_per_year: int
     return_basis: str
     real: dict
+    windows: dict[int, Backtest | str] = field(default_factory=dict)
 
 
 class IncompleteHistory(ValueError):
@@ -257,8 +260,25 @@ def max_drawdown(values: Sequence[float]) -> float:
     return worst
 
 
+def window_performance(
+    dates: Sequence[date], values: Sequence[float], periods_per_year: int, *,
+    starting_capital: float | None = None,
+) -> dict:
+    """Measure investor return and periodic risk at the original valuation frequency."""
+    capital = values[0] if starting_capital is None else starting_capital
+    returns = [after / before - 1 for before, after in zip(values, values[1:]) if before > 0]
+    return {
+        "ending_value": values[-1],
+        "total_return": values[-1] / capital - 1 if capital > 0 else None,
+        "cagr": cagr(dates, [capital, *values[1:]]),
+        "volatility": stdev(returns) * sqrt(periods_per_year) if len(returns) >= 2 else None,
+        "max_drawdown": max_drawdown(values),
+    }
+
+
 def real_backtest(dates: Sequence[date], values: dict[str, Sequence[float]],
-                  cpi: dict[date, float], *, starting_capital: float | None = None) -> dict:
+                  cpi: dict[date, float], *, periods_per_year: int = 252,
+                  starting_capital: float | None = None) -> dict:
     """Measure all paths over the same uninterrupted CPI-covered observations."""
     levels = [cpi.get(month_end(day)) for day in dates]
     spans = []
@@ -279,10 +299,8 @@ def real_backtest(dates: Sequence[date], values: dict[str, Sequence[float]],
     return {
         "dates": covered, "values": real_values,
         "metrics": {
-            key: {"ending_value": path[-1],
-                  "cagr": cagr(covered, [starting_capital, *path[1:]]
-                               if first == 0 and starting_capital is not None else path),
-                  "max_drawdown": max_drawdown(path)}
+            key: window_performance(covered, path, periods_per_year,
+                                    starting_capital=starting_capital if first == 0 else None)
             for key, path in real_values.items()
         },
         "note": (f"Real results cover {covered[0]} to {covered[-1]}. CPI coverage limits the continuous window."
@@ -491,13 +509,15 @@ def backtest_holding(holding: Holding, market: Registry, start: date, end: date)
     dates = [day for day, _ in series.points]
     levels = {holding.asset: dict(series.points)}
     values = [holding.value * growth for growth in _net_growth(holding, levels, dates)]
-    real = real_backtest(dates, {"holding": values}, load_monthly_cpi(market.data_dir / CPI_FILE))
+    performance = window_performance(dates, values, series.periods_per_year)
+    real = real_backtest(dates, {"holding": values}, load_monthly_cpi(market.data_dir / CPI_FILE),
+                         periods_per_year=series.periods_per_year)
     return {
         "start": dates[0], "end": dates[-1], "frequency": series.frequency,
         "source": series.source, "return_basis": series.return_basis,
-        "starting_value": holding.value, "ending_value": values[-1],
-        "total_return": values[-1] / holding.value - 1,
-        "annualized_return": cagr(dates, values), "max_drawdown": max_drawdown(values),
+        "starting_value": holding.value, "ending_value": performance["ending_value"],
+        "total_return": performance["total_return"], "annualized_return": performance["cagr"],
+        "volatility": performance["volatility"], "max_drawdown": performance["max_drawdown"],
         "real": {"start": real["dates"][0] if real["dates"] else None,
                  "end": real["dates"][-1] if real["dates"] else None,
                  "metrics": real["metrics"].get("holding"), "note": real["note"]},
@@ -545,11 +565,13 @@ def _portfolio(
     only_guaranteed = cash == 0 and all(holding.guaranteed for amount, holding in
                                        zip(principal, holdings, strict=True) if amount > 0)
     net = values[0]
+    liquid = cash + sum(amount for amount, holding in zip(principal, holdings, strict=True) if holding.liquid)
     return Portfolio(values, metrics(dates, values, guaranteed=only_guaranteed, risk_free_rate=risk_free_rate,
                                      periods_per_year=periods_per_year),
                      sum(costs, Friction()), weighted_drag / net if net else 0.0,
                      weighted_cagr / net if net else 0.0, income, path(before_drag, principal, cash), only_guaranteed,
-                     path(before_drag, [holding.value for holding in holdings], budget - sum(h.value for h in holdings)))
+                     path(before_drag, [holding.value for holding in holdings], budget - sum(h.value for h in holdings)),
+                     liquid)
 
 
 def run_backtest(
@@ -561,6 +583,7 @@ def run_backtest(
     max_drawdown_increase: float = 0.0,
     risk_free_rate: float = RISK_FREE_RATE,
     stock_rates: StockTaxRates = StockTaxRates(),
+    include_windows: bool = False,
 ) -> Backtest:
     """Build CI, full PI, and the RI that applies only approved and funded changes."""
     if not sleeves or len({s.sleeve_id for s in sleeves}) != len(sleeves):
@@ -594,6 +617,39 @@ def run_backtest(
     if len(dates) < 2:
         raise ValueError("The selected assets need at least two shared market dates")
     periods_per_year = 12 if frequency == "monthly" else 252
+    cpi = load_monthly_cpi(getattr(market, "data_dir", DATA_DIR) / CPI_FILE)
+
+    def evaluate_window(window_dates):
+        return _run_backtest_window(
+            sleeves, market, current, proposed, histories, levels, window_dates, cpi,
+            budget=budget, periods_per_year=periods_per_year, current_age=current_age,
+            retirement_age=retirement_age, min_liquidity_buffer=min_liquidity_buffer,
+            gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
+            max_drawdown_increase=max_drawdown_increase, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
+        )
+
+    result = evaluate_window(dates)
+    if not include_windows:
+        return result
+    windows = {}
+    for years in HORIZONS:
+        requested_start = years_ago(dates[-1], years)
+        window_dates = dates[bisect_left(dates, requested_start):]
+        if not covers_window(window_dates, requested_start, dates[-1]):
+            windows[years] = f"Less than {years} year{'s' if years != 1 else ''} of shared history."
+            continue
+        try:
+            windows[years] = result if window_dates == dates else evaluate_window(window_dates)
+        except ValueError as error:
+            windows[years] = str(error)
+    return replace(result, windows=windows)
+
+
+def _run_backtest_window(
+    sleeves, market, current, proposed, histories, levels, dates, cpi, *,
+    budget, periods_per_year, current_age, retirement_age, min_liquidity_buffer,
+    gain_tax_rate, conversion_tax_rate, max_drawdown_increase, risk_free_rate, stock_rates,
+) -> Backtest:
     ci_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in current]
     pi_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in proposed]
     ci_growth = [_net_growth(h, levels, dates) for h in current]
@@ -634,7 +690,7 @@ def run_backtest(
                               or (h.asset_class in ("INDIVIDUAL_STOCK", "LISTED_EQUITY") and h.industry))
                  for h in (old, new)):
             reason = "industry_proxy_history"
-        elif any(h.value and (histories[h.asset].mapping or {}).get('proxy_months') for h in (old,new)):
+        elif any(h.value and _contains_fund_proxy(histories[h.asset], dates) for h in (old, new)):
             reason = "fund_proxy_history"
         elif keep_metrics.cagr[1] is None or switch_metrics.cagr[1] is None:
             reason = "insufficient_shared_history"
@@ -685,8 +741,17 @@ def run_backtest(
         budget, dates, selected, risk_free_rate, periods_per_year,
     )
     portfolios = {"CI": keep, "PI": switch, "RI": recommended}
-    real = real_backtest(dates, {key: portfolio.values for key, portfolio in portfolios.items()},
-                         load_monthly_cpi(getattr(market, "data_dir", DATA_DIR) / CPI_FILE),
+    real = real_backtest(dates, {key: portfolio.values for key, portfolio in portfolios.items()}, cpi,
+                         periods_per_year=periods_per_year,
                          starting_capital=keep.values[0])
     return Backtest(dates, portfolios, decisions, periods_per_year,
                     next(iter(histories.values())).return_basis, real)
+
+
+def _contains_fund_proxy(history: HistoricalSeries, dates: Sequence[date]) -> bool:
+    if not (history.mapping or {}).get("proxy_months"):
+        return False
+    return not history.evidence or any(
+        dates[0] < day <= dates[-1] and trace.get("method") not in ("reported_class_return", "issuer_market_close")
+        for day, trace in history.evidence.items()
+    )

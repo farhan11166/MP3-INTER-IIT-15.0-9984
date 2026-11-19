@@ -45,12 +45,19 @@ def _month_ends(dates: list[date]) -> list[int]:
 
 def _chart_series(row: dict) -> dict:
     """Shrink one proposal's daily value series to month-ends for the browser."""
+    return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
+            "starting_liquidity": row["starting_liquidity"],
+            **_chart_window(row),
+            "windows": {key: window if "unavailable" in window else _chart_window(window)
+                        for key, window in row["windows"].items()}}
+
+
+def _chart_window(row: dict) -> dict:
     keep = _month_ends(row["dates"])
     strategies = [key for key in ("CI", "PI", "RI") if key in row]
     real = row["real"]
     real_keep = _month_ends(real["dates"])
-    return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
-            "dates": [row["dates"][i] for i in keep], "frequency": row["frequency"],
+    return {"dates": [row["dates"][i] for i in keep], "frequency": row["frequency"],
             "return_basis": row["return_basis"],
             "window_metrics": row["window_metrics"],
             "real": {"dates": [real["dates"][i] for i in real_keep], "note": real["note"],
@@ -400,6 +407,7 @@ def project_portfolios(payload: dict) -> dict:
     if not isinstance(raw, list) or not raw:
         raise ValueError("portfolios must be a non-empty list")
     portfolios: dict[str, list[dict]] = {}
+    option_ids = {}
     for position, item in enumerate(raw, 1):
         name = item.get("name") if isinstance(item, dict) else None
         if not isinstance(name, str) or not name.strip():
@@ -407,24 +415,42 @@ def project_portfolios(payload: dict) -> dict:
         if name in portfolios:
             raise ValueError(f"portfolio names must be unique ({name!r} appears twice)")
         portfolios[name] = _holdings(item.get("holdings"), f"portfolio {name!r}")
+        option_ids[name] = _choice(item, "option_id")
     years = int(_number(payload, "years", 20, 1, MAX_PROJECTION_YEARS))
     scenario = payload.get("scenario", "base")
     if scenario not in SCENARIOS:
         raise ValueError(f"scenario must be one of {sorted(SCENARIOS)}")
     inflation = DEFAULT_INFLATION if payload.get("inflation") is None else _number(payload, "inflation", DEFAULT_INFLATION, -0.5, 1.0)
+    retirement = payload.get("retirement")
+    funding_args = None
+    if retirement is not None:
+        if not isinstance(retirement, dict):
+            raise ValueError("retirement must be an object")
+        current_age = int(_number(retirement, "current_age", 0, 18, 120))
+        retirement_age = (int(_number(retirement, "retirement_age", 0, current_age, 120))
+                          if retirement.get("retirement_age") is not None else max(current_age, 65))
+        spending = (_number(retirement, "annual_income_need", 0, 0, 1e13)
+                    if retirement.get("annual_income_need") is not None else None)
+        income = (_number(retirement, "other_retire_income", 0, 0, 1e13)
+                  if retirement.get("other_retire_income") is not None else 0)
+        if spending is not None and current_age <= 90:
+            funding_args = (current_age, retirement_age, max(0.0, spending - income))
     months, log_returns, last_date = _sp500_history()
-    run = run_portfolios(portfolios, years, scenario=scenario, n_paths=int(_number(payload, "n_paths", 2000, 100, 5000)),
+    simulation_years = max(years, 91 - funding_args[0]) if funding_args else years
+    path_count = int(_number(payload, "n_paths", 2000, 100, 5000))
+    run = run_portfolios(portfolios, simulation_years, scenario=scenario, n_paths=path_count,
                          inflation=inflation, log_returns=log_returns, months=months, last_date=last_date)
 
     def curves(result):
-        return {basis: {f"p{q}": [round(v, 2) for v in getattr(result, basis)(q).tolist()] for q in (10, 50, 90)}
+        return {basis: {f"p{q}": [round(v, 2) for v in getattr(result, basis)(q)[:years + 1].tolist()] for q in (10, 50, 90)}
                 for basis in ("nominal", "real")}
 
     return _clean({
         "years": years, "scenario": scenario, "inflation": inflation, "start_date": last_date.isoformat(),
         "portfolios": [{
-            "name": name, "amount": total.amount, "series": curves(total),
-            "prob_below_start": total.prob_below_start(),
+            "name": name, "option_id": option_ids[name], "amount": total.amount, "series": curves(total),
+            "prob_below_start": total.prob_below_start(years),
+            "retirement_funding": total.retirement_funding(*funding_args) if funding_args else None,
             "holdings": [{"asset_type": held["page_type"], "amount": part.amount, "basis": part.basis,
                           "ticker": held.get("ticker"),
                           "notes": [n for n in part.notes if n.startswith(("own history", "Starts from")) or "Own loadings for" in n]}
