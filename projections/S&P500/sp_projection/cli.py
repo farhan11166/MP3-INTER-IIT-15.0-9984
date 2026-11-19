@@ -19,8 +19,8 @@ from .history_stats import rolling_cagr_distribution
 from .marketdata import month_end_last, year_end_last
 from .multiasset import (NO_DIVIDENDS, REBALANCE, correlation_check, load_asset,  # noqa: F401
                          load_market, portfolio_paths, scenario_targets)
-from .reporting import (PCTS, future_dates, percentile_table, reporting_horizons, stamp,
-                        write_future_prices)
+from .reporting import (PCTS, future_dates, percentile_table, reporting_horizons, retirement_outcome,
+                        stamp, write_future_prices)
 from .simulation import max_drawdown_paths, mean_standard_error, simulate_assets
 
 
@@ -194,6 +194,25 @@ def run(cfg: dict, make_plots: bool = True, calibrate: bool = True, verbose: boo
         ["asset", "return_basis", "scenario", "horizon_years", "level_p5", "level_p50", "mean_level",
          "level_p95", "cagr_p5", "cagr_p50", "cagr_p95", "prob_below_start",
          "median_max_dd"]].round(3).to_string(index=False))
+
+    rc = cfg["retirement"]
+    if horizon >= rc["target_age"] - rc["current_age"]:
+        rows = []
+        for s, r in results.items():
+            o = retirement_outcome(r.price[:, ::12, 0], rc["current_age"], rc["target_age"],
+                                   rc["withdrawal_rate"], rc["inflation"])
+            rows.append({"scenario": names[s], "current_age": rc["current_age"], "target_age": rc["target_age"],
+                         "withdrawal_rate": rc["withdrawal_rate"], "inflation": rc["inflation"],
+                         **{k: v for k, v in o.items() if k != "run_out_age_by_path"}})
+            say(f"Retirement ({names[s]}): money lasts to {rc['target_age']} in {o['prob_last_to_end_age']:.1%} of paths; "
+                f"median-path run-out age {o['median_path_run_out_age']:.0f}"
+                if o["median_path_run_out_age"] == o["median_path_run_out_age"] else
+                f"Retirement ({names[s]}): money lasts to {rc['target_age']} in {o['prob_last_to_end_age']:.1%} of paths; "
+                f"median path does not run out; among failures the median run-out age is "
+                f"{o['median_run_out_age_if_fails']:.0f}")
+        stamp(pd.DataFrame(rows), **meta).to_csv(out / "retirement_outcome.csv", index=False, float_format="%.4f")
+    else:
+        say(f"Retirement check skipped: horizon {horizon}y is shorter than {rc['target_age'] - rc['current_age']}y")
 
     sims0 = {s: r.price[:, :, 0] for s, r in results.items()}
     sims0_tr = ({s: r.total[:, :, 0] for s, r in results.items()}

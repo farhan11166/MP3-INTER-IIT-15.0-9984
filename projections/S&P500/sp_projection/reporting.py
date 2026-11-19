@@ -32,6 +32,41 @@ def stamp(df: pd.DataFrame, **cols) -> pd.DataFrame:
     return out
 
 
+def retirement_outcome(levels: np.ndarray, start_age: int, end_age: int, withdrawal_rate: float,
+                       inflation: float) -> dict:
+    """Does the money last from start_age to end_age, and at what age does it run out?
+
+    levels : (n_paths, years + 1) value of the asset at each year end (column 0 = start), before withdrawals.
+    Each year the balance grows by that year's growth of ``levels`` and then pays a withdrawal of
+    ``withdrawal_rate`` x the starting balance, raised by ``inflation`` every year.
+    Run-out age = the age of the first year whose withdrawal cannot be paid in full (same rule as
+    backtest/projection.py). NaN = lasts through end_age.
+    """
+    n_years = end_age - start_age
+    if levels.shape[1] - 1 < n_years:
+        raise ValueError(f"need {n_years} years of projection, have {levels.shape[1] - 1}")
+    growth = levels[:, 1:n_years + 1] / levels[:, :n_years]
+
+    def run(g):
+        wealth = np.ones(g.shape[0])
+        out = np.full(g.shape[0], np.nan)
+        for k in range(n_years):
+            wealth = wealth * g[:, k] - withdrawal_rate * (1 + inflation) ** k
+            out[np.isnan(out) & (wealth < 0)] = start_age + k
+            wealth = np.maximum(wealth, 0.0)
+        return out
+
+    run_out = run(growth)
+    median_path = np.median(levels[:, :n_years + 1], axis=0)
+    median_run_out = run((median_path[1:] / median_path[:-1])[None, :])[0]
+    failed = run_out[~np.isnan(run_out)]
+    return {"prob_last_to_end_age": float(np.isnan(run_out).mean()),
+            "prob_run_out": float(1 - np.isnan(run_out).mean()),
+            "median_run_out_age_if_fails": float(np.median(failed)) if len(failed) else float("nan"),
+            "earliest_run_out_age": float(failed.min()) if len(failed) else float("nan"),
+            "median_path_run_out_age": float(median_run_out), "run_out_age_by_path": run_out}
+
+
 def percentile_table(sims: dict[str, np.ndarray], names: dict[str, str], start: float,
                      dates: pd.DatetimeIndex, horizons: list[int]) -> pd.DataFrame:
     rows = []

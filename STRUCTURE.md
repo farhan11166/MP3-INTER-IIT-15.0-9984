@@ -255,6 +255,17 @@ Value of a holding at year k: `amount x growth x (1 - fees)^elapsed`; real value
 A partial first month (data ends mid-month) is a "stub" step (`stub_fraction`). The projection starts from the S&P
 file's last date, not from today.
 
+**Retirement check (individual stocks and every other asset type).** `ProjectionResult.retirement()` calls `retirement_outcome()`: the chance the money lasts from age 70 to 90 (4% of the starting balance withdrawn in year 1, raised by the projection's inflation) and the age it runs out. `python -m core.asset_projection INDIVIDUAL_STOCK 50000 20` prints it for every method.
+
+**How the probability is found.** `retirement_outcome()` tests every simulated path on its own.
+1. Take the path's value at each year end from age 70 to age 90 (20 years); the starting balance is 1.
+2. Each year the balance grows by that path's value change for the year (value at year end / value at year start, fees included), then the withdrawal comes out: 4% of the starting balance in year 1, raised by the projection's inflation (2.5% default) every year.
+   Formula: `balance = balance x growth - withdrawal`.
+3. If the balance goes below zero the withdrawal could not be paid in full; that year's age is the path's run-out age and the path counts as failed.
+4. Probability the money lasts to 90 = paths that never ran out / all paths.
+5. Run-out age is reported as the earliest age any path ran out, the median age among failed paths, and the age on the median path (blank if it never runs out).
+
+
 ---
 
 ## 6. T-bill: backtest and projection (`core/tbill.py`)
