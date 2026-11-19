@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from core.asset_projection import (
-    ASSET_MODELS, Market, build_market, build_replay_market, load_sp500_monthly, project, project_portfolio,
+    ASSET_MODELS, Market, ProjectionResult, build_market, build_replay_market, load_sp500_monthly, project, project_portfolio,
 )
 from core.inflation import load_monthly_cpi
 
@@ -14,6 +14,26 @@ NOISY = np.random.default_rng(1).normal(0.007, 0.04, 400)
 
 def market(scenario="base", years=10, log_r=NOISY, **kw):
     return build_market(log_r, years, scenario=scenario, n_paths=500, **kw)
+
+
+def test_retirement_funding_counts_shortfalls_and_excludes_survivors_from_average_age():
+    paths = np.array([[100, 100, 80, 80], [100, 100, 150, 150], [100, 100, 200, 400]])
+    projection = ProjectionResult("Test portfolio", 100, paths, inflation=0)
+    assert projection.retirement_funding(88, 89, 90) == {
+        "probability_through_age_90": pytest.approx(1 / 3),
+        "average_shortfall_age": 89.5,
+    }
+
+
+def test_retirement_funding_models_inflation_through_the_age_90_withdrawal():
+    paths = np.array([[100, 100], [100, 100]])
+    projection = ProjectionResult("Test portfolio", 100, paths, inflation=0.10)
+    assert projection.retirement_funding(90, 90, 95) == {
+        "probability_through_age_90": 0, "average_shortfall_age": 90,
+    }
+    assert projection.retirement_funding(90, 90, 0) == {
+        "probability_through_age_90": 1, "average_shortfall_age": None,
+    }
 
 
 def test_sp500_has_its_own_projection_model():

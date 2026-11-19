@@ -223,7 +223,19 @@ def test_analyze_returns_month_end_value_series_for_charts():
     assert 100 <= n <= 140  # about one point a month over ten years
     months = [day[:7] for day in series["dates"][1:-1]]
     assert len(months) == len(set(months))
+    one_year = series["windows"]["1yr"]
+    assert one_year["dates"][-1] == series["dates"][-1]
+    assert 12 <= len(one_year["dates"]) <= 15
+    assert set(one_year["real"]["values"]) == {"CI", "PI", "RI"}
     json.dumps(out, allow_nan=False)
+
+
+def test_short_chart_history_reports_unavailable_windows():
+    out = service.analyze({**INTAKE, "options": {"start": "2024-01-01", "end": "2025-12-31"}})
+    series = out["series"][0]
+    assert series["windows"]["1yr"]["dates"][-1] == series["dates"][-1]
+    for key in ("3yr", "5yr", "10yr"):
+        assert "shared history" in series["windows"][key]["unavailable"]
 
 
 def test_series_without_a_proposal_has_only_the_current_portfolio():
@@ -256,6 +268,20 @@ PORTFOLIOS = {"years": 10, "n_paths": 300, "portfolios": [
                                      {"asset_type": "FIXED_ANNUITY", "amount": 100000}]},
     {"name": "Proposal", "holdings": [{"asset_type": "EQUITY_ETF", "amount": 50000},
                                       {"asset_type": "FIXED_ANNUITY", "amount": 100000}]}]}
+
+
+def test_project_portfolios_reports_retirement_funding_beyond_the_chart_horizon():
+    payload = {**PORTFOLIOS, "years": 1, "n_paths": 100, "retirement": {
+        "current_age": 80, "retirement_age": 90, "annual_income_need": 1e10,
+        "other_retire_income": None,
+    }}
+    result = service.project_portfolios(payload)["portfolios"][0]
+    assert len(result["series"]["nominal"]["p50"]) == 2
+    assert result["retirement_funding"] == {
+        "probability_through_age_90": 0, "average_shortfall_age": 90,
+    }
+    payload["retirement"]["annual_income_need"] = None
+    assert service.project_portfolios(payload)["portfolios"][0]["retirement_funding"] is None
 
 
 def test_project_portfolios_returns_one_curve_set_per_portfolio_on_shared_paths():

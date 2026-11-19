@@ -45,7 +45,7 @@ def _replay(series: HistoricalSeries, amount: float, cpi: dict[date, float]) -> 
         "status": "ok", "asset": asdict(series.request), "source": series.source, "mapping": series.mapping,
         "frequency": series.frequency, "return_basis": series.return_basis, "return_units": "decimal",
         "start": dates[0], "end": dates[-1], "observations": len(dates),
-        "real": real_backtest(dates, {"holding": values}, cpi),
+        "real": real_backtest(dates, {"holding": values}, cpi, periods_per_year=series.periods_per_year),
         "metrics": {"ending_value": values[-1], "total_return": levels[-1] / levels[0] - 1,
                     "cagr": cagr(dates, values), "max_drawdown": max_drawdown(values),
                     "volatility": stdev(returns) * sqrt(series.periods_per_year) if len(returns) > 1 else None},
