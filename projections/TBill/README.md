@@ -77,3 +77,18 @@ The path starts from the latest observed rate (3.93%, the 2026 row). Simulated r
 - Annual data and independent shocks are a simplification; the rate wide range at 2050 reflects shocks compounding over 25 years.
 - The price is an index (base 100), not a dollar amount; change `BASE_PRICE` in `simulation.py` to rescale it.
 - Tunable constants at the top of `simulation.py`: `START_YEAR`, `END_YEAR`, `BASE_PRICE`, `N_PATHS`, `SEED`.
+
+## Retirement check
+
+After the projection, `simulation.py` prints the chance the money lasts from age 70 (in `START_YEAR`) to age 90 and the
+age it runs out, using a constant real withdrawal of 4% of the starting balance each year over the simulated paths
+(`retirement_outcome()`). Result: lasts to 90 in 99% of the 1,000 paths; the median path never runs out; the earliest
+run-out is at age 88.
+
+**How the probability is found.** `retirement_outcome()` tests every simulated path on its own.
+1. Take the path's value at each year end from age 70 to age 90 (20 years); the starting balance is 1.
+2. Each year the balance grows by that path's real price-index change for the year (price at year end / price at year start), then the withdrawal comes out: 4% of the starting balance in year 1 (constant in real terms, because the price index is already inflation-adjusted).
+   Formula: `balance = balance x growth - withdrawal`.
+3. If the balance goes below zero the withdrawal could not be paid in full; that year's age is the path's run-out age and the path counts as failed.
+4. Probability the money lasts to 90 = paths that never ran out / all paths.
+5. Run-out age is reported as the earliest age any path ran out, the median age among failed paths, and the age on the median path (blank if it never runs out).

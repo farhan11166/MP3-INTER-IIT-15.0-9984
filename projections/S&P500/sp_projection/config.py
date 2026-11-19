@@ -69,6 +69,13 @@ DEFAULTS: dict[str, Any] = {
         "rebalance": "annual",       # "monthly", "quarterly", "annual", "none" or months as int
         "start_value": 100.0,
     },
+    # ---- retirement check: does the money last to target_age, and at what age does it run out?
+    "retirement": {
+        "current_age": 70,
+        "target_age": 90,
+        "withdrawal_rate": 0.04,     # first-year withdrawal as a share of the starting balance (assumption)
+        "inflation": 0.03,           # the withdrawal rises by this every year (assumption)
+    },
     "save_paths_for": "base",        # scenario key whose individual paths are exported (None = skip)
     "n_saved_paths": 200,
     # ---- walk-forward calibration (Diebold, Gunther & Tay 1998 PIT)

@@ -110,3 +110,17 @@ published assumptions say:
   historical-drift scenario (8.6%) is above every institutional view and should be read as an
   optimistic stress, not a base case. Compound/geometric expected returns correspond to the
   *median* path, which is what the targets pin.
+
+## Retirement check
+
+The `retirement` block in `config.py` (`current_age` 70, `target_age` 90, `withdrawal_rate` 4%, `inflation` 3%) drives
+`retirement_outcome()` in `reporting.py`. For each scenario the run prints the chance the money lasts to the target age and
+the age it runs out, and writes `retirement_outcome.csv`. It is skipped if `horizon_years` is shorter than the age gap.
+
+**How the probability is found.** `retirement_outcome()` tests every simulated path on its own.
+1. Take the path's value at each year end from age 70 to age 90 (20 years); the starting balance is 1.
+2. Each year the balance grows by that bootstrap path's price change for the year (level at year end / level at year start), then the withdrawal comes out: 4% of the starting balance in year 1, raised by `inflation` (3%) every year.
+   Formula: `balance = balance x growth - withdrawal`.
+3. If the balance goes below zero the withdrawal could not be paid in full; that year's age is the path's run-out age and the path counts as failed.
+4. Probability the money lasts to 90 = paths that never ran out / all paths.
+5. Run-out age is reported as the earliest age any path ran out, the median age among failed paths, and the age on the median path (blank if it never runs out).
