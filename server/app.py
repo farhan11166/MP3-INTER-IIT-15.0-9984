@@ -27,7 +27,8 @@ from . import service
 WEB_DIR = Path(__file__).resolve().parent.parent / "input_page"
 MAX_BODY = 1_000_000
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                 ".css": "text/css; charset=utf-8", ".json": "application/json", ".ico": "image/x-icon"}
+                 ".css": "text/css; charset=utf-8", ".json": "application/json", ".ico": "image/x-icon",
+                 ".woff2": "font/woff2"}
 ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
           "/api/project_portfolios": service.project_portfolios,
