@@ -1,0 +1,256 @@
+"""Asset types, accounts, holding variables, the yearly formula per asset, and withdrawals."""
+from __future__ import annotations
+from dataclasses import dataclass
+from taxes import PENALTY_FREE_AGE, Income
+
+# asset_type -> scenario class. The yearly formula for each class is in grow().
+ASSET_TYPES = {
+    "STOCK": "EQUITY", "MUTUAL_FUND": "EQUITY", "ETF": "EQUITY", "VARIABLE_ANNUITY": "EQUITY",
+    "CHECKING": "CASH", "SAVINGS": "CASH", "MONEY_MARKET": "CASH", "CD": "CD",
+    "TREASURY_BOND": "BOND", "CORPORATE_BOND": "BOND", "MUNICIPAL_BOND": "BOND", "BOND_FUND": "BOND",
+    "FIXED_ANNUITY": "FIXED_ANNUITY", "INCOME_ANNUITY": "INCOME_ANNUITY",
+    "WHOLE_LIFE": "INSURANCE", "TERM_LIFE": "TERM_LIFE",
+    "REAL_ESTATE": "REAL_ESTATE", "GOLD": "GOLD", "CRYPTO": "CRYPTO", "OTHER": "OTHER",
+}
+CONTRACT_TYPES = {"FIXED_ANNUITY", "VARIABLE_ANNUITY", "INCOME_ANNUITY", "WHOLE_LIFE", "TERM_LIFE"}
+NOT_LIQUID = {"INCOME_ANNUITY", "TERM_LIFE"}  # no cash value: never withdrawn, not counted as wealth
+CONTRACT_RATE_CLASSES = {"CD", "INCOME_ANNUITY", "TERM_LIFE"}  # the scenario's class rate is not applied
+# Account names -> the two tax treatments that matter here.
+ACCOUNTS = {
+    "TAXABLE": "TAXABLE", "BROKERAGE": "TAXABLE", "BANK": "TAXABLE",
+    "TRAD_IRA": "TRAD_IRA", "TRADITIONAL_IRA": "TRAD_IRA", "401K": "TRAD_IRA", "403B": "TRAD_IRA",
+    "457B": "TRAD_IRA", "SEP_IRA": "TRAD_IRA", "SIMPLE_IRA": "TRAD_IRA", "ROLLOVER_IRA": "TRAD_IRA",
+    "ROTH_IRA": "ROTH_IRA", "ROTH_401K": "ROTH_IRA",
+}
+# Money moves between these pools. CONTRACT = annuity / life-insurance contracts held outside an IRA.
+POOLS = ("TAXABLE", "TRAD_IRA", "ROTH_IRA", "CONTRACT")
+HOLDING_DEFAULTS = {
+    "id": None,  # unique id, e.g. "h1"
+    "name": "",
+    "asset_type": None,  # key of ASSET_TYPES
+    "account": "TAXABLE",  # key of ACCOUNTS
+    "value": None,  # market value / cash value / premium paid, $ (PI "keep": default = all of it)
+    "cost_basis": None,  # after-tax money put in; None = equal to value (no gain)
+    "expected_return": 0.0,  # yearly price change, or credited rate for annuities / whole life
+    "return_adjustment": 0.0,  # added to the scenario class rate (e.g. +0.01 for a growth fund)
+    "income_yield": 0.0,  # yearly dividend / coupon / APY / net rent, reinvested
+    "qualified_dividends": True,  # False: dividends taxed as ordinary income (e.g. REITs, bond funds)
+    "expense_ratio": 0.0,  # yearly, decimal
+    "advisory_fee": 0.0,  # yearly, decimal
+    "contract_fee": 0.0,  # yearly M&E + rider fees for annuities, decimal
+    "exit_fee_pct": 0.0,  # charged on the amount sold (redemption fee, exit clause)
+    "surrender_schedule": [],  # surrender charge by contract year, e.g. [0.07, 0.06, ...]
+    "contract_year": 1,  # current contract year (1 = first year)
+    "free_withdrawal_pct": 0.10,  # yearly withdrawal free of surrender charge
+    "purchase_fee_pct": 0.0,  # front load / commission on a purchase, decimal
+    "transaction_fee": 0.0,  # flat $ per trade
+    "short_term_gain": False,  # True: a sale gain is taxed as ordinary income
+    "maturity_years": 0.0,  # CD: years left to maturity
+    "early_withdrawal_months": 0.0,  # CD: penalty = this many months of interest
+    "muni_in_state": True,  # municipal bond from the client's state: no state tax on its interest
+    "payout_rate": 0.0,  # income annuity: yearly payment / premium
+    "payout_start_age": None,  # income annuity: None = already paying
+    "cola": 0.0,  # income annuity: yearly increase of the payment
+    "exclusion_years": None,  # income annuity: years over which the premium comes back tax-free
+    "annual_premium": 0.0,  # whole / term life premium, $ per year
+    "premium_years": 0,  # premiums still to pay
+    "cost_of_insurance": 0.0,  # whole life: $ per year taken from the cash value
+    "death_benefit": 0.0,  # reported separately, never added to wealth
+    "term_years": 0,  # term life: years of cover left
+    "keep": None,  # PI only: id of the CI holding kept
+    "funded_from": None,  # PI only: pool that pays for a new purchase (POOLS)
+}
+WITHDRAWAL_ORDER = {"TAXABLE": 0, "CONTRACT": 1, "TRAD_IRA": 2, "ROTH_IRA": 3}
+TAXABLE_ORDER = {"CASH": 0, "CD": 1, "BOND": 2, "EQUITY": 3, "OTHER": 4, "GOLD": 4, "CRYPTO": 4, "REAL_ESTATE": 5}
+
+def normalise(raw: dict, *, proposed: bool = False) -> dict:
+    """Fill defaults, check the values, return a clean holding spec."""
+    if not isinstance(raw, dict):
+        raise ValueError("Each holding must be a dict")
+    unknown = set(raw) - set(HOLDING_DEFAULTS)
+    if unknown:
+        raise ValueError(f"Holding {raw.get('id')!r}: unknown keys {sorted(unknown)}")
+    spec = {**HOLDING_DEFAULTS, **{k: v for k, v in raw.items() if v is not None}}
+    if not spec["id"]:
+        raise ValueError("Every holding needs an id")
+    if spec["keep"] is not None:
+        if not proposed:
+            raise ValueError(f"{spec['id']}: 'keep' is only for proposed holdings")
+        return spec  # completed later from the kept CI holding
+    spec["asset_type"] = str(spec["asset_type"] or "").upper()
+    if spec["asset_type"] not in ASSET_TYPES:
+        raise ValueError(f"{spec['id']}: asset_type must be one of {sorted(ASSET_TYPES)}")
+    account = str(spec["account"]).upper()
+    if account not in ACCOUNTS:
+        raise ValueError(f"{spec['id']}: account must be one of {sorted(ACCOUNTS)}")
+    spec["account"] = ACCOUNTS[account]
+    if spec["value"] is None or spec["value"] < 0:
+        raise ValueError(f"{spec['id']}: value must be given and not negative")
+    for key in ("expense_ratio", "advisory_fee", "contract_fee", "exit_fee_pct", "purchase_fee_pct",
+                "free_withdrawal_pct", "payout_rate"):
+        if not 0 <= spec[key] <= 1:
+            raise ValueError(f"{spec['id']}: {key} must be a decimal between 0 and 1")
+    if any(not 0 <= x <= 1 for x in spec["surrender_schedule"]):
+        raise ValueError(f"{spec['id']}: surrender_schedule entries must be decimals between 0 and 1")
+    if spec["funded_from"] is not None:
+        spec["funded_from"] = str(spec["funded_from"]).upper()
+        if spec["funded_from"] not in POOLS:
+            raise ValueError(f"{spec['id']}: funded_from must be one of {POOLS}")
+    if spec["asset_type"] == "TERM_LIFE":
+        spec["value"] = 0.0
+    return spec
+
+def pool_of(spec: dict) -> str:
+    if spec["account"] in ("TRAD_IRA", "ROTH_IRA"):
+        return spec["account"]
+    return "CONTRACT" if spec["asset_type"] in CONTRACT_TYPES else "TAXABLE"
+
+@dataclass
+class Position:
+    """A holding during the projection: its spec plus the values that change every year."""
+    spec: dict
+    value: float
+    basis: float
+    contract_year: int = 1
+    years_held: int = 0
+    premiums_left: int = 0
+    term_left: int = 0
+    death_benefit: float = 0.0
+    year_start_value: float = 0.0
+    withdrawn_this_year: float = 0.0
+
+    @property
+    def pool(self) -> str:
+        return pool_of(self.spec)
+
+    @property
+    def kind(self) -> str:
+        return self.spec["asset_type"]
+
+    @property
+    def liquid(self) -> bool:
+        return self.kind not in NOT_LIQUID
+
+def new_position(spec: dict, value: float, basis: float) -> Position:
+    return Position(spec, value, basis, int(spec["contract_year"]), 0, int(spec["premium_years"]),
+                    int(spec["term_years"]), float(spec["death_benefit"]))
+
+def scenario_rate(spec: dict, scenario: dict) -> float:
+    """The holding's rate in this scenario: by id, then asset_type, then class (+ adjustment), then its own."""
+    rates = scenario.get("rates") or {}
+    cls = ASSET_TYPES[spec["asset_type"]]
+    if spec["id"] in rates:
+        return float(rates[spec["id"]])
+    if spec["asset_type"] in rates:
+        return float(rates[spec["asset_type"]]) + spec["return_adjustment"]
+    if cls in rates and cls not in CONTRACT_RATE_CLASSES and rates[cls] is not None:
+        return float(rates[cls]) + spec["return_adjustment"]
+    own = spec["income_yield"] if cls in ("CASH", "CD") else spec["expected_return"]
+    return own + spec["return_adjustment"]
+
+def surrender_rate(p: Position) -> float:
+    schedule = p.spec["surrender_schedule"]
+    return schedule[p.contract_year - 1] if 0 < p.contract_year <= len(schedule) else 0.0
+
+def grow(p: Position, rate: float, gross: bool) -> tuple[Income, float, float]:
+    """Apply one year of the asset's formula. Returns (taxable investment income, gross gain, net gain).
+
+    V = value at the start of the year, r = scenario rate, y = income_yield, fees = ER + advisory + contract:
+      EQUITY / REAL_ESTATE / GOLD / CRYPTO / OTHER / BOND:  V' = V (1 + r + y - fees)
+      CASH / CD:                                            V' = V (1 + r - fees)  (r is the APY)
+      FIXED_ANNUITY:                                        V' = V (1 + r - fees)  (r is the credited rate)
+      WHOLE_LIFE:                                           V' = (V + premium)(1 + r) - cost_of_insurance
+      INCOME_ANNUITY, TERM_LIFE:                            no balance (they pay income / cover only)
+    Income (y, or r for CASH/CD) is reinvested; in a taxable account it is taxed that year.
+    """
+    s, v, cls = p.spec, p.value, ASSET_TYPES[p.kind]
+    income = Income()
+    fees = 0.0 if gross else s["expense_ratio"] + s["advisory_fee"] + s["contract_fee"]
+    if p.kind in NOT_LIQUID:
+        return income, 0.0, 0.0
+    if p.kind == "WHOLE_LIFE":
+        premium = s["annual_premium"] if p.premiums_left > 0 else 0.0
+        p.premiums_left -= premium > 0
+        p.basis += premium
+        grown = (v + premium) * (1 + rate)
+        p.value = max(0.0, grown - (0.0 if gross else s["cost_of_insurance"]))
+        return income, grown - v - premium, p.value - v - premium
+    price, yield_ = (0.0, rate) if cls in ("CASH", "CD", "FIXED_ANNUITY") else (rate, s["income_yield"])
+    earned = v * yield_
+    gross_gain = v * (price + yield_)
+    p.value = max(0.0, v * (1 + price + yield_ - fees))
+    if gross or p.pool != "TAXABLE" or earned <= 0:
+        return income, gross_gain, p.value - v
+    p.basis += earned  # reinvested income has already been taxed
+    if p.kind == "MUNICIPAL_BOND":
+        income.state_only = 0.0 if s["muni_in_state"] else earned
+    elif p.kind == "TREASURY_BOND":
+        income.ordinary = income.state_exempt = income.nii = earned
+    elif cls in ("EQUITY", "OTHER") and s["qualified_dividends"]:
+        income.qualified_div = income.nii = earned
+    else:
+        income.ordinary = income.nii = earned
+    return income, gross_gain, p.value - v
+
+def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool = False) -> tuple[float, Income, float]:
+    """Remove `amount` of value from a position. Returns (cash received, taxable income, charges paid).
+
+    inside_pool=True: the money stays in the same account type (a sale inside an IRA, a 1035 exchange), so
+    only taxable-account gains are taxed; leaving the account is taxed when it is spent or moved.
+    """
+    amount = min(amount, p.value)
+    if amount <= 0:
+        return 0.0, Income(), 0.0
+    s, income = p.spec, Income()
+    share = amount / p.value
+    basis_out = p.basis * share
+    charge = 0.0
+    if not gross:
+        charge += amount * s["exit_fee_pct"]
+        if s["surrender_schedule"]:
+            free = max(0.0, s["free_withdrawal_pct"] * p.year_start_value - p.withdrawn_this_year)
+            charge += surrender_rate(p) * max(0.0, amount - (0.0 if inside_pool else free))
+        if p.kind == "CD" and p.years_held < s["maturity_years"]:
+            charge += amount * s["income_yield"] * s["early_withdrawal_months"] / 12
+        if inside_pool:
+            charge += s["transaction_fee"]
+        charge = min(charge, amount)
+        early = age < PENALTY_FREE_AGE
+        if p.pool == "TAXABLE":
+            gain = amount - basis_out
+            if gain > 0:
+                if p.kind == "GOLD":
+                    income.collectibles = gain
+                elif s["short_term_gain"]:
+                    income.ordinary = gain
+                else:
+                    income.ltcg = gain
+                income.nii = gain
+        elif not inside_pool:
+            if p.pool == "TRAD_IRA":
+                income.ordinary = amount
+                income.penalty_base = amount if early else 0.0
+            elif p.pool == "ROTH_IRA":
+                earnings = max(0.0, amount - p.basis) if early else 0.0
+                basis_out = min(amount, p.basis)
+                income.ordinary = income.penalty_base = earnings
+            elif p.kind == "WHOLE_LIFE":  # basis comes out first
+                basis_out = min(amount, p.basis)
+                income.ordinary = amount - basis_out
+            else:  # non-qualified annuity: gains come out first
+                gain = min(amount, max(0.0, p.value - p.basis))
+                basis_out = amount - gain
+                income.ordinary = income.nii = gain
+                income.penalty_base = gain if early else 0.0
+    if p.kind == "WHOLE_LIFE" and p.value:
+        p.death_benefit *= 1 - share
+    p.value -= amount
+    p.basis = max(0.0, p.basis - basis_out)
+    p.withdrawn_this_year += amount
+    return amount - charge, income, charge
+
+def withdrawal_order(p: Position) -> tuple:
+    """Taxable (cash, CDs, bonds, equity, other, real estate), annuities, Traditional IRA, Roth, life insurance."""
+    if p.kind == "WHOLE_LIFE":
+        return (9, 0)
+    return (WITHDRAWAL_ORDER[p.pool], TAXABLE_ORDER.get(ASSET_TYPES[p.kind], 6))

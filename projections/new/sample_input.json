@@ -1,0 +1,53 @@
+{
+  "client": {
+    "current_age": 50,
+    "retirement_age": 60,
+    "filing_status": "MFJ",
+    "state": "CA",
+    "earned_income": 150000,
+    "annual_income_need": 80000,
+    "inflation": 0.025,
+    "social_security": 36000,
+    "social_security_start_age": 67,
+    "pension": 0,
+    "pension_start_age": 65,
+    "pension_cola": 0.0,
+    "eval_ages": [60, 70, 80, 90]
+  },
+  "current_portfolio": [
+    {"id": "h1", "name": "S&P 500 mutual fund", "asset_type": "MUTUAL_FUND", "account": "TAXABLE",
+     "value": 50000, "cost_basis": 10000, "expense_ratio": 0.0075, "exit_fee_pct": 0.01, "income_yield": 0.013},
+    {"id": "h2", "name": "Vanguard fixed annuity", "asset_type": "FIXED_ANNUITY", "account": "TAXABLE",
+     "value": 100000, "cost_basis": 80000, "expected_return": 0.03, "exit_fee_pct": 0.015},
+    {"id": "h3", "name": "Traditional IRA (index ETF)", "asset_type": "ETF", "account": "TRAD_IRA",
+     "value": 200000, "expense_ratio": 0.0003, "income_yield": 0.013},
+    {"id": "h4", "name": "Real estate fund of funds", "asset_type": "REAL_ESTATE", "account": "TAXABLE",
+     "value": 250000, "cost_basis": 200000, "expense_ratio": 0.01, "income_yield": 0.035},
+    {"id": "h5", "name": "Crypto", "asset_type": "CRYPTO", "account": "TAXABLE", "value": 30000, "cost_basis": 15000},
+    {"id": "h6", "name": "Corporate bonds", "asset_type": "CORPORATE_BOND", "account": "TAXABLE",
+     "value": 40000, "income_yield": 0.045},
+    {"id": "h7", "name": "Gold", "asset_type": "GOLD", "account": "TAXABLE", "value": 30000, "cost_basis": 20000,
+     "expense_ratio": 0.004}
+  ],
+  "proposed_portfolio": [
+    {"id": "p1", "name": "Nasdaq-oriented mutual fund", "asset_type": "MUTUAL_FUND", "account": "TAXABLE",
+     "value": 50000, "expense_ratio": 0.01, "income_yield": 0.006, "return_adjustment": 0.01},
+    {"id": "p2", "name": "Fidelity fixed annuity", "asset_type": "FIXED_ANNUITY", "account": "TAXABLE",
+     "value": 100000, "expected_return": 0.0325, "funded_from": "CONTRACT",
+     "surrender_schedule": [0.07, 0.06, 0.05, 0.04, 0.03, 0.02, 0.01]},
+    {"id": "p3", "name": "Roth IRA (index ETF)", "asset_type": "ETF", "account": "ROTH_IRA",
+     "value": 200000, "expense_ratio": 0.0003, "income_yield": 0.013, "funded_from": "TRAD_IRA"},
+    {"id": "p4", "keep": "h4"},
+    {"id": "p5", "keep": "h5"},
+    {"id": "p6", "keep": "h6"},
+    {"id": "p7", "keep": "h7"}
+  ],
+  "scenarios": [
+    {"name": "Bear", "inflation": 0.03,
+     "rates": {"EQUITY": 0.02, "BOND": -0.005, "CASH": 0.02, "REAL_ESTATE": 0.01, "GOLD": 0.01, "CRYPTO": -0.10}},
+    {"name": "Base", "inflation": 0.025,
+     "rates": {"EQUITY": 0.055, "BOND": 0.0, "CASH": 0.03, "REAL_ESTATE": 0.03, "GOLD": 0.03, "CRYPTO": 0.04}},
+    {"name": "Bull", "inflation": 0.02,
+     "rates": {"EQUITY": 0.085, "BOND": 0.005, "CASH": 0.035, "REAL_ESTATE": 0.05, "GOLD": 0.04, "CRYPTO": 0.10}}
+  ]
+}
