@@ -547,7 +547,9 @@ function renderBacktestPanel(panel, analysis, state) {
 const EXTRA_CURVES = [
   ['stress_dotcom', 'A dot-com style fall first', 'Dot-com fall'], ['stress_gfc', 'A 2008-style fall first', '2008-style fall'],
   ['stress_covid', 'A COVID-style fall first', 'COVID-style fall'], ['stress_rates2022', 'A 2022-style fall first', '2022-style fall'],
-  ['replay_history', 'Historical replay (median)', 'Historical replay']
+  ['replay_history', 'Historical replay (median)', 'Historical replay'],
+  ['bad_years_base', 'Random bad years (median of many runs)', 'Random bad years'],
+  ['early_bad_years_base', 'Two bad years first, same average', 'Bad years first']
 ];
 
 function fanSeries(projection, basis, extra) {
@@ -842,7 +844,79 @@ function renderIncomplete(analysis) {
   return block;
 }
 
-function renderResults(payload, analysis, projections, portfolioRun) {
+function compareSettings() {
+  const number = (id, fallback) => {
+    const value = Number(document.getElementById(id).value);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  };
+  const worst = Math.min(99, number('cmpWorst', 21)), mildest = Math.min(99, number('cmpMildest', 10));
+  return {
+    n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 200)))),
+    bad_year_range: [-Math.max(worst, mildest) / 100, -Math.min(worst, mildest) / 100]
+  };
+}
+
+const VERDICT_CLASS = { 'Switch': 'switch', 'Keep': 'keep', "Can't tell yet": 'unsure' };
+const percent = value => value === null || value === undefined ? '—' : Math.round(value * 100) + '%';
+
+// After-tax comparison of every proposal with the current portfolio: a verdict on top of the ranking.
+function renderComparison(comparison) {
+  const section = document.createElement('section');
+  section.className = 'compare-card';
+  section.append(textBlock('h3', 'compare-title', 'Should the client switch? (after fees, costs and taxes)'));
+  if (!comparison || comparison.error) {
+    section.append(textBlock('p', 'result-note', 'The after-tax comparison could not run: ' + (comparison ? comparison.error : 'no result')));
+    return section;
+  }
+  const verdictList = document.createElement('div');
+  verdictList.className = 'verdict-list';
+  comparison.options.forEach(name => {
+    const overall = comparison.overall[name];
+    const row = document.createElement('div');
+    row.className = 'verdict-row';
+    row.append(textBlock('span', 'cmp-badge ' + VERDICT_CLASS[overall.verdict], overall.verdict), textBlock('b', '', name));
+    row.append(textBlock('span', 'cmp-marks', Object.entries(overall.by_scenario).map(([sc, v]) => sc + ': ' + v).join(' · ')));
+    verdictList.append(row);
+  });
+  section.append(verdictList);
+  const scenarios = Object.keys(comparison.ranking);
+  const picker = document.createElement('label');
+  picker.className = 'cmp-picker';
+  picker.append('Market scenario ');
+  const select = document.createElement('select');
+  scenarios.forEach(name => select.append(new Option(name, name, false, name === 'Base')));
+  picker.append(select);
+  const detail = document.createElement('div');
+  const draw = () => {
+    const scenario = select.value, table = document.createElement('table');
+    table.className = 'cmp-table';
+    const head = table.createTHead().insertRow();
+    ['#', 'Option', 'Verdict', 'Money lasts', 'Ahead of current', 'Typical difference'].forEach(label => head.append(textBlock('th', '', label)));
+    const body = table.createTBody(), notes = document.createElement('ul');
+    comparison.ranking[scenario].table.forEach((row, index) => {
+      const verdict = comparison.verdicts[scenario][row.name];
+      const line = body.insertRow();
+      [index + 1, row.name, verdict ? verdict.verdict : 'Current', percent(row.prob_money_lasts), percent(row.prob_ahead_of_ci),
+        verdict ? currency.format(verdict.typical_gain) : '—'].forEach((value, column) => {
+        const cell = line.insertCell();
+        if (column === 2 && verdict) cell.append(textBlock('span', 'cmp-badge ' + VERDICT_CLASS[verdict.verdict], value));
+        else cell.textContent = value;
+      });
+      if (verdict) notes.append(textBlock('li', '', row.name + ': ' + verdict.reasons.join(' ')));
+    });
+    detail.replaceChildren(table, notes);
+  };
+  select.addEventListener('change', draw);
+  draw();
+  section.append(picker, detail);
+  const settings = comparison.monte_carlo[scenarios[0]].settings;
+  section.append(textBlock('p', 'result-note', 'Ranked by how often the money lasts, then by profit. The current portfolio (no change) is in the list. '
+    + comparison.monte_carlo[scenarios[0]].draws + ' simulations; a bad year is a loss of ' + Math.round(-settings.bad_range[1] * 100) + '% to '
+    + Math.round(-settings.bad_range[0] * 100) + '%, about one year in 6.6, and every equity asset has its bad years in the same years. Rates per scenario are the Bear, Base and Bull assumptions in the server. A missing cost basis is treated as no gain.'));
+  return section;
+}
+
+function renderResults(payload, analysis, projections, portfolioRun, comparison) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
   const incomplete = analysis.status === 'incomplete';
@@ -860,7 +934,7 @@ function renderResults(payload, analysis, projections, portfolioRun) {
 
   const portfolio = document.createElement('section');
   portfolio.className = 'results-part';
-  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), summary, backtest, projection);
+  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison), summary, backtest, projection);
   const each = document.createElement('section');
   each.className = 'results-part';
   each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
@@ -884,14 +958,15 @@ async function runAnalysis() {
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   try {
-    const [analysis, portfolioRun, ...projections] = await Promise.all([
+    const [analysis, portfolioRun, comparison, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
+      postJson('/api/compare_intake', { ...payload, compare: compareSettings() }).catch(error => ({ error: error.message })),
       ...payload.current_holdings.map(holding => postJson('/api/project', withProjectionInputs({
         asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
       }, holding)))
     ]);
-    renderResults(payload, analysis, projections, portfolioRun);
+    renderResults(payload, analysis, projections, portfolioRun, comparison);
     setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {

@@ -113,6 +113,15 @@
       <div class="main">
         <div id="piTabs" class="pi-tabs"></div>
         <div id="proposed"></div>
+        <details class="compare-settings" id="compareSettings">
+          <summary>After-tax comparison assumptions</summary>
+          <p class="hint">The comparison runs every proposal against the current portfolio after fees, transition costs and taxes, with random bad years. Defaults come from US market history (1927–2025).</p>
+          <div class="compare-grid">
+            <label>Worst bad year (loss, %)<input type="number" id="cmpWorst" min="1" max="99" step="1" value="21"></label>
+            <label>Mildest bad year (loss, %)<input type="number" id="cmpMildest" min="1" max="99" step="1" value="10"></label>
+            <label>Simulations<input type="number" id="cmpDraws" min="20" max="500" step="10" value="200"></label>
+          </div>
+        </details>
         <div class="go run-row"><button type="button" id="run" class="btn sun huge">Run analysis <span aria-hidden="true">→</span></button><span class="kbd-hint" aria-hidden="true"><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd></span></div>
       </div>
     </section>

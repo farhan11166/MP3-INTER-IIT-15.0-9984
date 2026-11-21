@@ -8,6 +8,8 @@
   POST /api/forecast     equity factor scenarios
   POST /api/analyze      intake JSON -> backtest + retirement projection rows
   POST /api/project      {asset_type, amount, years, ...} -> several projections of one holding
+  POST /api/compare  {client, current_portfolio, proposed_portfolio, scenarios} -> CI vs PI after tax: plain, bad years first, Monte Carlo
+  POST /api/compare_intake  the intake form JSON -> verdict (Switch / Keep / Can't tell yet) per option, ranking, projections
   POST /api/project_portfolios  {portfolios: [{name, holdings}], years, ...} -> portfolios on shared paths
 
 Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
@@ -31,7 +33,8 @@ CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; c
                  ".woff2": "font/woff2"}
 ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
-          "/api/project_portfolios": service.project_portfolios,
+          "/api/project_portfolios": service.project_portfolios, "/api/compare": service.compare,
+          "/api/compare_intake": service.compare_intake,
           "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries}
 
 

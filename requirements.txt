@@ -7,4 +7,5 @@ scipy>=1.10         # projections/S&P500 (KS test in the arch cross-check; also 
 arch>=7.0           # projections/S&P500: optimal_block_length / StationaryBootstrap
 exchange_calendars>=4.5  # projections/S&P500: NYSE calendar (optional; a documented fallback is built in)
 pytest>=8           # tests
-# The server (python -m server) and the backtest runner use only the standard library.
+openpyxl>=3.1       # projections/new/taxes.py reads the state tax workbook (the /api/compare endpoints need it)
+# The server (python -m server) and the backtest runner use only the standard library, except /api/compare (openpyxl).

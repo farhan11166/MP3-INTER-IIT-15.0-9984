@@ -236,7 +236,7 @@ def test_unknown_stress_episode_and_too_short_horizon_are_rejected():
 
 def test_project_all_methods_returns_every_method_for_the_same_holding():
     out = project_all_methods("EQUITY_MUTUAL_FUND", 50_000, 5, log_returns=HIST, months=MONTHS, n_paths=200)
-    expected = {f"{kind}_{sc}" for kind in ("fixed", "bootstrap") for sc in ("low", "base", "historical")}
+    expected = {f"{kind}_{sc}" for kind in ("fixed", "bootstrap", "bad_years", "early_bad_years") for sc in ("low", "base", "historical")}
     expected |= {"replay_history"} | {f"stress_{e}" for e in STRESS_EPISODES}
     assert set(out.results) | set(out.skipped) == expected
     assert all(r.amount == 50_000 for r in out.results.values())
@@ -402,3 +402,34 @@ def test_auto_without_arch_explains_how_to_get_it(monkeypatch):
                         if name.startswith("arch") else real(name, *a, **k))
     with pytest.raises(ValueError, match="pip install arch"):
         build_market(NOISY, 5, n_paths=50, mean_block="auto")
+
+
+def test_bad_years_market_keeps_the_average_and_varies_by_path():
+    from core.asset_projection import build_bad_years_market
+    market = build_bad_years_market(HIST, 20, scenario="base", n_paths=4000, seed=3)
+    growth = market.equity_log.sum(axis=1)
+    assert abs(growth.mean() - 20 * np.log1p(0.055)) < 0.1  # the average path grows at the scenario rate
+    assert growth.std() > 0.3  # but single paths differ: some have no bad year, some several
+    assert not market.deterministic and market.equity_log.shape == (4000, 240)
+    same = build_bad_years_market(HIST, 20, n_paths=50, seed=3).equity_log
+    assert np.array_equal(same, build_bad_years_market(HIST, 20, n_paths=50, seed=3).equity_log)
+    zero = build_bad_years_market(HIST, 5, n_paths=10, bad_prob=0.0)  # no bad years at all
+    assert np.isfinite(zero.equity_log).all()
+
+
+def test_early_bad_years_ends_where_the_plain_formula_ends_but_dips_first():
+    from core.asset_projection import build_early_bad_years_market, build_fixed_market
+    early = build_early_bad_years_market(HIST, 20, n_bad=2, bad_size=-0.21)
+    plain = build_fixed_market(HIST, 20)
+    assert abs(early.equity_log.sum() - plain.equity_log.sum()) < 1e-9
+    assert early.equity_log[0, :24].sum() < 0 < plain.equity_log[0, :24].sum()
+    assert early.deterministic
+
+
+def test_bad_year_size_can_be_anything_between_one_percent_and_total_loss():
+    from core.asset_projection import build_bad_years_market
+    for rng_ in ((-0.01, -0.01), (-0.6, -0.01), (-0.95, -0.5)):
+        assert np.isfinite(build_bad_years_market(HIST, 10, n_paths=20, bad_range=rng_).equity_log).all()
+    for bad in ((-1.0, -0.1), (0.0, -0.1), (-0.3, 0.1)):
+        with pytest.raises(ValueError):
+            build_bad_years_market(HIST, 10, n_paths=20, bad_range=bad)

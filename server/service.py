@@ -247,6 +247,15 @@ def project(payload: dict) -> dict:
     inflation = DEFAULT_INFLATION if payload.get("inflation") is None else payload["inflation"]
     if isinstance(inflation, bool) or not isinstance(inflation, (int, float)):
         raise ValueError("inflation must be a number")
+    from core.asset_projection import BAD_YEAR_PROB, BAD_YEAR_RANGE
+    bad_range = payload.get("bad_year_range", BAD_YEAR_RANGE)  # [worst, mildest], e.g. [-0.5, -0.01]
+    if (not isinstance(bad_range, (list, tuple)) or len(bad_range) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in bad_range)):
+        raise ValueError("bad_year_range must be two numbers such as [-0.5, -0.01]")
+    bad_prob = payload.get("bad_year_probability", BAD_YEAR_PROB)
+    n_early = payload.get("early_bad_years", 2)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (bad_prob, n_early)):
+        raise ValueError("bad_year_probability and early_bad_years must be numbers")
     data_dir = Registry().data_dir
     months, log_returns, last_date = _sp500_history(data_dir / "S&P_500_Historical_Data.csv")
     result = project_all_methods(
@@ -254,7 +263,8 @@ def project(payload: dict) -> dict:
         n_paths=int(number("n_paths", 1000)), inflation=float(inflation), cpi_path=data_dir / CPI_FILE,
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
         assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
-        industry=_choice(payload, "industry"), size=_choice(payload, "size"))
+        industry=_choice(payload, "industry"), size=_choice(payload, "size"),
+        bad_range=(float(bad_range[0]), float(bad_range[1])), bad_prob=float(bad_prob), n_early_bad=int(n_early))
     shown = tuple(sorted({y for y in (5, 10, years) if y <= years}))
     replay = result.results.get("replay_history")
     curves = {name: {basis: {f"p{q}": [round(v, 2) for v in getattr(r, basis)(q).tolist()] for q in (10, 50, 90)}
@@ -388,6 +398,103 @@ def _holdings(raw, where: str) -> list[dict]:
                 entry[key] = value
         holdings.append(entry)
     return holdings
+
+
+def compare(payload: dict) -> dict:
+    """CI vs every proposed option after fees, transition costs and taxes (projections/new).
+
+    Request: {client, current_portfolio, scenarios: [{name, rates: {EQUITY: ...}}], and either
+    proposed_portfolio (one option) or proposed_options: [{name, holdings}],
+    early_bad_years (default 2), bad_year_range [worst, mildest] (default [-0.21, -0.10]),
+    bad_year_probability (default 1/6.6), n_draws (default 200, at most 500), seed}.
+
+    Per option: (a) the plain formula and (b) the first years bad. Per scenario: (c) a Monte Carlo of random bad
+    years with plain CI and every option on the same paths, and a ranking that lists the current portfolio
+    (no change) among the options, by reliability and by profit.
+    """
+    import sys
+    from pathlib import Path
+    folder = str(Path(__file__).resolve().parent.parent / "projections" / "new")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from projection import check_client, run  # noqa: E402  (projections/new modules import each other by name)
+    from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, early_bad_years, monte_carlo_options,  # noqa: E402
+                           rank_options)
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    for key in ("client", "current_portfolio", "scenarios"):
+        if key not in payload:
+            raise ValueError(f"{key} is required")
+    client, current, scenarios = payload["client"], payload["current_portfolio"], payload["scenarios"]
+    if not isinstance(scenarios, list) or not scenarios:
+        raise ValueError("scenarios must be a non-empty list")
+    raw = payload.get("proposed_options")
+    if raw is None:
+        if "proposed_portfolio" not in payload:
+            raise ValueError("proposed_options or proposed_portfolio is required")
+        raw = [{"name": "Proposed", "holdings": payload["proposed_portfolio"]}]
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("proposed_options must be a non-empty list")
+    options: dict[str, list] = {}
+    for position, item in enumerate(raw, 1):
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name.strip() or name in options:
+            raise ValueError(f"option {position} needs a unique name")
+        options[name] = item.get("holdings")
+    bad_range = payload.get("bad_year_range", BAD_YEAR_RANGE)
+    if (not isinstance(bad_range, (list, tuple)) or len(bad_range) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in bad_range)):
+        raise ValueError("bad_year_range must be two numbers such as [-0.5, -0.01]")
+    n_early = int(_number(payload, "early_bad_years", 2, 0, 20))
+    prob = _number(payload, "bad_year_probability", BAD_YEAR_PROB, 0, 0.99)
+    draws = int(_number(payload, "n_draws", 200, 1, 500))
+    seed = int(_number(payload, "seed", 7, 0, 2**31))
+    checked = check_client(client)
+    years = max(90, *checked["eval_ages"]) - int(checked["current_age"])
+    early = [early_bad_years(s, years, n_early, min(bad_range)) for s in scenarios]
+    carlo, ranking = {}, {}
+    for i, scenario in enumerate(scenarios, 1):
+        label = scenario.get("name") or f"scenario_{i}"
+        carlo[label] = monte_carlo_options(client, current, options, scenario, draws, seed, prob, bad_range)
+        ranking[label] = rank_options(carlo[label])
+    return _clean({"ranking": ranking, "monte_carlo": carlo,
+                   "plain": {name: run(client, current, holdings, scenarios) for name, holdings in options.items()},
+                   "early_bad_years": {name: run(client, current, holdings, early) for name, holdings in options.items()},
+                   "notes": ["Bad years apply to the EQUITY class; other classes keep their scenario rate.",
+                             "Monte Carlo draws are paired: CI and every option see the same path in each draw.",
+                             "Reliability = share of draws where the money lasts to the last age."]})
+
+
+def compare_intake(payload: dict) -> dict:
+    """The after-tax CI vs PI comparison from the intake form's own JSON (what /api/analyze takes).
+
+    Extra optional fields: compare {n_draws, bad_year_range, bad_year_probability,
+    early_bad_years, scenarios}. Returns the verdict per option and scenario, the ranking (plain CI included)
+    and the three projections of /api/compare."""
+    from server import compare_intake as intake
+    client, current, options = intake.convert(payload)
+    settings = payload.get("compare") or {}
+    if not isinstance(settings, dict):
+        raise ValueError("compare must be an object")
+    scenarios = settings.get("scenarios") or intake.DEFAULT_SCENARIOS
+    request = {"client": client, "current_portfolio": current,
+               "proposed_options": [{"name": n, "holdings": h} for n, h in options.items()], "scenarios": scenarios}
+    for key in ("n_draws", "bad_year_range", "bad_year_probability", "early_bad_years", "seed"):
+        if key in settings:
+            request[key] = settings[key]
+    out = compare(request)
+    verdicts = {}
+    for label, result in out["monte_carlo"].items():
+        first = next(iter(out["plain"].values()))["scenarios"]
+        notes = next((b["strategies"]["CI"]["notes"] for b in first if b["name"] == label), [])
+        verdicts[label] = intake.verdict(result, notes)
+    overall = {}
+    for name in options:
+        marks = {sc: verdicts[sc][name]["verdict"] for sc in verdicts}
+        distinct = set(marks.values())
+        overall[name] = {"verdict": distinct.pop() if len(distinct) == 1 else "Can't tell yet", "by_scenario": marks}
+    out.update(verdicts=verdicts, overall=overall, options=list(options))
+    return out
 
 
 def project_portfolios(payload: dict) -> dict:

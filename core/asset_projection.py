@@ -377,6 +377,61 @@ def build_stress_market(log_returns: np.ndarray, months: list[str], years: int, 
                   stub=stub, start_date=start_date)
 
 
+BAD_YEAR_PROB = 1 / 6.6  # share of calendar years the US market lost 10% or more (1927-2025)
+BAD_YEAR_RANGE = (-0.21, -0.10)  # size of a bad year: a draw between these (the historical average is -21%)
+NORMAL_YEAR_SD = 0.10  # yearly spread of the ordinary years
+
+
+def build_bad_years_market(log_returns: np.ndarray, years: int, *, scenario: str = "base", n_paths: int = 1000,
+                           seed: int = 7, stub: float = 0.0, start_date: str = "",
+                           bad_prob: float = BAD_YEAR_PROB, bad_range: tuple[float, float] = BAD_YEAR_RANGE,
+                           normal_sd: float = NORMAL_YEAR_SD) -> Market:
+    """Monte Carlo of the plain growth formula with random bad years.
+
+    Each path: every year is bad with probability `bad_prob` (so 0 bad years is possible), a bad year loses a
+    random amount inside `bad_range`, and an ordinary year earns a level with `normal_sd` of spread. The
+    ordinary level is set so the AVERAGE path, over all draws, grows at the scenario rate. Needs no asset data.
+    """
+    if years < 1:
+        raise ValueError("years must be at least 1")
+    lo, hi = sorted(bad_range)
+    if not (-1 < lo and hi < 0 and 0 <= bad_prob < 1):
+        raise ValueError("a bad year must lose between 0% and 100% (for example -0.01 to -0.5), "
+                         "and the chance of one must be below 1")
+    target = _scenario_monthly(log_returns, scenario) * 12  # yearly log growth
+    mean_bad = float(np.mean(np.log1p(np.linspace(lo, hi, 101))))
+    normal = (target - bad_prob * mean_bad) / (1 - bad_prob)  # E[year] = target
+    rng = np.random.default_rng(seed)
+    bad = rng.random((n_paths, years + 1)) < bad_prob
+    size = np.log1p(rng.uniform(lo, hi, (n_paths, years + 1)))
+    yearly = np.where(bad, size, normal + rng.normal(0.0, normal_sd, (n_paths, years + 1)))
+    weights = _weights(years * 12, stub)
+    year = ((np.cumsum(weights) - weights / 2) // 12).astype(int)
+    path = yearly[:, year] * weights / 12
+    return Market(path, f"bad_years+{scenario}", seed, method=f"bad_years_{scenario}",
+                  normal_monthly=target / 12, ref_std=_history_std(log_returns), stub=stub, start_date=start_date)
+
+
+def build_early_bad_years_market(log_returns: np.ndarray, years: int, *, scenario: str = "base", n_bad: int = 2,
+                                 bad_size: float = BAD_YEAR_RANGE[0], seed: int = 7, stub: float = 0.0,
+                                 start_date: str = "") -> Market:
+    """One path: the first `n_bad` years each lose `bad_size`, then steady growth that still ends where the
+    plain formula ends. Same average as the basic formula, worst possible timing for a retirement."""
+    if years < 1 or not 0 <= n_bad < years:
+        raise ValueError("n_bad must be at least 0 and below the number of years")
+    if not -1 < bad_size < 0:
+        raise ValueError("bad_size must be between -100% and 0%")
+    target = _scenario_monthly(log_returns, scenario) * 12
+    normal = (target * years - n_bad * np.log1p(bad_size)) / (years - n_bad)
+    yearly = np.array([np.log1p(bad_size)] * n_bad + [normal] * (years - n_bad + 1))
+    weights = _weights(years * 12, stub)
+    year = ((np.cumsum(weights) - weights / 2) // 12).astype(int)
+    path = (yearly[year] * weights / 12)[None, :]
+    return Market(path, f"early_bad_years+{scenario}", seed, method=f"early_bad_years_{scenario}",
+                  deterministic=True, normal_monthly=target / 12, ref_std=_history_std(log_returns),
+                  stub=stub, start_date=start_date)
+
+
 # ----------------------------- projection -----------------------------------
 @dataclass(frozen=True)
 class ProjectionResult:
@@ -720,7 +775,9 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
                         assumptions: dict | None = None, ticker: str | None = None,
                         industry: str | None = None, size: str | None = None, last_date: date | None = None,
                         history_dir: Path | str = HISTORY_DIR, registry: dict | None = None,
-                        cpi_path: Path = SP500_CSV.with_name(CPI_FILE)) -> ProjectionSet:
+                        cpi_path: Path = SP500_CSV.with_name(CPI_FILE),
+                        bad_range: tuple[float, float] = BAD_YEAR_RANGE, bad_prob: float = BAD_YEAR_PROB,
+                        n_early_bad: int = 2) -> ProjectionSet:
     """Run fixed, bootstrap, replay and stress projections of one holding with identical inputs.
 
     `last_date` is the last data date. If the data ends mid-month, every method starts with a
@@ -773,6 +830,14 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
         build("replay_history", lambda: build_replay_market(own[1], own[0], years, seed=seed, own_series=True, cpi=cpi, **timing))
     else:
         build("replay_history", lambda: build_replay_market(log_returns, months, years, seed=seed, cpi=cpi, **timing))
+    for scenario in SCENARIOS:
+        build(f"bad_years_{scenario}", lambda sc=scenario: build_bad_years_market(
+            log_returns, years, scenario=sc, n_paths=n_paths, seed=seed,
+            bad_range=bad_range, bad_prob=bad_prob, **timing))
+    for scenario in SCENARIOS:
+        build(f"early_bad_years_{scenario}", lambda sc=scenario: build_early_bad_years_market(
+            log_returns, years, scenario=sc, seed=seed, n_bad=n_early_bad, bad_size=float(np.mean(bad_range)),
+            **timing))
     for episode in STRESS_EPISODES:
         build(f"stress_{episode}", lambda e=episode: build_stress_market(
             log_returns, months, years, e, seed=seed, **timing))

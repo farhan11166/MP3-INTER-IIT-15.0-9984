@@ -273,7 +273,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
             if p.kind == "TERM_LIFE":
                 p.premiums_left -= 1
                 p.term_left -= 1
-            items, g, n = grow(p, scenario_rate(p.spec, scenario), gross)
+            items, g, n = grow(p, scenario_rate(p.spec, scenario, t), gross)
             invest += items
             gross_gain += g
             net_gain += n

@@ -135,9 +135,14 @@ def new_position(spec: dict, value: float, basis: float) -> Position:
     return Position(spec, value, basis, int(spec["contract_year"]), 0, int(spec["premium_years"]),
                     int(spec["term_years"]), float(spec["death_benefit"]))
 
-def scenario_rate(spec: dict, scenario: dict) -> float:
-    """The holding's rate in this scenario: by id, then asset_type, then class (+ adjustment), then its own."""
-    rates = scenario.get("rates") or {}
+def scenario_rate(spec: dict, scenario: dict, year: int = 0) -> float:
+    """The holding's rate in this scenario: by id, then asset_type, then class (+ adjustment), then its own.
+
+    A scenario may also give `paths`: {key: [rate for year 0, year 1, ...]}. A path replaces that key's rate
+    in the given year (the last value repeats), which is how bad years are placed at chosen times."""
+    rates = dict(scenario.get("rates") or {})
+    for key, path in (scenario.get("paths") or {}).items():
+        rates[key] = path[min(year, len(path) - 1)]
     cls = ASSET_TYPES[spec["asset_type"]]
     if spec["id"] in rates:
         return float(rates[spec["id"]])
