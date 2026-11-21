@@ -1,0 +1,174 @@
+"""US federal and state income tax for one year: 2026 rules, indexed by inflation after 2026."""
+from __future__ import annotations
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+TAX_YEAR = 2026
+STATE_TAX_FILE = Path(__file__).resolve().parents[2] / "data" / "2026-State-Individual-Income-Tax-Rates-Brackets.xlsx"
+# Federal: IRS Rev. Proc. 2025-32 (after the One Big Beautiful Bill Act). Brackets are (taxable income above, rate).
+FED_BRACKETS = {
+    "SINGLE": [(0, .10), (12400, .12), (50400, .22), (105700, .24), (201775, .32), (256225, .35), (640600, .37)],
+    "MFJ": [(0, .10), (24800, .12), (100800, .22), (211400, .24), (403550, .32), (512450, .35), (768700, .37)],
+    "HOH": [(0, .10), (17700, .12), (67450, .22), (105700, .24), (201750, .32), (256200, .35), (640600, .37)],
+    "MFS": [(0, .10), (12400, .12), (50400, .22), (105700, .24), (201775, .32), (256225, .35), (384350, .37)],
+}
+STD_DEDUCTION = {"SINGLE": 16100, "MFJ": 32200, "HOH": 24150, "MFS": 16100}
+EXTRA_DEDUCTION_65 = {"SINGLE": 2050, "HOH": 2050, "MFJ": 1650, "MFS": 1650}  # per person aged 65+
+SENIOR_DEDUCTION = 6000  # per person 65+, tax years 2025-2028, phased out at 6% of MAGI above:
+SENIOR_PHASEOUT = {"SINGLE": 75000, "HOH": 75000, "MFJ": 150000}  # not available to MFS
+LTCG_BREAKS = {"SINGLE": (49450, 545500), "MFJ": (98900, 613700), "HOH": (66200, 579600), "MFS": (49450, 306850)}
+NIIT_RATE, NIIT_THRESHOLD = 0.038, {"SINGLE": 200000, "HOH": 200000, "MFJ": 250000, "MFS": 125000}  # not indexed
+COLLECTIBLES_MAX = 0.28  # gold and other collectibles
+EARLY_PENALTY, PENALTY_FREE_AGE = 0.10, 60  # 59 1/2 rounded up to whole ages
+SS_TAXABLE_SHARE = 0.85  # simplified: 85% of Social Security is taxable
+SS_TAXING_STATES = {"CO", "CT", "MN", "MT", "NM", "RI", "UT", "VT"}  # tax some benefits (exemptions ignored)
+# RMDs (SECURE 2.0): age 73 if born 1951-1959, 75 if born 1960 or later. IRS Uniform Lifetime Table divisors.
+RMD_DIVISOR = {72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1, 80: 20.2,
+               81: 19.4, 82: 18.5, 83: 17.7, 84: 16.8, 85: 16.0, 86: 15.2, 87: 14.4, 88: 13.7, 89: 12.9,
+               90: 12.2, 91: 11.5, 92: 10.8, 93: 10.1, 94: 9.5, 95: 8.9, 96: 8.4, 97: 7.8, 98: 7.3, 99: 6.8,
+               100: 6.4, 101: 6.0, 102: 5.6, 103: 5.2, 104: 4.9, 105: 4.6}
+STATE_CODES = {
+    "Ala.": "AL", "Alaska": "AK", "Ariz.": "AZ", "Ark.": "AR", "Calif.": "CA", "Colo.": "CO", "Conn.": "CT",
+    "Del.": "DE", "Fla.": "FL", "Ga.": "GA", "Hawaii": "HI", "Idaho": "ID", "Ill.": "IL", "Ind.": "IN",
+    "Iowa": "IA", "Kans.": "KS", "Ky.": "KY", "La.": "LA", "Maine": "ME", "Md.": "MD", "Mass.": "MA",
+    "Mich.": "MI", "Minn.": "MN", "Miss.": "MS", "Mo.": "MO", "Mont.": "MT", "Nebr.": "NE", "Nev.": "NV",
+    "N.H.": "NH", "N.J.": "NJ", "N.M.": "NM", "N.Y.": "NY", "N.C.": "NC", "N.D.": "ND", "Ohio": "OH",
+    "Okla.": "OK", "Ore.": "OR", "Pa.": "PA", "R.I.": "RI", "S.C.": "SC", "S.D.": "SD", "Tenn.": "TN",
+    "Tex.": "TX", "Utah": "UT", "Vt.": "VT", "Va.": "VA", "Wash.": "WA", "W.Va.": "WV", "Wis.": "WI",
+    "Wyo.": "WY", "D.C.": "DC",
+}
+
+@lru_cache(maxsize=1)
+def state_tax_table(path: str = str(STATE_TAX_FILE)) -> dict:
+    """Read the 2026 sheet of the Tax Foundation workbook: brackets and deductions per state.
+
+    Returns {code: {"single": [(above, rate)], "mfj": [...], "deduction": (single, mfj), "gains_only": bool}}.
+    Standard deduction and personal exemption are added together; credits ("$110 credit") are ignored.
+    """
+    try:
+        import openpyxl
+    except ImportError as error:
+        raise RuntimeError("State tax needs openpyxl: pip install openpyxl") from error
+    sheet = openpyxl.load_workbook(path, read_only=True, data_only=True)[str(TAX_YEAR)]
+    table, current = {}, None
+    for row in sheet.iter_rows(min_row=3, max_row=260, max_col=11, values_only=True):
+        label = row[0].strip() if isinstance(row[0], str) else ""
+        if label.startswith("(") and len(label) > 40:  # footnotes start here
+            break
+        name = re.sub(r"\(.*", "", label).strip()
+        if name in STATE_CODES:
+            current = table.setdefault(STATE_CODES[name], {"single": [], "mfj": [], "deduction": [0.0, 0.0],
+                                                           "gains_only": False, "_seen": set()})
+        if current is None:
+            continue
+        if isinstance(row[1], str) and "capital gains" in row[1].lower():
+            current["gains_only"] = True
+        if isinstance(row[1], (int, float)) and isinstance(row[3], (int, float)):
+            current["single"].append((float(row[3]), float(row[1])))
+        if isinstance(row[4], (int, float)) and isinstance(row[6], (int, float)):
+            current["mfj"].append((float(row[6]), float(row[4])))
+        for column, slot, key in ((7, 0, "std_s"), (8, 1, "std_m"), (9, 0, "ex_s"), (10, 1, "ex_m")):
+            if isinstance(row[column], (int, float)) and key not in current["_seen"]:
+                current["deduction"][slot] += float(row[column])
+                current["_seen"].add(key)
+    for entry in table.values():
+        entry.pop("_seen")
+        entry["single"].sort()
+        entry["mfj"].sort()
+        entry["deduction"] = tuple(entry["deduction"])
+    return table
+
+def _bracket_tax(income: float, brackets, factor: float) -> float:
+    tax = 0.0
+    for i, (lower, rate) in enumerate(brackets):
+        lower *= factor
+        upper = brackets[i + 1][0] * factor if i + 1 < len(brackets) else float("inf")
+        if income > lower:
+            tax += (min(income, upper) - lower) * rate
+    return tax
+
+def _overlap(lo: float, hi: float, a: float, b: float) -> float:
+    return max(0.0, min(hi, b) - max(lo, a))
+
+@dataclass
+class Income:
+    """One tax year's income, split by how it is taxed."""
+    ordinary: float = 0.0  # wages, interest, IRA distributions, annuity gains, pension, rent
+    qualified_div: float = 0.0  # qualified dividends (0/15/20%)
+    ltcg: float = 0.0  # long-term capital gains (0/15/20%)
+    collectibles: float = 0.0  # gold gains (ordinary rates, at most 28%)
+    social_security: float = 0.0
+    nii: float = 0.0  # net investment income for the 3.8% NIIT
+    state_exempt: float = 0.0  # in `ordinary` but not taxed by the state (Treasury interest)
+    state_only: float = 0.0  # taxed by the state only (out-of-state municipal interest)
+    penalty_base: float = 0.0  # early distributions hit by the 10% penalty
+
+    def __add__(self, other: "Income") -> "Income":
+        return Income(**{k: getattr(self, k) + getattr(other, k) for k in self.__dataclass_fields__})
+
+    def __sub__(self, other: "Income") -> "Income":
+        return Income(**{k: getattr(self, k) - getattr(other, k) for k in self.__dataclass_fields__})
+
+@dataclass(frozen=True)
+class TaxContext:
+    status: str
+    state: str
+    age: int
+    year: int
+    index: float  # (1 + inflation) ** years since 2026
+
+def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
+    """Federal income tax, NIIT, 10% penalty and state tax for one year."""
+    f, status = ctx.index, ctx.status
+    people = 2 if status == "MFJ" else 1
+    ss = SS_TAXABLE_SHARE * inc.social_security
+    ordinary = max(0.0, inc.ordinary + ss)
+    pref = max(0.0, inc.qualified_div + inc.ltcg)
+    coll = max(0.0, inc.collectibles)
+    agi = ordinary + pref + coll
+    deduction = STD_DEDUCTION[status] * f
+    if ctx.age >= 65:
+        deduction += EXTRA_DEDUCTION_65[status] * f * people
+        if 2025 <= ctx.year <= 2028 and status != "MFS":
+            deduction += max(0.0, SENIOR_DEDUCTION * people - 0.06 * max(0.0, agi - SENIOR_PHASEOUT[status]))
+    # The deduction is used against ordinary income first, then gold gains, then gains taxed at 0/15/20%.
+    taxable_ord = max(0.0, ordinary - deduction)
+    left = max(0.0, deduction - ordinary)
+    coll_t = max(0.0, coll - left)
+    left = max(0.0, left - coll)
+    pref_t = max(0.0, pref - left)
+    brackets = FED_BRACKETS[status]
+    federal = _bracket_tax(taxable_ord, brackets, f)
+    federal += min(_bracket_tax(taxable_ord + coll_t, brackets, f) - federal, COLLECTIBLES_MAX * coll_t)
+    base = taxable_ord + coll_t
+    zero_top, fifteen_top = (x * f for x in LTCG_BREAKS[status])
+    federal += 0.15 * _overlap(base, base + pref_t, zero_top, fifteen_top)
+    federal += 0.20 * _overlap(base, base + pref_t, fifteen_top, float("inf"))
+    niit = NIIT_RATE * max(0.0, min(inc.nii, agi - NIIT_THRESHOLD[status]))
+    penalty = EARLY_PENALTY * max(0.0, inc.penalty_base)
+    state = _state_tax(inc, ctx, ss)
+    return {"federal": federal, "niit": niit, "penalty": penalty, "state": state,
+            "total": federal + niit + penalty + state}
+
+def _state_tax(inc: Income, ctx: TaxContext, ss_taxable: float) -> float:
+    if not ctx.state:
+        return 0.0
+    rules = state_tax_table().get(ctx.state)
+    if rules is None:
+        raise ValueError(f"Unknown state code {ctx.state!r}")
+    married = ctx.status == "MFJ"
+    brackets = rules["mfj" if married else "single"]
+    if not brackets:
+        return 0.0
+    deduction = rules["deduction"][1 if married else 0] * ctx.index
+    if rules["gains_only"]:  # Washington: long-term capital gains only
+        return _bracket_tax(max(0.0, inc.ltcg + inc.collectibles - deduction), brackets, ctx.index)
+    income = (inc.ordinary - inc.state_exempt + inc.state_only + inc.qualified_div + inc.ltcg + inc.collectibles
+              + (ss_taxable if ctx.state in SS_TAXING_STATES else 0.0))
+    return _bracket_tax(max(0.0, income - deduction), brackets, ctx.index)
+
+def total_tax(inc: Income, ctx: TaxContext | None) -> float:
+    """Total tax for the year; ctx=None (the gross run) means no tax."""
+    return 0.0 if ctx is None else tax_breakdown(inc, ctx)["total"]
