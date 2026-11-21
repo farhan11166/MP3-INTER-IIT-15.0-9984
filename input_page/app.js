@@ -850,9 +850,12 @@ function compareSettings() {
     return Number.isFinite(value) && value > 0 ? value : fallback;
   };
   const worst = Math.min(99, number('cmpWorst', 21)), mildest = Math.min(99, number('cmpMildest', 10));
+  const perTwenty = Number(document.getElementById('cmpBad').value);
   return {
     n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 200)))),
-    bad_year_range: [-Math.max(worst, mildest) / 100, -Math.min(worst, mildest) / 100]
+    bad_year_range: [-Math.max(worst, mildest) / 100, -Math.min(worst, mildest) / 100],
+    // the chance that any one year is bad; 3 in 20 is the historical 1 in 6.6
+    bad_year_probability: Number.isFinite(perTwenty) && perTwenty >= 0 ? Math.min(19, perTwenty) / 20 : 3 / 20
   };
 }
 
@@ -957,13 +960,15 @@ async function runAnalysis() {
   const payload = collectInputs();
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
+  const compare = compareSettings();
   try {
     const [analysis, portfolioRun, comparison, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
-      postJson('/api/compare_intake', { ...payload, compare: compareSettings() }).catch(error => ({ error: error.message })),
+      postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message })),
       ...payload.current_holdings.map(holding => postJson('/api/project', withProjectionInputs({
-        asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation
+        asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation,
+        bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
       }, holding)))
     ]);
     renderResults(payload, analysis, projections, portfolioRun, comparison);

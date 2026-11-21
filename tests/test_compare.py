@@ -140,3 +140,16 @@ def test_default_is_one_shared_bad_year_path_for_all_equity_assets():
     out = service.compare({"client": DATA["client"], "current_portfolio": DATA["current_portfolio"],
                            "proposed_portfolio": DATA["proposed_portfolio"], "scenarios": [BASE], "n_draws": 5})
     assert "correlation" not in out["monte_carlo"]["Base"]["settings"]
+
+
+def test_bad_year_chance_reaches_both_engines():
+    import numpy as np
+    base = {"asset_type": "ETF", "amount": 1000, "years": 10, "n_paths": 400}
+    usual = service.project(base)["series"]["bad_years_base"]["nominal"]["p10"][-1]
+    rough = service.project({**base, "bad_year_probability": 0.5, "bad_year_range": [-0.3, -0.2]})["series"]["bad_years_base"]["nominal"]["p10"][-1]
+    assert rough < usual  # more and deeper bad years, a worse bad-luck outcome
+    out = service.compare({"client": DATA["client"], "current_portfolio": DATA["current_portfolio"],
+                           "proposed_portfolio": DATA["proposed_portfolio"], "scenarios": [BASE], "n_draws": 30,
+                           "bad_year_probability": 0.0})
+    assert out["monte_carlo"]["Base"]["draws_with_no_bad_year"] == 30  # zero chance: no bad years at all
+    assert np.isclose(out["monte_carlo"]["Base"]["settings"]["bad_year_probability"], 0.0)
