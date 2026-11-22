@@ -1,0 +1,111 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "ANN1",
+    "persona_name": "Annuity indexes: Nasdaq and small cap into the S&P 500",
+    "current_age": 50,
+    "retirement_age": 60,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "CA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 145000,
+    "other_retire_income": 28000,
+    "annual_income_need": 42000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Indexes that annuities credit against. Price returns only, so every index return is understated by its dividend yield."
+  },
+  "current_holdings": [
+    {
+      "asset_class": "NASDAQ_INDEX",
+      "current_market_value": 120000,
+      "holding_id": "h1",
+      "cost_basis": 60000,
+      "advisory_fee": 0.01,
+      "ticker": null
+    },
+    {
+      "asset_class": "RUSSELL2000_INDEX",
+      "current_market_value": 80000,
+      "holding_id": "h2",
+      "cost_basis": 50000,
+      "advisory_fee": 0.01,
+      "ticker": null
+    },
+    {
+      "asset_class": "DJIA_INDEX",
+      "current_market_value": 50000,
+      "holding_id": "h3",
+      "cost_basis": 40000,
+      "advisory_fee": 0.01,
+      "ticker": null
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Move the Nasdaq and small-cap sleeves into the S&P 500",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "proposed_value": 120000,
+          "ticker": null,
+          "advisory_fee": 0.0003
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "SP500_INDEX",
+          "proposed_value": 80000,
+          "ticker": null,
+          "advisory_fee": 0.0003
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "DJIA_INDEX",
+          "proposed_value": 50000,
+          "ticker": null
+        }
+      ]
+    },
+    {
+      "option_id": "pi2",
+      "option_name": "Lower the advisory fee on all three",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "NASDAQ_INDEX",
+          "proposed_value": 120000,
+          "ticker": null,
+          "advisory_fee": 0.0025
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "RUSSELL2000_INDEX",
+          "proposed_value": 80000,
+          "ticker": null,
+          "advisory_fee": 0.0025
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "DJIA_INDEX",
+          "proposed_value": 50000,
+          "ticker": null,
+          "advisory_fee": 0.0025
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

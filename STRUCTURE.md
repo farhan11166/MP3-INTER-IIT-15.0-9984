@@ -16,7 +16,7 @@ data · 8 assumptions · 9 known gaps · 10 cleanup log
 
 ---
 
-## 1. The three engines (do not mix them up)
+## 1. The engines (do not mix them up; section 11 adds the after-tax comparison)
 
 | Engine | Question it answers | Looks | Where | Feeds |
 |---|---|---|---|---|
@@ -153,7 +153,7 @@ registry (`backtest/providers.json`) and the funds code expect them; `core/` rea
 | `S&P_500_Historical_Data.csv` | daily S&P 500 (price only); the projection starts from its last date |
 | `sp500-dividend-yield.csv` | monthly S&P 500 dividend yield in %, 1871-2026; adds the dividends back in `SP500_TR` (source not recorded yet) |
 | `TBill.csv`, `Inflation rate.csv` | yearly 1-year Treasury yield (FRED DGS1) 1962-2026; yearly inflation 1914-2026 |
-| `shiller-monthly.csv` | Shiller-style monthly return and CPI since 1871. A cross-check only, not used by the app: built from monthly average prices, so it is smoother than month-end data (source not recorded yet) |
+| `shiller-monthly.csv` | Shiller-style monthly return and CPI since 1871. Used for the monthly CPI behind the real (inflation-adjusted) backtest and replay (`core/inflation.py`). Its return column is only a cross-check: built from monthly average prices, so it is smoother than month-end data (source not recorded yet) |
 | `equity/49_Industry_Portfolios.csv` | Fama-French 49-industry monthly returns (value-weighted is the first table), firm counts, average size |
 | `equity/F-F_Research_Data_Factors.csv` | Mkt-RF, SMB, HML, RF monthly (market-wide, the same for every stock) |
 | `equity/cik_ticker_sic.csv`, `equity/Siccodes49.txt` | SEC ticker list with SIC codes; SIC ranges per industry |
@@ -367,3 +367,40 @@ Still open: `resolve` plus `resolve_with` could be one function; `backtest/proto
 `adjusted_prices` / `_default_market` in `market_data.py`; the bootstrap index function exists in both
 `core/asset_projection.py` (`bootstrap_indices`) and the teammate's `sp_projection/simulation.py`
 (`stationary_bootstrap_indices`), kept in step by `test_projection_consistency.py`.
+
+---
+
+## 11. After-tax comparison, bad years and the index backtests (added later)
+
+**Engine 2: `projections/new/` (Fenil's CI vs PI engine) behind `/api/compare` and `/api/compare_intake`.** It needs
+no market data. `server/compare_intake.py` turns the intake form into its input (`convert`), and turns the Monte
+Carlo into Switch / Keep / Can't tell yet (`verdict`: switch if ahead in at least 65% of simulations and the money
+lasts at least as often; keep if ahead in at most 35%; a missing cost basis holds a Switch back).
+
+| Piece | File |
+|---|---|
+| Day-1 sell, keep, buy, taxes and costs; year-by-year to age 90 | `projections/new/projection.py`, `assets.py`, `taxes.py` |
+| Bad-year paths: first N years bad, one random draw, Monte Carlo (current and every option on the same paths), ranking | `projections/new/scenarios.py` |
+| A scenario may carry a yearly rate path (`paths`), which is how bad years are placed | `projections/new/assets.py` (`scenario_rate`) |
+| Service and routes | `server/service.py` (`compare`, `compare_intake`), `server/app.py` |
+| Page: assumptions block and the verdict card | `input_page/index.html`, `app.js` (`compareSettings`, `renderComparison`) |
+
+**Bad years (both engines).** A year is bad with probability `bad_year_probability` (default 1 in 6.6, the share of
+calendar years the US market lost 10% or more in 1927-2025), loses a random amount inside `bad_year_range`
+(default -10% to -21%), and the other years are set so the average still equals the scenario rate. Zero bad years
+in a run is possible. Engine 1: `build_bad_years_market` (random) and `build_early_bad_years_market` (first N years
+bad) in `core/asset_projection.py`. The page's "Bad years per 20" box sets the chance for both engines.
+
+**Index backtests.** `backtest/providers/annuities/` holds the Dow Jones, Nasdaq Composite and Russell 2000 price
+providers (registered as `DJIA_INDEX`, `NASDAQ_INDEX`, `RUSSELL2000_INDEX`); the S&P 500 stays in `benchmarks`. The
+CI→PI script is `backtest/Annuities/Annuity_backtest.py`, built on the fund script like the T-bill one (price only,
+no contract terms). The app's backtest has an `INDEXED_ANNUITY` provider (`providers/annuities/indexed_annuity.py`,
+`crediting.py`) that credits an index once a year: min(max(participation x index return, floor), cap), flat between
+anniversaries; terms come from `annuity_index`, `cap_rate`, `floor_rate`, `participation_rate` (default S&P 500, 6%,
+0%, 100%); the page shows these four fields on an indexed annuity row (current and proposed). The after-tax comparison credits the Base equity rate through the same cap, floor and participation. The Dow, Nasdaq and Russell series are allowed beside
+total-return holdings (`PRICE_ONLY_ALLOWED` in `backtest/engine.py`) with a note that they are understated by their yield.
+
+**Open:** the backtest's "Recommended / Retain current" and the comparison's verdict come from different engines
+and can disagree; the after-tax comparison takes about 4 seconds per 100 draws per option; growth rates per scenario
+are fixed in `server/compare_intake.py` (no per-holding rate field on the page); the Nasdaq file's 2015-12-31 level
+(5,622.56) differs from the public Composite close (about 5,007), so check its source.

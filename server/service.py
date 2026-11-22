@@ -187,6 +187,20 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
            for row in decisions for side in ("current", "proposed")):
         notes.append("The S&P 500 holding is shown as total return (its price index plus the dividend yield, about 2% a "
                      "year) because the other holdings include dividends or interest.")
+    if any(h.asset_class in ("DJIA_INDEX", "NASDAQ_INDEX", "RUSSELL2000_INDEX") and h.value > 0
+           for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+           for h in (sleeve.current, sleeve.proposed)):
+        notes.append("Dow Jones, Nasdaq Composite and Russell 2000 history is price only (the data has no dividends), "
+                     "so those holdings are understated by their dividend yield, about 0.7% to 1.8% a year, next to "
+                     "holdings that include dividends or interest.")
+    annuities = {(h.annuity_index, h.cap, h.floor, h.participation)
+                 for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+                 for h in (sleeve.current, sleeve.proposed) if h.asset_class == "INDEXED_ANNUITY" and h.value > 0}
+    for index, cap, floor, participation in sorted(annuities):
+        notes.append(f"Indexed annuity: credited once a year on the {index} price index, at {participation:.0%} of the "
+                     f"index return, never below {floor:.1%} and never above {cap:.1%}; the value stays flat between "
+                     "anniversaries and the contract starts on the first date of the replay. Terms that the form does "
+                     "not give default to a 6% cap, 0% floor and 100% participation.")
     if any(row["reason"] == "industry_proxy_history" for row in decisions):
         notes.append("The decision rule requires actual stock returns to approve a stock transition.")
     if any(row["reason"] == "fund_proxy_history" for row in decisions):
@@ -219,7 +233,8 @@ def _sp500_history(path=None):
 
 # The page and the backtest name these kinds SP500_INDEX, ETF and MUTUAL_FUND; the projection models use older names.
 _PROJECTION_TYPE = {"SP500_INDEX": "EQUITY_ETF", "ETF": "EQUITY_ETF", "MUTUAL_FUND": "EQUITY_MUTUAL_FUND",
-                    "LISTED_EQUITY": "INDIVIDUAL_STOCK"}
+                    "LISTED_EQUITY": "INDIVIDUAL_STOCK", "DJIA_INDEX": "EQUITY_ETF", "NASDAQ_INDEX": "EQUITY_ETF",
+                    "RUSSELL2000_INDEX": "EQUITY_ETF"}  # the other indexes use the S&P-shaped equity model
 
 
 def _projection_type(asset_type: str) -> str:

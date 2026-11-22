@@ -16,7 +16,6 @@ Everything is fitted on 2025-and-before (industry returns, factors, S&P 500 hist
 from __future__ import annotations
 
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np

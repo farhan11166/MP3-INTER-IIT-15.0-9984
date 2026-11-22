@@ -34,12 +34,14 @@ const incomeFields = [
 ];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 const SUPPORTED_ASSETS = [
-  ['SP500_INDEX', 'S&P 500 index'], ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
-  ['TREASURY', 'US Treasury / T-bill'], ['MONEY_MARKET', 'Money market / cash']
+  ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
+  ['RUSSELL2000_INDEX', 'Russell 2000 (US small cap) index'], ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
+  ['TREASURY', 'US Treasury / T-bill'], ['MONEY_MARKET', 'Money market / cash'],
+  ['INDEXED_ANNUITY', 'Indexed annuity (cap, floor, participation)']
 ];
 const LATER_ASSETS = [
   ['BOND_FUND', 'Bond mutual fund / ETF'], ['CORPORATE_BOND', 'Corporate bond'], ['MUNICIPAL_BOND', 'Municipal bond'],
-  ['FIXED_ANNUITY', 'Fixed annuity'], ['VARIABLE_ANNUITY', 'Variable annuity'], ['INDEXED_ANNUITY', 'Indexed annuity'],
+  ['FIXED_ANNUITY', 'Fixed annuity'], ['VARIABLE_ANNUITY', 'Variable annuity'],
   ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'], ['CRYPTO', 'Crypto'],
   ['GOLD_COMMODITIES', 'Gold / commodities'], ['OTHER', 'Other']
 ];
@@ -53,8 +55,17 @@ const selectChoices = {
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
   industry: [['', 'Select industry']], // filled from /api/industries
-  stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']]
+  stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']],
+  annuityindex: [['', 'S&P 500 (default)'], ['SP500', 'S&P 500'], ['DJIA', 'Dow Jones'], ['NASDAQ', 'Nasdaq Composite'], ['RUSSELL2000', 'Russell 2000']]
 };
+// Indexed annuity terms: credited once a year as min(max(participation x index return, floor), cap).
+const ANNUITY_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate'];
+const annuityFields = [
+  ['annuity_index', 'Index the annuity credits', 'annuityindex'],
+  ['cap_rate', 'Cap: most it credits a year (%, default 6)', 'percent', false, 'any'],
+  ['floor_rate', 'Floor: least it credits a year (%, default 0)', 'percent', false, 'any'],
+  ['participation_rate', 'Participation: share of the index return (%, default 100)', 'percent', false, 'any']
+];
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
   ['ticker', 'Ticker', 'ticker'],
@@ -63,6 +74,7 @@ const holdingFields = [
   ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
   ['advisory_fee', 'Advisory fee (% / year)', 'percent', false, 'any'],
+  ...annuityFields,
   ['holding_id', 'Holding ID (assigned automatically)', 'id']
 ];
 const proposedFields = [
@@ -73,6 +85,7 @@ const proposedFields = [
   ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
   ['advisory_fee', 'Advisory fee (% / year)', 'percent', false, 'any'],
+  ...annuityFields,
   ['replaces', 'Replaces current holding', 'id']
 ];
 
@@ -169,6 +182,17 @@ function importedValue(type, raw, notes) {
   return text;
 }
 
+function annuityImport(asset, entry, notes) {
+  const indexed = asset === 'INDEXED_ANNUITY';
+  const index = String(entry.annuity_index ?? '').trim().toUpperCase();
+  return {
+    annuity_index: indexed && selectChoices.annuityindex.some(([value]) => value && value === index) ? index : '',
+    cap_rate: indexed ? importedValue('percent', entry.cap_rate, notes) : '',
+    floor_rate: indexed ? importedValue('percent', entry.floor_rate, notes) : '',
+    participation_rate: indexed ? importedValue('percent', entry.participation_rate, notes) : ''
+  };
+}
+
 function draftFromGroup(group, notes) {
   const client = {};
   [...clientFields, ...incomeFields].forEach(([name, , type]) => {
@@ -186,6 +210,7 @@ function draftFromGroup(group, notes) {
       industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
       stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
       advisory_fee: importedValue('percent', entry.advisory_fee, notes),
+      ...annuityImport(asset, entry, notes),
       current_market_value: importedValue('money', entry.current_market_value, notes)
     };
   });
@@ -202,6 +227,7 @@ function draftFromGroup(group, notes) {
         industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
         stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
         advisory_fee: importedValue('percent', entry.advisory_fee, notes),
+        ...annuityImport(asset, entry, notes),
         proposed_value: importedValue('money', entry.proposed_value, notes),
         pristine: false
       };
@@ -578,6 +604,13 @@ function fanSeries(projection, basis, extra) {
 
 function withProjectionInputs(request, holding) {
   if (holding.advisory_fee != null) request.advisory_fee = holding.advisory_fee;
+  if (holding.asset_class === 'INDEXED_ANNUITY') {
+    const terms = {};
+    if (holding.cap_rate != null) terms.cap = holding.cap_rate;
+    if (holding.floor_rate != null) terms.floor = holding.floor_rate;
+    if (holding.participation_rate != null) terms.participation = holding.participation_rate;
+    if (Object.keys(terms).length) request.assumptions = terms;
+  }
   if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
   if (holding.ticker) request.ticker = holding.ticker;
   if (holding.industry) request.industry = holding.industry;
@@ -852,7 +885,7 @@ function compareSettings() {
   const worst = Math.min(99, number('cmpWorst', 21)), mildest = Math.min(99, number('cmpMildest', 10));
   const perTwenty = Number(document.getElementById('cmpBad').value);
   return {
-    n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 200)))),
+    n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 100)))),
     bad_year_range: [-Math.max(worst, mildest) / 100, -Math.min(worst, mildest) / 100],
     // the chance that any one year is bad; 3 in 20 is the historical 1 in 6.6
     bad_year_probability: Number.isFinite(perTwenty) && perTwenty >= 0 ? Math.min(19, perTwenty) / 20 : 3 / 20
@@ -1113,6 +1146,10 @@ function syncTicker(fields) {
   const note = box('ticker').querySelector('.ticker-note');
   const kind = get('asset_class').value;
   box('ticker').hidden = !TICKER_KINDS.has(kind);
+  ANNUITY_FIELDS.forEach(name => {
+    box(name).hidden = kind !== 'INDEXED_ANNUITY';
+    if (kind !== 'INDEXED_ANNUITY') get(name).value = '';
+  });
   // industry, company size and the stock confirmation depend on what the ticker lookup says
   box('industry').hidden = box('stock_size').hidden = box('confirmed_us_common_stock').hidden = true;
   if (kind !== 'INDIVIDUAL_STOCK') {
@@ -1199,6 +1236,7 @@ function currentById() {
       industry: section.querySelector('[name="industry"]').value,
       stock_size: section.querySelector('[name="stock_size"]').value,
       advisory_fee: section.querySelector('[name="advisory_fee"]').value,
+      ...Object.fromEntries(ANNUITY_FIELDS.map(name => [name, section.querySelector('[name="' + name + '"]').value])),
       value: amount
     });
   });
@@ -1333,7 +1371,7 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   addFields(fields, proposedFields);
   row.append(heading, fields);
   container.append(row);
-  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'advisory_fee', 'proposed_value', 'replaces'].forEach(name => {
+  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'advisory_fee', ...ANNUITY_FIELDS, 'proposed_value', 'replaces'].forEach(name => {
     if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
   wireTicker(fields);
@@ -1362,6 +1400,7 @@ function syncProposed() {
         setField(row.querySelector('[name="industry"]'), current.get(id).industry);
         row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
         row.querySelector('[name="advisory_fee"]').value = current.get(id).advisory_fee;
+        ANNUITY_FIELDS.forEach(name => { setField(row.querySelector('[name="' + name + '"]'), current.get(id)[name]); });
         row.querySelector('[name="proposed_value"]').value = current.get(id).value;
         syncTicker(row.querySelector('.fields'));
       }
@@ -1369,7 +1408,8 @@ function syncProposed() {
     current.forEach((entry, id) => {
       if (!kept.has(id)) addProposed(container, {
         replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, confirmed_us_common_stock: entry.confirmed,
-        industry: entry.industry, stock_size: entry.stock_size, advisory_fee: entry.advisory_fee, proposed_value: entry.value
+        industry: entry.industry, stock_size: entry.stock_size, advisory_fee: entry.advisory_fee,
+        ...Object.fromEntries(ANNUITY_FIELDS.map(name => [name, entry[name]])), proposed_value: entry.value
       }, { pristine: true });
     });
     Array.from(container.children).forEach(refreshProposedTitle);

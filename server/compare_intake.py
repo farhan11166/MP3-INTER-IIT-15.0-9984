@@ -5,15 +5,22 @@ verdict()  turns the Monte Carlo of each option into Switch, Keep or Can't tell 
 """
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-SAMPLE = Path(__file__).resolve().parent.parent / "projections" / "new" / "sample_input.json"
-DEFAULT_SCENARIOS = json.loads(SAMPLE.read_text(encoding="utf-8"))["scenarios"]  # Bear, Base, Bull yearly rates
+# Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
+# separately); CASH is the interest rate. The same rates as projections/new/sample_input.json, but without its
+# per-scenario inflation: the client's own inflation assumption applies.
+DEFAULT_SCENARIOS = [
+    {"name": "Bear", "rates": {"EQUITY": 0.02, "BOND": -0.005, "CASH": 0.02, "REAL_ESTATE": 0.01, "GOLD": 0.01,
+                               "CRYPTO": -0.1}},
+    {"name": "Base", "rates": {"EQUITY": 0.055, "BOND": 0.0, "CASH": 0.03, "REAL_ESTATE": 0.03, "GOLD": 0.03,
+                               "CRYPTO": 0.04}},
+    {"name": "Bull", "rates": {"EQUITY": 0.085, "BOND": 0.005, "CASH": 0.035, "REAL_ESTATE": 0.05, "GOLD": 0.04,
+                               "CRYPTO": 0.1}},
+]
 
 # form asset class -> (projections/new asset_type, yearly income yield assumed when the form has none)
 ASSET_MAP = {
-    "SP500_INDEX": ("ETF", 0.013), "ETF": ("ETF", 0.013), "MUTUAL_FUND": ("MUTUAL_FUND", 0.013),
+    "SP500_INDEX": ("ETF", 0.013), "DJIA_INDEX": ("ETF", 0.018), "NASDAQ_INDEX": ("ETF", 0.007),
+    "RUSSELL2000_INDEX": ("ETF", 0.012), "ETF": ("ETF", 0.013), "MUTUAL_FUND": ("MUTUAL_FUND", 0.013),
     "INDIVIDUAL_STOCK": ("STOCK", 0.013), "TREASURY": ("TREASURY_BOND", 0.04), "MONEY_MARKET": ("MONEY_MARKET", 0.03),
     "BOND_FUND": ("BOND_FUND", 0.04), "CORPORATE_BOND": ("CORPORATE_BOND", 0.05), "MUNICIPAL_BOND": ("MUNICIPAL_BOND", 0.03),
     "FIXED_ANNUITY": ("FIXED_ANNUITY", 0.0), "INDEXED_ANNUITY": ("FIXED_ANNUITY", 0.0),
@@ -21,6 +28,7 @@ ASSET_MAP = {
     "CRYPTO": ("CRYPTO", 0.0), "GOLD_COMMODITIES": ("GOLD", 0.0), "OTHER": ("OTHER", 0.0),
     "EQUITY_MUTUAL_FUND": ("MUTUAL_FUND", 0.013), "EQUITY_ETF": ("ETF", 0.013), "TARGET_DATE_FUND": ("MUTUAL_FUND", 0.013),
 }
+BASE_EQUITY_RATE = 0.055  # the Base scenario's equity price rate (see DEFAULT_SCENARIOS)
 FIXED_RATE_TYPES = {"FIXED_ANNUITY": 0.03}  # credited rate when the form gives none
 SWITCH_AT, KEEP_AT = 0.65, 0.35  # share of simulations in which the option ends ahead of the current portfolio
 
@@ -43,7 +51,11 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
     asset_type, yield_ = _type(row.get("asset_class"), where)
     spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
             "income_yield": yield_, **_fees(row)}
-    if asset_type in FIXED_RATE_TYPES:
+    if row.get("asset_class") == "INDEXED_ANNUITY":
+        # no market path in this engine: credit the Base equity rate through the contract's cap, floor and participation
+        cap, floor, share = (row.get("cap_rate", 0.06), row.get("floor_rate", 0.0), row.get("participation_rate", 1.0))
+        spec["expected_return"] = min(max(float(share) * BASE_EQUITY_RATE, float(floor)), float(cap))
+    elif asset_type in FIXED_RATE_TYPES:
         spec["expected_return"] = FIXED_RATE_TYPES[asset_type]
     if row.get("account_tax_wrapper"):
         spec["account"] = str(row["account_tax_wrapper"]).upper()

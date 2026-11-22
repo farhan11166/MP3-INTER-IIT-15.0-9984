@@ -23,6 +23,15 @@ RISK_FREE_RATE = 0.035
 MARKET_DATE_TOLERANCE = timedelta(days=7)
 
 
+# Index asset classes and the identifier each uses when the form gives no ticker.
+INDEX_IDENTIFIERS = {"SP500_INDEX": "SP500", "DJIA_INDEX": "DJIA", "NASDAQ_INDEX": "NASDAQ",
+                     "RUSSELL2000_INDEX": "RUSSELL2000"}
+
+# Indexes whose files have no dividends. They are allowed beside total-return holdings (the results say they are
+# understated by the dividend yield) instead of blocking the whole portfolio.
+PRICE_ONLY_ALLOWED = ("DJIA_INDEX", "NASDAQ_INDEX", "RUSSELL2000_INDEX")
+
+
 @dataclass(frozen=True)
 class Holding:
     asset_class: str
@@ -46,6 +55,10 @@ class Holding:
     gain_term: str | None = None
     purchase_date: str | None = None
     distribution_tax_by_year: tuple[tuple[int, float], ...] = ()
+    annuity_index: str = "SP500"  # indexed annuity: the index it credits (SP500, DJIA, NASDAQ, RUSSELL2000)
+    cap: float = 0.06  # indexed annuity: highest credited rate per contract year
+    floor: float = 0.0  # indexed annuity: lowest credited rate per contract year
+    participation: float = 1.0  # indexed annuity: share of the index return credited
 
     @property
     def asset(self) -> AssetRequest:
@@ -54,7 +67,9 @@ class Holding:
                 return AssetRequest("FF49_INDUSTRY", self.industry)
             mode = "industry_proxy" if self.mode == "observed" else self.mode
             return AssetRequest("LISTED_EQUITY", self.ticker or "", mode, self.confirmed_us_common_stock)
-        identifier = self.ticker or ("SP500" if self.asset_class == "SP500_INDEX" else "")
+        if self.asset_class == "INDEXED_ANNUITY":
+            return AssetRequest("INDEXED_ANNUITY", f"{self.annuity_index}:{self.cap}:{self.floor}:{self.participation}")
+        identifier = self.ticker or INDEX_IDENTIFIERS.get(self.asset_class, "")
         return AssetRequest(self.asset_class, identifier, self.mode, self.confirmed_us_common_stock)
 
     @property
@@ -233,7 +248,8 @@ def load_histories(holdings: Sequence[Holding], market: Registry, start: date, e
                 found[asset] = market.history(replace(asset, kind="SP500_TR"), start, end, frequency)
             except HistoryUnavailable:
                 pass  # no total-return substitute: the check below reports the mismatch
-    if not issues and len({series.return_basis for series in found.values()}) > 1:
+    strict = [series.return_basis for asset, series in found.items() if asset.kind not in PRICE_ONLY_ALLOWED]
+    if not issues and len(set(strict)) > 1:
         issues.extend({"asset": asset, "code": "different_return_basis",
                        "message": "Portfolio analysis needs a shared return basis. "
                        "Price and total return series can be replayed side by side."} for asset in found)

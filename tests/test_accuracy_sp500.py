@@ -33,7 +33,6 @@ N_PATHS, SEED = 5000, 7
 def _run() -> dict:
     full = load_price_csv(CSV)
     train = full[full.index <= CUTOFF]
-    actual_daily = full[full.index > CUTOFF]
     # Only months that are complete in the data can be scored (the last month may be partial).
     me, _ = drop_incomplete_last_month(full, month_end_last(full), "auto")
     me = me[me.index > pd.Timestamp(CUTOFF)]
@@ -47,7 +46,6 @@ def _run() -> dict:
                       "Price": [f"{p:,.2f}" for p in train.values]}).to_csv(path, index=False)
         cfg = load_config(None, assets=[{**load_config()["assets"][0], "csv": str(path)}])
         mkt = load_market(cfg["assets"], cfg["calendar_backend"])
-    k0 = mkt.keys[0]
     assert mkt.price_lr.index[-1] <= pd.Timestamp(CUTOFF), "training data leaked past 2025"
     start = mkt.start_levels
     mean_se = mean_standard_error(mkt.price_lr.values)

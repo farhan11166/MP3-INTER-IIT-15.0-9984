@@ -4,7 +4,7 @@ import argparse
 import csv
 from datetime import date, datetime
 from io import BytesIO
-from math import isclose, prod
+from math import isclose
 from pathlib import Path
 import subprocess
 import sys
