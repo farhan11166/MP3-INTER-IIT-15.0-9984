@@ -21,7 +21,6 @@ run_switch() returns plain data (dates as date objects); the scripts print it wi
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from collections import defaultdict
 from datetime import date
@@ -40,10 +39,10 @@ from backtest.contracts import AssetRequest, HistoryUnavailable, month_end  # no
 from backtest.engine import INDEX_IDENTIFIERS, cagr, max_drawdown  # noqa: E402
 from backtest.providers.funds.provider import FundProvider  # noqa: E402
 from backtest.providers.rates.tbill import TBillProvider  # noqa: E402
-from backtest.registry import Registry  # noqa: E402
+from backtest.registry import DATA_DIR, Registry, sec_data_dir  # noqa: E402
 from projection import build_portfolio, run as project  # noqa: E402
 
-SEC_DATA = Path(os.environ.get("MP3_SEC_DATA") or r"D:/Documents & Studies/BTech/IITM 15.0/Mutual Funds data")
+SEC_DATA = sec_data_dir(DATA_DIR)
 SAMPLE = ROOT / "projections" / "new" / "sample_input.json"
 # sample_input.json names its funds but gives no tickers; these are the closest share classes in the archive.
 SAMPLE_TICKERS = {"h1": "VFIAX", "h3": "VOO", "p1": "RYOCX", "p3": "VOO"}
@@ -69,7 +68,9 @@ class MissingTicker(ValueError):
 @lru_cache(maxsize=None)
 def fund_provider(sec_data: Path) -> FundProvider:
     provider = FundProvider(ROOT / "data")
-    provider.root = sec_data  # the SEC archive lives outside the repo
+    provider.root = sec_data  # the SEC archive may live outside the repo
+    provider.blocks.folder = sec_data / "block_returns"
+    provider.exposures.root = sec_data
     return provider
 
 

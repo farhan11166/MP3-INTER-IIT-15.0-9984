@@ -12,6 +12,17 @@ from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, Provi
 
 BACKTEST_DIR = Path(__file__).resolve().parent
 DATA_DIR = BACKTEST_DIR.parent / "data"
+SEC_FOLDER = "mf_etf_data"
+# Where the SEC mutual fund / ETF archive sits when it is kept outside the repo.
+SEC_DATA_FALLBACK = Path(r"D:/Documents & Studies/BTech/IITM 15.0/Mutual Funds data")
+
+
+def sec_data_dir(data_dir: Path | str = DATA_DIR) -> Path:
+    """The SEC mutual fund / ETF archive: <data>/mf_etf_data if present, else MP3_SEC_DATA, else the fallback."""
+    local = Path(data_dir) / SEC_FOLDER
+    if local.is_dir():
+        return local
+    return Path(os.environ.get("MP3_SEC_DATA") or SEC_DATA_FALLBACK)
 
 
 class Registry:
@@ -30,7 +41,9 @@ class Registry:
         if kind in chain:
             raise HistoryUnavailable("provider_configuration", f"Circular provider dependency for {kind}.")
         for relative in spec.get("files", []):
-            if not (self.data_dir / relative).is_file():
+            first, _, rest = relative.partition("/")
+            path = sec_data_dir(self.data_dir) / rest if first == SEC_FOLDER else self.data_dir / relative
+            if not path.is_file():
                 raise HistoryUnavailable("data_missing", f"{kind} needs the source file {relative}.")
         dependencies = {}
         for dependency in spec.get("dependencies", []):

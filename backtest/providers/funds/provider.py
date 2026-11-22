@@ -8,6 +8,7 @@ from math import isclose, isfinite
 from pathlib import Path
 
 from backtest.contracts import HistoricalSeries, HistoryUnavailable, month_end
+from backtest.registry import sec_data_dir
 from backtest.sources.french import shift_month_end
 from .blocks import Blocks
 from .exposure import Exposures
@@ -30,7 +31,7 @@ class FundProvider:
 
     def __init__(self, data):
         self.data = data
-        self.root = data / 'mf_etf_data'
+        self.root = sec_data_dir(data)
         self.policy = json.loads(Path(__file__).with_name('policy.json').read_text())
         custom = data / 'funds' / 'policy.json'
         if custom.exists():

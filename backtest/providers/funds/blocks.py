@@ -9,13 +9,14 @@ from .workbook import sheet_rows
 from zipfile import ZipFile
 
 from backtest.contracts import HistoryUnavailable, month_end
+from backtest.registry import sec_data_dir
 from backtest.sources.french import read_factors, read_industry_returns, read_sic_definitions, shift_month_end
 
 
 class Blocks:
     def __init__(self, data):
         self.data = data
-        self.folder = data / 'mf_etf_data' / 'block_returns'
+        self.folder = sec_data_dir(data) / 'block_returns'
 
     @cached_property
     def supplied_returns(self):

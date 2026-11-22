@@ -6,6 +6,7 @@ from collections import defaultdict
 from functools import cached_property, lru_cache
 
 from backtest.contracts import HistoryUnavailable
+from backtest.registry import sec_data_dir
 from .filings import directory, filings, sec_date, snapshot, tsv
 
 DEVELOPED = set('AU AT BE CA DK FI FR DE GR HK IE IL IT JP NL NZ NO PT SG ES SE CH GB'.split())
@@ -20,7 +21,7 @@ def name_key(name):
 class Exposures:
     def __init__(self, data, blocks, policy):
         self.data, self.blocks, self.policy = data, blocks, policy
-        self.root = data / 'mf_etf_data'
+        self.root = sec_data_dir(data)
 
     @cached_property
     def stocks(self):
