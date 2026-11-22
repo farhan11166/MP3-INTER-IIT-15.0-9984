@@ -227,7 +227,7 @@ def main():
 
         # C) Every month end where N-PORT reports class returns.
         try:
-            print(f"\n  C. Switch on {m_start}, every month end (Form N-PORT returns)")
+            print(f"\n  C. Switch on {m_start}, every month end (monthly returns)")
             summary(replay(ci, rates, m_start, a.end, None, taxes), replay(pi, rates, m_start, a.end, None, taxes),
                     "month")
         except HistoryUnavailable as error:
