@@ -1,0 +1,122 @@
+"""/api/switch_backtest: the CI -> PI switch backtest of the three backtest scripts, served as JSON.
+
+These use only data checked into the repo (index levels and T-bill yields), not the SEC fund archive."""
+import http.client
+import json
+import threading
+from pathlib import Path
+
+import pytest
+
+from server import service
+from server.app import make_server
+
+ROOT = Path(__file__).resolve().parents[1]
+ANNUITY_CASE = json.loads((ROOT / "backtest" / "Annuities" / "annuity_case.json").read_text(encoding="utf-8"))
+TBILL_CASE = json.loads((ROOT / "backtest" / "TBills" / "tbill_case.json").read_text(encoding="utf-8"))
+# the T-bill case without its ETF, so it needs no SEC archive
+TBILL_ONLY = {**TBILL_CASE, "current_portfolio": TBILL_CASE["current_portfolio"][:1],
+              "proposed_portfolio": [{"id": "p1", "keep": "h1", "value": 30000}]}
+
+
+def test_annuities_route_matches_the_annuity_script():
+    out = service.switch_backtest(ANNUITY_CASE, "annuities")
+    assert out["assets"] == "annuities" and out["start"] == "2015-12-31" and out["end"] == "2025-12-31"
+    first, second = out["options"]
+    assert first["name"] == "Move the Nasdaq and small-cap sleeves into the S&P 500"
+    assert {h["source"] for h in first["current"]} == {"Nasdaq Composite price index", "Russell 2000 price index",
+                                                       "Dow Jones price index"}
+    assert round(first["day1_costs"]["tax"]) == 23559
+    yearly = first["yearly"]
+    assert len(yearly["rows"]) == 11 and yearly["rows"][0]["date"] == "2015-12-31"
+    assert round(yearly["rows"][-1]["ci_after_tax"]) == 732098 and round(yearly["rows"][-1]["pi_after_tax"]) == 642803
+    assert yearly["summary"]["pi_ahead"] == 0 and yearly["summary"]["periods"] == 10
+    assert yearly["summary"]["CI"]["cagr"] == pytest.approx(0.1281, abs=5e-5)
+    assert [r["switch_on"] for r in first["later_switch"]][:2] == ["2015-12-31", "2016-12-31"]
+    assert first["monthly"]["summary"]["periods"] == 72 and len(first["monthly"]["rows"]) == 73
+    assert second["yearly"]["summary"]["pi_ahead"] == 10
+    assert "tbill_model" not in out
+    json.dumps(out, allow_nan=False)  # what the HTTP layer sends
+
+
+def test_all_assets_gives_the_same_index_result_and_honours_dates():
+    out = service.switch_backtest({**ANNUITY_CASE, "backtest": {"start": "2018-12-31", "end": "2024-12-31"}})
+    assert out["assets"] == "all" and out["start"] == "2018-12-31" and out["monthly_start"] == "2019-12-31"
+    assert [r["date"] for r in out["options"][0]["yearly"]["rows"]][-1] == "2024-12-31"
+    assert len(out["options"][0]["later_switch"]) == 6
+
+
+def test_tbills_route_uses_yields_and_checks_the_projection_model():
+    out = service.switch_backtest(TBILL_ONLY, "tbills")
+    option = out["options"][0]
+    assert option["current"][0]["source"] == "T-bill yield (DGS1)"
+    assert option["yearly"]["summary"]["periods"] == 10
+    model = out["tbill_model"]
+    assert model["fitted_to"] == 2015 and [y["year"] for y in model["years"]] == list(range(2016, 2026))
+    assert {g["name"] for g in model["growth"]} >= {"actual", "AR(1) model"}
+    # "all" includes the model whenever the current portfolio holds T-bills
+    assert "tbill_model" in service.switch_backtest(TBILL_ONLY)
+
+
+def test_intake_form_with_treasury_and_index_rows_runs_on_all_assets():
+    intake = {"client": ANNUITY_CASE["client"],
+              "current_holdings": [{"holding_id": "h1", "asset_class": "TREASURY", "current_market_value": 40000,
+                                    "cost_basis": 40000},
+                                   {"holding_id": "h2", "asset_class": "NASDAQ_INDEX", "current_market_value": 60000,
+                                    "cost_basis": 30000}],
+              "proposed_options": [{"option_id": "pi1", "option_name": "All into the S&P 500",
+                                    "holdings": [{"replaces": "h1", "asset_class": "SP500_INDEX",
+                                                  "proposed_value": 40000}]}]}
+    out = service.switch_backtest(intake)
+    sources = {h["id"]: h["source"] for h in out["options"][0]["current"]}
+    assert sources == {"h1": "T-bill yield (DGS1)", "h2": "Nasdaq Composite price index"}
+    assert "S&P 500 price index" in {h["source"] for h in out["options"][0]["proposed"]}
+    assert "tbill_model" in out
+
+
+def test_funds_route_asks_for_a_ticker_on_an_index_row():
+    with pytest.raises(ValueError, match="needs a fund ticker"):
+        service.switch_backtest(ANNUITY_CASE, "funds")
+
+
+@pytest.mark.parametrize("payload,assets", [
+    ([], "all"), ({}, "all"), ({"client": {}}, "all"), (ANNUITY_CASE, "bonds"),
+    ({**ANNUITY_CASE, "backtest": {"start": "2020-12-31", "end": "2015-12-31"}}, "all"),
+    ({**ANNUITY_CASE, "backtest": {"start": "31/12/2015"}}, "all"),
+    ({**ANNUITY_CASE, "backtest": {"income_tax": 2}}, "all"),
+    ({**ANNUITY_CASE, "backtest": {"tickers": {"h1": 5}}}, "all"),
+    ({**ANNUITY_CASE, "backtest": []}, "all"),
+])
+def test_switch_backtest_rejects_bad_requests(payload, assets):
+    with pytest.raises(ValueError):
+        service.switch_backtest(payload, assets)
+
+
+@pytest.fixture
+def live_server():
+    server = make_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server.server_address[1]
+    server.shutdown()
+    server.server_close()
+
+
+def post(port, path, payload):
+    body = json.dumps(payload).encode()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+    conn.request("POST", path, body=body, headers={"Content-Length": str(len(body))})
+    response = conn.getresponse()
+    data = json.loads(response.read())
+    conn.close()
+    return response.status, data
+
+
+def test_http_switch_backtest_routes(live_server):
+    status, body = post(live_server, "/api/switch_backtest/annuities", ANNUITY_CASE)
+    assert status == 200 and body["assets"] == "annuities" and len(body["options"]) == 2
+    status, body = post(live_server, "/api/switch_backtest", TBILL_ONLY)
+    assert status == 200 and "tbill_model" in body
+    status, body = post(live_server, "/api/switch_backtest/funds", ANNUITY_CASE)
+    assert status == 400 and "needs a fund ticker" in body["error"]
+    assert post(live_server, "/api/switch_backtest/bonds", ANNUITY_CASE)[0] == 404
