@@ -952,7 +952,141 @@ function renderComparison(comparison) {
   return section;
 }
 
-function renderResults(payload, analysis, projections, portfolioRun, comparison) {
+// --- switch backtest start (POST /api/switch_backtest: the CI -> PI switch replayed on real history)
+const SWITCH_SIDES = [['ci', 'CI'], ['pi', 'PI']];
+const signedMoney = value => (value > 0 ? '+' : '') + money(value);
+
+function switchSummaryTable(section, unit) {
+  const s = section.summary;
+  return makeTable(['Portfolio', 'Value', 'After tax (if cashed out)', 'CAGR', 'Max drawdown', 'Worst ' + unit],
+    SWITCH_SIDES.map(([, key]) => ({
+      picked: key === 'PI' ? s.PI.after_tax > s.CI.after_tax : s.CI.after_tax >= s.PI.after_tax,
+      cells: [STRATEGY[key].name, money(s[key].value), money(s[key].after_tax), pct(s[key].cagr), pct(s[key].max_drawdown), pct(s[key].worst_period)]
+    })));
+}
+
+function switchChart(section, monthly) {
+  const xs = section.rows.map(row => toMs(row.date));
+  return Charts.line({
+    xs, xKind: 'date', yZero: false, height: 240, tableStep: monthly ? 12 : 1,
+    xLabel: ms => monthly ? monthYear(ms) : String(new Date(ms).getUTCFullYear()),
+    tableHeading: monthly ? 'Month end' : 'Year end',
+    label: 'After-tax value of the current portfolio and the proposal', yFormat: compactMoney, valueFormat: money,
+    series: SWITCH_SIDES.map(([side, key]) => ({
+      id: key, name: STRATEGY[key].name + ' after tax', shortName: STRATEGY[key].shortName, color: STRATEGY[key].color,
+      values: section.rows.map(row => row[side + '_after_tax']), endLabel: true
+    }))
+  });
+}
+
+function switchHoldingsTable(option) {
+  const rows = [['Current', option.current], ['After day 1', option.proposed]].flatMap(([side, list]) => list.map(h => {
+    const name = assetLabel(h.name) || h.name;  // a holding without a ticker is named by its asset class code
+    const isNew = /-new\d+$/.test(h.id);        // new purchases get an internal id; show "new purchase" instead
+    return { cells: [side, [name, isNew ? 'new purchase' : h.id], h.account, money(h.value), h.source] };
+  }));
+  return makeTable(['Portfolio', 'Holding', 'Account', 'Value', 'Grows with'], rows);
+}
+
+function renderTbillModel(model) {
+  const block = document.createElement('div');
+  block.append(textBlock('h4', 'chart-title', 'T-bill projection model check'));
+  if (model.unavailable) {
+    block.append(textBlock('p', 'result-note', model.unavailable));
+    return block;
+  }
+  block.append(textBlock('p', 'chart-caption', 'The T-bill model was fitted only on yields known up to ' + model.fitted_to + ' (long-run mean '
+    + pct(model.long_run_mean) + ', persistence ' + model.persistence.toFixed(2) + '), then compared with the yields that followed. Average miss: '
+    + pct(model.error.mean_absolute) + ' a year.'));
+  const fixedIds = Object.keys(model.years[0].fixed);
+  block.append(makeTable(['Year', 'Actual yield', 'Model', ...fixedIds.map(id => 'Fixed rate · ' + id)],
+    model.years.map(row => ({ cells: [String(row.year), pct(row.actual), pct(row.model), ...fixedIds.map(id => pct(row.fixed[id]))] }))));
+  block.append(makeTable(['Rate path', '$1 grows to', 'A year'],
+    model.growth.map(g => ({ cells: [g.name, '$' + g.growth.toFixed(3), pct(g.annual)] }))));
+  return block;
+}
+
+function renderSwitchBacktest(panel, result, state) {
+  panel.replaceChildren();
+  const block = document.createElement('div');
+  block.className = 'result-block switch-backtest';
+  panel.append(block);
+  block.append(textBlock('h3', '', 'Switch backtest: the move made on a past date, replayed on real history'));
+  if (!result) {
+    block.append(textBlock('p', 'result-note', 'Replaying the switch on fund, index and T-bill history…'));
+    return;
+  }
+  if (result.error) {
+    block.append(textBlock('p', 'result-note', 'The switch backtest could not run: ' + result.error));
+    return;
+  }
+  if (!result.options.length) {
+    block.append(textBlock('p', 'result-note', 'Add a proposal to replay the switch.'));
+    return;
+  }
+  const options = result.options;
+  const index = Math.min(state.switchOption || 0, options.length - 1);
+  const option = options[index];
+  if (options.length > 1) {
+    const controls = document.createElement('div');
+    controls.className = 'chart-controls';
+    const label = document.createElement('label');
+    label.append('Proposal ');
+    const select = document.createElement('select');
+    options.forEach((item, i) => select.add(new Option(item.name, String(i))));
+    select.value = String(index);
+    select.addEventListener('change', () => {
+      state.switchOption = Number(select.value);
+      renderSwitchBacktest(panel, result, state);
+      panel.querySelector('select')?.focus({ preventScroll: true });
+      Charts.redrawAll();
+    });
+    label.append(select);
+    controls.append(label);
+    block.append(controls);
+  }
+
+  block.append(textBlock('p', 'chart-caption', 'Switch made on ' + result.start + ' and followed to ' + result.end
+    + '. Day-1 costs: exit and surrender ' + money(option.day1_costs.exit_and_surrender) + ', purchase fees '
+    + money(option.day1_costs.purchase_fees) + ', tax ' + money(option.day1_costs.tax) + ' (paid from the portfolio). '
+    + 'Holdings without a history grow at the ' + result.scenario + ' scenario rate. After-tax values assume income tax of '
+    + Math.round(result.income_tax * 100) + '% and capital-gains tax of ' + Math.round(result.gain_tax * 100) + '% when cashed out.'));
+  block.append(switchHoldingsTable(option));
+  option.notes.forEach(text => block.append(textBlock('p', 'result-note', text)));
+
+  if (option.yearly.unavailable) {
+    block.append(textBlock('p', 'result-note', 'No yearly history for this switch: ' + option.yearly.unavailable));
+  } else {
+    const y = option.yearly.summary;
+    block.append(textBlock('h4', 'chart-title', 'Value at every year end after the switch (after tax)'));
+    block.append(switchChart(option.yearly, false));
+    block.append(switchSummaryTable(option.yearly, 'year'));
+    block.append(textBlock('p', 'chart-caption', 'The proposal is ahead of the current portfolio after tax at ' + y.pi_ahead + ' of ' + y.periods
+      + ' year ends, and ends ' + signedMoney(y.PI.after_tax - y.CI.after_tax) + ' versus keeping the current portfolio.'));
+
+    block.append(textBlock('h4', 'chart-title', 'If the switch were made at a later year end (after-tax value on ' + result.end + ')'));
+    block.append(makeTable(['Switch on', 'Current (CI)', 'Proposal (PI)', 'PI − CI'], option.later_switch.map(row => ({
+      picked: row.pi_after_tax > row.ci_after_tax,
+      cells: [row.switch_on, money(row.ci_after_tax), money(row.pi_after_tax), signedMoney(row.pi_after_tax - row.ci_after_tax)]
+    }))));
+    const wins = option.later_switch.filter(row => row.pi_after_tax > row.ci_after_tax).length;
+    block.append(textBlock('p', 'chart-caption', 'Switching paid off for ' + wins + ' of ' + option.later_switch.length + ' start years.'));
+
+    block.append(textBlock('h4', 'chart-title', 'Every month end from ' + result.monthly_start + ' (after tax)'));
+    if (option.monthly.unavailable) block.append(textBlock('p', 'result-note', 'No monthly history: ' + option.monthly.unavailable));
+    else {
+      const m = option.monthly.summary;
+      block.append(switchChart(option.monthly, true));
+      block.append(switchSummaryTable(option.monthly, 'month'));
+      block.append(textBlock('p', 'chart-caption', 'The proposal is ahead after tax at ' + m.pi_ahead + ' of ' + m.periods + ' month ends.'));
+    }
+  }
+  if (result.tbill_model) block.append(renderTbillModel(result.tbill_model));
+  (result.notes || []).forEach(text => block.append(textBlock('p', 'result-note', text)));
+}
+// --- switch backtest end
+
+function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
   const incomplete = analysis.status === 'incomplete';
@@ -967,10 +1101,18 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison)
   const projection = document.createElement('div');
   const assets = document.createElement('div');
   renderProjectionPanel(projection, assets, payload, analysis, projections, state, portfolioRun);
+  const switchPanel = document.createElement('div');
+  renderSwitchBacktest(switchPanel, null, state);
+  // The switch backtest reads the SEC fund archive, so it can finish after the rest; it draws when it arrives.
+  Promise.resolve(switchRun).then(result => {
+    if (!switchPanel.isConnected) return; // a newer run replaced these results
+    renderSwitchBacktest(switchPanel, result || { error: 'no result' }, state);
+    Charts.redrawAll();
+  });
 
   const portfolio = document.createElement('section');
   portfolio.className = 'results-part';
-  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison), summary, backtest, projection);
+  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison), summary, backtest, switchPanel, projection);
   const each = document.createElement('section');
   each.className = 'results-part';
   each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
@@ -994,6 +1136,9 @@ async function runAnalysis() {
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   const compare = compareSettings();
+  const switchRun = payload.proposed_options.length
+    ? postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }))
+    : { options: [] };
   try {
     const [analysis, portfolioRun, comparison, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
@@ -1004,7 +1149,7 @@ async function runAnalysis() {
         bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
       }, holding)))
     ]);
-    renderResults(payload, analysis, projections, portfolioRun, comparison);
+    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun);
     setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {

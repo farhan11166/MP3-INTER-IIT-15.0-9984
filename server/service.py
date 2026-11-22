@@ -512,6 +512,81 @@ def compare_intake(payload: dict) -> dict:
     return out
 
 
+SWITCH_ASSETS = {"all": "all", "funds": "funds", "tbills": "tbills", "annuities": "indexes"}
+
+
+def _iso_date(value, key: str) -> date:
+    if not isinstance(value, str):
+        raise ValueError(f"{key} must be an ISO date such as 2015-12-31")
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{key} must be an ISO date such as 2015-12-31") from None
+
+
+def switch_backtest(payload: dict, assets: str = "all") -> dict:
+    """The CI -> PI switch replayed on real history (backtest/switch.py, the engine of the three backtest scripts).
+
+    Body: the intake form (client, current_holdings, proposed_options: what /api/analyze takes) or a projection
+    input (client, current_portfolio, proposed_portfolio, scenarios), plus an optional "backtest" object:
+    start, end (ISO dates, default 2015-12-31 and 2025-12-31, or the intake's options.start / options.end),
+    scenario (rate for holdings without history, default Base), income_tax (0.24), gain_tax (0.15) and
+    tickers {holding id: ticker} that override the input.
+
+    assets picks the history sources: all (funds, T-bills and the four annuity indexes), funds (mutual funds and
+    ETFs only), tbills (+ T-bill yields) or annuities (+ S&P 500, Dow, Nasdaq and Russell 2000 price levels).
+    Per option: the holdings before and after day 1 with what each grows with, the day-1 costs, and
+    yearly (A), later_switch (B) and monthly (C) CI vs PI value and after-tax value; tbill_model (D) when T-bills
+    are involved. A section that has no history says why under "unavailable".
+    """
+    from backtest import switch
+    if assets not in SWITCH_ASSETS:
+        raise ValueError(f"assets must be one of {', '.join(SWITCH_ASSETS)}")
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    if "current_holdings" in payload:
+        if not isinstance(payload["current_holdings"], list) or not payload["current_holdings"]:
+            raise ValueError("current_holdings must be a non-empty list")
+        if not isinstance(payload.get("client"), dict):
+            raise ValueError("client must be an object")
+    else:
+        missing = [k for k in ("client", "current_portfolio", "proposed_portfolio", "scenarios") if k not in payload]
+        if missing:
+            raise ValueError("Send the intake form (client, current_holdings, proposed_options) or a projection "
+                             f"input; missing {', '.join(missing)}")
+    settings = {} if payload.get("backtest") is None else payload["backtest"]
+    intake_options = {} if payload.get("options") is None else payload["options"]
+    if not isinstance(settings, dict) or not isinstance(intake_options, dict):
+        raise ValueError("backtest and options must be objects")
+    start = settings.get("start") or intake_options.get("start")
+    end = settings.get("end") or intake_options.get("end")
+    start = _iso_date(start, "start") if start else switch.DEFAULT_START
+    end = _iso_date(end, "end") if end else switch.DEFAULT_END
+    tickers = settings.get("tickers") or {}
+    if not isinstance(tickers, dict) or not all(isinstance(k, str) and isinstance(v, str) and v.strip()
+                                                for k, v in tickers.items()):
+        raise ValueError("tickers must map holding ids to ticker text")
+    scenario = settings.get("scenario", "Base")
+    if not isinstance(scenario, str):
+        raise ValueError("scenario must be a scenario name")
+    data = {key: value for key, value in payload.items() if key not in ("backtest", "options")}
+    out = switch.run_switch(data, assets=SWITCH_ASSETS[assets], start=start, end=end, scenario=scenario,
+                            income_tax=_rate(settings, "income_tax", 0.24), gain_tax=_rate(settings, "gain_tax", 0.15),
+                            tickers={k: v.strip() for k, v in tickers.items()})
+    out["assets"] = assets
+    out["notes"] = ["Mutual funds and ETFs grow with their SEC-reported total returns (yearly: prospectus "
+                    "calendar-year returns; monthly: Form N-PORT, from late 2019).",
+                    "Index holdings grow with month-end PRICE levels: dividends are not included, so each index "
+                    "return is understated by its yield. Annuity caps, floors and participation are not applied.",
+                    "T-bill holdings grow with the 1-year Treasury yield (FRED DGS1); their interest is taxed as "
+                    "ordinary income.",
+                    "Holdings without a history source grow at the projection's scenario rate."]
+    if not switch.SEC_DATA.is_dir():
+        out["notes"].insert(0, "The SEC mutual fund / ETF archive is not on this server, so fund holdings have no "
+                               "history; set MP3_SEC_DATA to its folder and restart the server.")
+    return _clean(out)
+
+
 def project_portfolios(payload: dict) -> dict:
     """Project several named portfolios (for example the current one and each proposal) together.
 

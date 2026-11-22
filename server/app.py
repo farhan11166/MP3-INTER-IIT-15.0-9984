@@ -11,6 +11,9 @@
   POST /api/compare  {client, current_portfolio, proposed_portfolio, scenarios} -> CI vs PI after tax: plain, bad years first, Monte Carlo
   POST /api/compare_intake  the intake form JSON -> verdict (Switch / Keep / Can't tell yet) per option, ranking, projections
   POST /api/project_portfolios  {portfolios: [{name, holdings}], years, ...} -> portfolios on shared paths
+  POST /api/switch_backtest  intake form or projection input [+ backtest {start, end, scenario, income_tax,
+       gain_tax, tickers}] -> CI vs PI switch replayed on real history: yearly, later switch, monthly, T-bill model
+  POST /api/switch_backtest/funds | /tbills | /annuities   the same, with only that script's history sources
 
 Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
 """
@@ -35,7 +38,10 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
           "/api/project_portfolios": service.project_portfolios, "/api/compare": service.compare,
           "/api/compare_intake": service.compare_intake,
-          "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries}
+          "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
+          "/api/switch_backtest": service.switch_backtest,
+          **{f"/api/switch_backtest/{kind}": (lambda payload, kind=kind: service.switch_backtest(payload, kind))
+             for kind in ("funds", "tbills", "annuities")}}
 
 
 class Handler(BaseHTTPRequestHandler):

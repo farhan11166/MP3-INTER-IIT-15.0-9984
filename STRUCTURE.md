@@ -400,6 +400,19 @@ anniversaries; terms come from `annuity_index`, `cap_rate`, `floor_rate`, `parti
 0%, 100%); the page shows these four fields on an indexed annuity row (current and proposed). The after-tax comparison credits the Base equity rate through the same cap, floor and participation. The Dow, Nasdaq and Russell series are allowed beside
 total-return holdings (`PRICE_ONLY_ALLOWED` in `backtest/engine.py`) with a note that they are understated by their yield.
 
+**Switch backtest API.** The three CI→PI scripts (funds & ETF, T-bills, annuity indexes) share one engine,
+`backtest/switch.py` (`run_switch` returns data, `report` prints the scripts' tables A-D); each script is a thin
+command line over it. The server serves it as `POST /api/switch_backtest` (every history source at once: indexes,
+then T-bills, then funds, then the scenario rate) and `/api/switch_backtest/funds | tbills | annuities` (one script's
+sources). The body is the intake form or a projection input, plus an optional `backtest` object: `start`, `end`,
+`scenario`, `income_tax`, `gain_tax`, `tickers` {holding id: ticker}. Per option it returns the holdings with what
+each grows with, the day-1 costs, `yearly` (A), `later_switch` (B), `monthly` (C) and, with T-bills, `tbill_model` (D).
+The SEC fund archive is read from `MP3_SEC_DATA` (default: the folder beside the repo); tests: `test_switch_backtest.py`.
+The page calls it from `runAnalysis()` with the same intake payload and draws it with `renderSwitchBacktest()` in
+`input_page/app.js` (a "Switch backtest" block after the Backtest charts; it fills in when its answer arrives, since
+fund lookups take a few seconds). `test_page_switch_backtest.py` runs that page code in headless Chrome or Edge
+against the real server (skipped when neither is installed).
+
 **Open:** the backtest's "Recommended / Retain current" and the comparison's verdict come from different engines
 and can disagree; the after-tax comparison takes about 4 seconds per 100 draws per option; growth rates per scenario
 are fixed in `server/compare_intake.py` (no per-holding rate field on the page); the Nasdaq file's 2015-12-31 level
