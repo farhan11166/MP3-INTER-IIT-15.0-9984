@@ -1,0 +1,25 @@
+{
+  "client": {
+    "current_age": 50, "retirement_age": 60, "filing_status": "MFJ", "state": "CA", "earned_income": 150000,
+    "annual_income_need": 80000, "inflation": 0.025, "social_security": 36000, "social_security_start_age": 67,
+    "eval_ages": [60, 70, 80, 90]
+  },
+  "current_portfolio": [
+    {"id": "h1", "name": "1-year Treasury bills", "asset_type": "TREASURY_BOND", "account": "TAXABLE",
+     "value": 30000, "income_yield": 0.04},
+    {"id": "h2", "name": "S&P 500 index ETF", "ticker": "VOO", "asset_type": "ETF", "account": "TAXABLE",
+     "value": 10000, "cost_basis": 8000, "expense_ratio": 0.0003, "income_yield": 0.013}
+  ],
+  "proposed_portfolio": [
+    {"id": "p1", "keep": "h1", "value": 10000},
+    {"id": "p2", "keep": "h2", "value": 30000}
+  ],
+  "scenarios": [
+    {"name": "Bear", "inflation": 0.03,
+     "rates": {"EQUITY": 0.02, "BOND": -0.005, "CASH": 0.02, "REAL_ESTATE": 0.01, "GOLD": 0.01, "CRYPTO": -0.10}},
+    {"name": "Base", "inflation": 0.025,
+     "rates": {"EQUITY": 0.055, "BOND": 0.0, "CASH": 0.03, "REAL_ESTATE": 0.03, "GOLD": 0.03, "CRYPTO": 0.04}},
+    {"name": "Bull", "inflation": 0.02,
+     "rates": {"EQUITY": 0.085, "BOND": 0.005, "CASH": 0.035, "REAL_ESTATE": 0.05, "GOLD": 0.04, "CRYPTO": 0.10}}
+  ]
+}
