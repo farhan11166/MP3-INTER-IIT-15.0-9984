@@ -347,8 +347,9 @@ function renderStrategies(payload, analysis) {
   const labels = strategyLabels(payload);
   const ages = [60, 70, 80, 90].filter(age => rows.some(row => row['net_wealth_age_' + age + '_nominal'] !== null));
   const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—' };
+  const span = windowLabel(rows[0]?.backtest_window_years);
   const table = makeTable(
-    ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', '10-yr net CAGR', 'Max drawdown',
+    ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', span + ' net CAGR', 'Max drawdown (' + span + ')',
       ...ages.map(age => 'Wealth at ' + age + ' (real)'), 'Funds spending to 90 (historical-growth scenario)', 'Verdict'],
     rows.map((row, index) => ({
       picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
@@ -357,8 +358,8 @@ function renderStrategies(payload, analysis) {
         money(row.total_day1_friction),
         money(row.net_invested_principal_day1),
         index === 0 ? '—' : (row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs'),
-        row.backtest_10yr_net_cagr === null ? '—' : (row.backtest_10yr_net_cagr * 100).toFixed(1) + '%',
-        row.max_drawdown_10yr === null ? '—' : (row.max_drawdown_10yr * 100).toFixed(1) + '%',
+        pct(row.backtest_window_net_cagr),
+        pct(row.backtest_window_max_drawdown),
         ...ages.map(age => [money(row['net_wealth_age_' + age + '_nominal']), money(row['net_wealth_age_' + age + '_real']) + ' real']),
         row.survival_prob_age_90 == null ? '—' : row.survival_prob_age_90 >= 1 ? 'Yes' : 'No',
         verdict[row.recommendation_verdict] || row.recommendation_verdict
@@ -710,6 +711,11 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
 }
 
 const pct = value => (value === null || value === undefined ? '—' : (value * 100).toFixed(1) + '%');
+// The backtest measures CAGR and drawdown over the last 10 years, or over all the shared history when that is shorter.
+function windowLabel(years) {
+  if (years === null || years === undefined || years >= 9.95) return '10-yr';
+  return years.toFixed(1).replace(/\.0$/, '') + '-yr';
+}
 const sourceLabel = text => String(text || '—').replace(/^cache:/, 'prices: ').replace(/^synthetic:.*/, 'assumed growth').replace(/^local:.*/, 'S&P 500 index');
 
 function holdingHistoryTable(history) {
@@ -730,14 +736,15 @@ function assetBacktest(analysis, holding) {
   if (analysis.status === 'incomplete') return textBlock('p', 'result-note', 'The backtest could not run for this portfolio (reasons above), so there is no history to show for this holding.');
   const rows = (analysis.decisions || []).filter(row => row.sleeve_id === holding.holding_id);
   if (!rows.length) return textBlock('p', 'result-note', 'Add a proposal to compare this holding with an alternative.');
+  const span = windowLabel(rows[0].observed_window_years);
   return makeTable(
-    ['Proposal', 'Action', 'Current: history', 'Current: 10-yr return', 'Current: worst fall', 'Proposed: history',
-      'Proposed: 10-yr return', 'Proposed: worst fall', 'Day-1 cost', 'Break-even', 'Verdict'],
+    ['Proposal', 'Action', 'Current: history', 'Current: ' + span + ' return', 'Current: worst fall', 'Proposed: history',
+      'Proposed: ' + span + ' return', 'Proposed: worst fall', 'Day-1 cost', 'Break-even', 'Verdict'],
     rows.map(row => ({
       picked: row.approve_sleeve,
       cells: [row.option_name || row.option_id, String(row.transition_action || '—').replace(/_/g, ' ').toLowerCase(),
-        sourceLabel(row.current_price_source), pct(row.ci_cagr_10y), pct(row.ci_max_drawdown_10yr),
-        sourceLabel(row.proposed_price_source), pct(row.pi_cagr_10y), pct(row.pi_max_drawdown_10yr),
+        sourceLabel(row.current_price_source), pct(row.ci_observed_net_cagr), pct(row.ci_observed_max_drawdown),
+        sourceLabel(row.proposed_price_source), pct(row.pi_observed_net_cagr), pct(row.pi_observed_max_drawdown),
         money(row.upfront_friction), row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs',
         (row.approve_sleeve ? 'Switch' : 'Keep current') + ' (' + String(row.reason || '').replace(/_/g, ' ') + ')']
     }))
@@ -840,9 +847,9 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
     card.className = 'asset-card';
     card.append(textBlock('h3', 'asset-title', 'New purchases in the proposals'));
     if (addedHistory.length) card.append(holdingHistoryTable(addedHistory));
-    if (added.length) card.append(makeTable(['Proposal', 'Bought', 'History', '10-yr return', 'Worst fall', 'Day-1 cost'],
+    if (added.length) card.append(makeTable(['Proposal', 'Bought', 'History', windowLabel(added[0].observed_window_years) + ' return', 'Worst fall', 'Day-1 cost'],
       added.map(row => ({ cells: [row.option_name || row.option_id, row.sleeve_id, sourceLabel(row.proposed_price_source),
-        pct(row.pi_cagr_10y), pct(row.pi_max_drawdown_10yr), money(row.upfront_friction)] }))));
+        pct(row.pi_observed_net_cagr), pct(row.pi_observed_max_drawdown), money(row.upfront_friction)] }))));
     assetPanel.append(card);
   }
   const seen = new Set();

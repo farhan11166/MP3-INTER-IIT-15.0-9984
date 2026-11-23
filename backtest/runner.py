@@ -30,6 +30,7 @@ RESULT_FIELDS = (
     "net_invested_principal_day1", "annual_fee_drag_bps", "breakeven_years",
     "backtest_1yr_net_cagr", "backtest_3yr_net_cagr", "backtest_5yr_net_cagr",
     "backtest_10yr_net_cagr", "max_drawdown_10yr", "sortino_ratio_10yr",
+    "backtest_window_years", "backtest_window_net_cagr", "backtest_window_max_drawdown",
     *(f"net_wealth_age_{age}_nominal" for age in DEFAULT_EVAL_AGES),
     *(f"net_wealth_age_{age}_real" for age in DEFAULT_EVAL_AGES),
     *(f"implied_withdrawal_rate_age_{age}" for age in DEFAULT_EVAL_AGES),
@@ -42,7 +43,7 @@ DECISION_FIELDS = (
     "proposed_price_source", "start_date", "end_date", "observations", "upfront_friction",
     "breakeven_years", "analytical_breakeven_years", "first_breakeven_date", "first_breakeven_years",
     "sustained_breakeven_date", "sustained_breakeven_years",
-    "ci_observed_net_cagr", "pi_observed_net_cagr",
+    "ci_observed_net_cagr", "pi_observed_net_cagr", "observed_window_years",
     "ci_wealth_by_eval_age", "pi_wealth_by_eval_age", "ri_wealth_by_eval_age",
     *(f"{side}_cagr_{years}y" for side in ("ci", "pi") for years in (1, 3, 5, 10)),
     *(f"{side}_{metric}" for side in ("ci", "pi") for metric in (
@@ -343,6 +344,10 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
         **{f"backtest_{year}yr_net_cagr": value for year, value in risk.cagr.items()},
         "max_drawdown_10yr": risk.max_drawdown_10yr if risk.cagr[10] is not None else None,
         "sortino_ratio_10yr": risk.sortino_ratio_10yr if risk.cagr[10] is not None else None,
+        # The last 10 years when the shared history is that long, otherwise all of it.
+        "backtest_window_years": risk.window_years,
+        "backtest_window_net_cagr": risk.observed_cagr,
+        "backtest_window_max_drawdown": risk.max_drawdown_10yr,
         **{f"net_wealth_age_{age}_nominal": projection.snapshots.get(age) if projection else None
            for age in DEFAULT_EVAL_AGES},
         **{f"net_wealth_age_{age}_real": projection.real_snapshots.get(age) if projection else None
@@ -516,6 +521,7 @@ def evaluate_client(
                 "sustained_breakeven_years": decision.sustained_breakeven_years,
                 "ci_observed_net_cagr": decision.keep_metrics.observed_cagr,
                 "pi_observed_net_cagr": decision.switch_metrics.observed_cagr,
+                "observed_window_years": decision.keep_metrics.window_years,
                 **wealth_by_age,
             }
             for side, metrics in (("ci", decision.keep_metrics), ("pi", decision.switch_metrics)):

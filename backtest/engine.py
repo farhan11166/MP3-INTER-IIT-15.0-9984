@@ -136,6 +136,9 @@ class Metrics:
     volatility_10yr: float
     sortino_ratio_10yr: float | None
     observed_cagr: float | None
+    # Length in years of the window behind observed_cagr and the *_10yr risk figures:
+    # the last 10 years, or the whole shared history when that is shorter.
+    window_years: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -374,6 +377,7 @@ def metrics(
         annualized, max_drawdown(trailing), volatility,
         sortino_ratio(returns, rf_annual=risk_free_rate, guaranteed=guaranteed, periods_per_year=periods_per_year),
         cagr(dates[windows[10]:], trailing),
+        (dates[-1] - dates[windows[10]]).days / 365.25,
     )
 
 

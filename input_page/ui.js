@@ -473,8 +473,8 @@
     const metrics = [
       ['Day-1 cost', col('Day-1 cost'), 'main'],
       ['Break-even', col('Break-even'), 'main'],
-      ['10-yr net CAGR', col('10-yr net CAGR'), 'main'],
-      ['Max drawdown', col('Max drawdown'), 'main'],
+      [heads[heads.findIndex(text => text.endsWith('net CAGR'))], heads.findIndex(text => text.endsWith('net CAGR')), 'main'],
+      [heads[col('Max drawdown')], col('Max drawdown'), 'main'],
       [age ? 'Wealth at ' + age + ', after inflation' : 'Wealth, after inflation', lastWealth, 'sub']
     ].filter(([, index]) => index >= 0);
     const same = picked === current;
