@@ -20,7 +20,9 @@ TBILL_ONLY = {**TBILL_CASE, "current_portfolio": TBILL_CASE["current_portfolio"]
 
 
 def test_annuities_route_matches_the_annuity_script():
-    out = service.switch_backtest(ANNUITY_CASE, "annuities")
+    # the script's own cash-out rates are the flat 24% and 15%; the route takes the client's rates unless they are given
+    out = service.switch_backtest({**ANNUITY_CASE, "backtest": {"income_tax": 0.24, "gain_tax": 0.15}}, "annuities")
+    assert out["notes"][0] == "The cash-out tax rates were set in the request."
     assert out["assets"] == "annuities" and out["start"] == "2015-12-31" and out["end"] == "2025-12-31"
     first, second = out["options"]
     assert first["name"] == "Move the Nasdaq and small-cap sleeves into the S&P 500"
@@ -120,3 +122,14 @@ def test_http_switch_backtest_routes(live_server):
     status, body = post(live_server, "/api/switch_backtest/funds", ANNUITY_CASE)
     assert status == 400 and "needs a fund ticker" in body["error"]
     assert post(live_server, "/api/switch_backtest/bonds", ANNUITY_CASE)[0] == 404
+
+
+def test_without_given_rates_the_route_uses_the_clients_federal_and_state_rates():
+    from server.tax_rates import client_tax_rates, total_gain
+    out = service.switch_backtest(ANNUITY_CASE, "annuities")
+    rates = client_tax_rates(ANNUITY_CASE["client"], gain=total_gain(ANNUITY_CASE["current_holdings"]))
+    assert out["notes"][0] == rates["note"] and "state tax" in rates["note"]
+    flat = service.switch_backtest({**ANNUITY_CASE, "backtest": {"income_tax": 0.24, "gain_tax": 0.15}}, "annuities")
+    # day-one tax already uses real brackets; the rates decide the after-tax value if the portfolio is cashed out
+    last = lambda result: result["options"][0]["yearly"]["rows"][-1]["ci_after_tax"]  # noqa: E731
+    assert last(out) < last(flat)  # a California filer's 26% on gains takes more than the flat 15%

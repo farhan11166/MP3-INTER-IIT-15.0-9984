@@ -128,25 +128,65 @@ def test_bad_annuity_terms_are_refused_with_the_format():
         assert error.value.code == "invalid_terms" and "INDEX:CAP:FLOOR:PARTICIPATION" in str(error.value)
 
 
-def test_indexed_annuity_backtest_explains_its_terms_and_changes_with_them():
+CONTRACT = {"annuity_issue_date": "2024-06-30", "annuity_wrapper": "non_qualified", "contract_status": "accumulation",
+            "annuity_term_years": 20, "surrender_schedule": "7, 6, 5, 4, 3, 2, 1", "free_withdrawal_pct": 0.10,
+            "payout_rate": 0.03, "payout_frequency": "quarterly", "payout_start_date": "2044-06-30"}
+FIA = {"annuity_index": "SP500", "cap_rate": 0.10, "floor_rate": 0.02, "participation_rate": 1.0, **CONTRACT}
+FA = {"fixed_rate": 0.04, **CONTRACT}
+HIDDEN = {"ticker": None, "industry": None, "stock_size": None, "confirmed_us_common_stock": None}
+
+
+def _annuity_case(kind, **terms):
     data = json.loads((ROOT / "data" / "sample_inputs" / "p102_mid_career.json").read_text())
-    hidden = {"ticker": None, "industry": None, "stock_size": None, "confirmed_us_common_stock": None}
+    data["current_holdings"] = [{**HIDDEN, "asset_class": kind, "current_market_value": 100000, "holding_id": "h1", **terms}]
+    data["proposed_options"] = [{"option_id": "pi1", "option_name": "To S&P", "holdings": [
+        {**HIDDEN, "replaces": "h1", "asset_class": "SP500_INDEX", "ticker": "SP500", "proposed_value": 100000}]}]
+    return data
 
-    def run(**terms):
-        data["current_holdings"] = [{**hidden, "asset_class": "INDEXED_ANNUITY", "current_market_value": 100000,
-                                     "holding_id": "h1", **terms}]
-        data["proposed_options"] = [{"option_id": "pi1", "option_name": "To S&P", "holdings": [
-            {**hidden, "replaces": "h1", "asset_class": "SP500_INDEX", "ticker": "SP500", "proposed_value": 100000}]}]
-        return service.analyze(data)
 
-    default, rich = run(), run(cap_rate=0.12, participation_rate=1.0)
+def test_indexed_annuity_backtest_explains_its_terms_and_changes_with_them():
+    default, rich = (service.analyze(_annuity_case("INDEXED_ANNUITY", **{**FIA, "cap_rate": cap})) for cap in (0.04, 0.12))
     assert default["status"] == rich["status"] == "ok"
-    note = next(n for n in default["notes"] if n.startswith("Indexed annuity"))
-    assert "6.0%" in note and "0.0%" in note and "flat between anniversaries" in note
+    note = next(n for n in default["notes"] if n.startswith("Fixed index annuity"))
+    assert "4.0%" in note and "2.0%" in note and "flat between anniversaries" in note and "terms you entered" in note
     cagr = lambda out: next(r for r in out["results"] if r["strategy_type"] == "CI")["backtest_10yr_net_cagr"]  # noqa: E731
     assert cagr(rich) > cagr(default) > 0  # a higher cap credits more
-    bad = run(annuity_index="FTSE")
+    bad = service.analyze(_annuity_case("INDEXED_ANNUITY", **{**FIA, "annuity_index": "FTSE"}))
     assert bad["status"] == "incomplete" and "INDEX:CAP:FLOOR:PARTICIPATION" in bad["holdings"][0]["message"]
+
+
+def test_annuity_terms_are_required_and_there_are_no_defaults():
+    for kind, terms in (("INDEXED_ANNUITY", FIA), ("FIXED_ANNUITY", FA)):
+        for left_out in terms:
+            partial = {k: v for k, v in terms.items() if k != left_out}
+            with pytest.raises(ValueError, match="needs .*no defaults"):
+                service.analyze(_annuity_case(kind, **partial))
+        with pytest.raises(ValueError, match="needs"):
+            service.analyze(_annuity_case(kind))  # nothing entered
+
+
+def test_fixed_annuity_compounds_at_its_guaranteed_rate_and_is_backtested():
+    registry = Registry()
+    series = registry.history(AssetRequest("FIXED_ANNUITY", "FIXED:0.04"), date(2015, 12, 31), date(2025, 12, 31), "monthly")
+    assert len(series.points) == 121 and series.points[-1][1] == pytest.approx(100 * 1.04 ** 10)
+    assert series.return_basis == "total_return" and "guaranteed 4.00%" in series.source
+    for bad in ("4%", "FIXED", "FIXED:abc", "FLAT:0.04"):
+        with pytest.raises(HistoryUnavailable):
+            registry.history(AssetRequest("FIXED_ANNUITY", bad), date(2020, 12, 31), date(2021, 12, 31), "monthly")
+    out = service.analyze(_annuity_case("FIXED_ANNUITY", **FA))
+    assert out["status"] == "ok" and any(n.startswith("Fixed annuity: the value compounds at its guaranteed 4.00%") for n in out["notes"])
+    ci = next(r for r in out["results"] if r["strategy_type"] == "CI")
+    assert ci["backtest_10yr_net_cagr"] == pytest.approx(0.04, abs=0.002)
+
+
+def test_payout_rate_is_per_payout_and_the_term_locks_the_money():
+    from backtest.runner import _holding
+    quarterly = _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **FA}, 1000.0)
+    yearly = _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **{**FA, "payout_frequency": "annual"}}, 1000.0)
+    assert quarterly.payout_rate == pytest.approx(0.12) and yearly.payout_rate == pytest.approx(0.03)  # 3% x 4 payouts
+    assert quarterly.lockup_years == 20 and quarterly.fixed_rate == pytest.approx(0.04)
+    with pytest.raises(ValueError, match="payout_frequency"):
+        _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **{**FA, "payout_frequency": "weekly"}}, 1000.0)
 
 
 def test_every_supported_asset_runs_together_and_the_notes_explain_the_limits():
@@ -155,14 +195,15 @@ def test_every_supported_asset_runs_together_and_the_notes_explain_the_limits():
     kinds = [("SP500_INDEX", "SP500"), ("NASDAQ_INDEX", None), ("INDIVIDUAL_STOCK", "AAPL"), ("TREASURY", None),
              ("INDEXED_ANNUITY", None), ("MONEY_MARKET", None)]
     data["current_holdings"] = [{**hidden, "asset_class": c, "ticker": t, "current_market_value": 20000,
-                                 "holding_id": f"h{i}"} for i, (c, t) in enumerate(kinds, 1)]
+                                 "holding_id": f"h{i}", **(FIA if c == "INDEXED_ANNUITY" else {})}
+                                for i, (c, t) in enumerate(kinds, 1)]
     data["proposed_options"] = [{"option_id": "pi1", "option_name": "All to cash and S&P", "holdings": [
         {**hidden, "replaces": f"h{i}", "asset_class": "SP500_INDEX" if i % 2 else "MONEY_MARKET",
          "ticker": "SP500" if i % 2 else None, "proposed_value": 20000} for i in range(1, 7)]}]
     out = service.analyze(data)
     assert out["status"] == "ok", out.get("holdings")
     text = " ".join(out["notes"])
-    assert "price only" in text and "Indexed annuity" in text and "total return" in text
+    assert "price only" in text and "Fixed index annuity" in text and "total return" in text
 
 
 def test_a_fund_or_stock_series_still_cannot_mix_price_and_total_return():
@@ -171,16 +212,70 @@ def test_a_fund_or_stock_series_still_cannot_mix_price_and_total_return():
     assert set(PRICE_ONLY_ALLOWED) == {"DJIA_INDEX", "NASDAQ_INDEX", "RUSSELL2000_INDEX"}
 
 
-def test_after_tax_comparison_credits_an_indexed_annuity_through_its_terms():
+def test_after_tax_comparison_credits_an_annuity_through_its_entered_terms():
     from server.compare_intake import convert
     data = json.loads((ROOT / "data" / "sample_inputs" / "p102_mid_career.json").read_text())
-    hidden = {"ticker": None, "industry": None, "stock_size": None, "confirmed_us_common_stock": None}
-    def credited(**terms):
-        data["current_holdings"] = [{**hidden, "asset_class": "INDEXED_ANNUITY", "current_market_value": 1000,
-                                     "holding_id": "h1", **terms}]
+    def credited(kind="INDEXED_ANNUITY", **terms):
+        data["current_holdings"] = [{**HIDDEN, "asset_class": kind, "current_market_value": 1000, "holding_id": "h1", **terms}]
         data["proposed_options"] = []
         return convert(data)[1][0]["expected_return"]
-    assert credited() == pytest.approx(0.055)                      # defaults: 6% cap, no floor, 100%
-    assert credited(cap_rate=0.04) == pytest.approx(0.04)          # capped
-    assert credited(participation_rate=0.5) == pytest.approx(0.0275)
-    assert credited(floor_rate=0.03, participation_rate=0.1) == pytest.approx(0.03)  # the floor
+    assert credited(**FIA) == pytest.approx(0.055)                                       # 5.5% inside a 2%-10% band
+    assert credited(**{**FIA, "cap_rate": 0.04}) == pytest.approx(0.04)                  # capped
+    assert credited(**{**FIA, "participation_rate": 0.5}) == pytest.approx(0.0275)
+    assert credited(**{**FIA, "floor_rate": 0.03, "participation_rate": 0.1}) == pytest.approx(0.03)  # the floor
+    assert credited("FIXED_ANNUITY", **FA) == pytest.approx(0.04)                        # the guaranteed rate
+    with pytest.raises(ValueError, match="needs"):
+        credited(**{k: v for k, v in FIA.items() if k != "cap_rate"})
+
+
+# ----------------------------- the whiteboard's annuity inputs -----------------------------
+def test_surrender_charge_comes_from_the_schedule_and_the_contract_year():
+    from datetime import date as d
+    from backtest.annuity_terms import contract_year, parse_schedule, surrender_charge
+    assert contract_year("2024-06-30", d(2026, 11, 24)) == 3            # two full years done: year 3
+    assert contract_year("2024-12-31", d(2026, 11, 24)) == 2            # the second anniversary has not come yet
+    assert parse_schedule("7, 6, 5") == [0.07, 0.06, 0.05] and parse_schedule("0") == [0.0] and parse_schedule("") == []
+    year, rate, effective = surrender_charge({**FA, "annuity_issue_date": "2024-06-30"}, d(2026, 11, 24))
+    assert (year, rate) == (3, 0.05) and effective == pytest.approx(0.05 * 0.9)   # 5%, on the part above 10% free
+    assert surrender_charge({**FA, "annuity_issue_date": "2010-01-01"}, d(2026, 11, 24))[1] == 0.0  # past the schedule
+    for bad in ("7, x", "7, 120", "-1"):
+        with pytest.raises(ValueError):
+            parse_schedule(bad)
+    with pytest.raises(ValueError, match="future"):
+        contract_year("2030-01-01", d(2026, 11, 24))
+
+
+def test_selling_an_annuity_pays_its_surrender_charge_in_the_backtest():
+    out = service.analyze(_annuity_case("FIXED_ANNUITY", **FA))
+    assert out["status"] == "ok"
+    note = next(n for n in out["notes"] if n.startswith("Fixed Annuity h1: contract year"))
+    assert "surrender charge 5.0%" in note and "4.50%" in note and "10% free withdrawal" in note
+    pi = next(r for r in out["results"] if r["strategy_type"] == "PI")
+    assert pi["day1_exit_surrender_cost"] == pytest.approx(100000 * 0.05 * 0.9)   # $4,500 on a $100,000 contract
+
+
+def test_an_annuitised_contract_cannot_be_sold_and_the_wrapper_and_payout_amount_are_read():
+    from backtest.runner import _holding
+    with pytest.raises(ValueError, match="annuitised"):
+        service.analyze(_annuity_case("FIXED_ANNUITY", **{**FA, "contract_status": "annuitised"}))
+    kept = _annuity_case("FIXED_ANNUITY", **{**FA, "contract_status": "annuitised"})
+    kept["proposed_options"][0]["holdings"] = [{**HIDDEN, "replaces": "h1", "asset_class": "FIXED_ANNUITY",
+                                                "proposed_value": 100000, **{**FA, "contract_status": "annuitised"}}]
+    assert service.analyze(kept)["status"] == "ok"       # keeping it as it is is fine
+    qualified = _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **{**FA, "annuity_wrapper": "qualified"}}, 1000.0)
+    assert qualified.wrapper == "TRADITIONAL_IRA"
+    assert _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **FA}, 1000.0).wrapper == "TAXABLE_BROKERAGE"
+    amount = {k: v for k, v in FA.items() if k != "payout_rate"}
+    paid = _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **amount, "payout_amount": 6000}, 100000.0)
+    assert paid.payout_rate == pytest.approx(0.06 * 4)    # $6,000 a quarter on $100,000 is 6% a payout, 24% a year
+    with pytest.raises(ValueError, match="payout rate or amount"):
+        _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **amount}, 100000.0)
+
+
+def test_the_after_tax_comparison_charges_the_schedule_and_uses_the_wrapper():
+    from server.compare_intake import convert
+    data = _annuity_case("FIXED_ANNUITY", **{**FA, "annuity_wrapper": "qualified"})
+    spec = convert(data)[1][0]
+    assert spec["account"] == "TRAD_IRA" and spec["surrender_schedule"][:3] == [0.07, 0.06, 0.05]
+    assert spec["free_withdrawal_pct"] == 0.10 and spec["contract_year"] == 3
+    assert service.compare_intake({**data, "compare": {"n_draws": 5}})["overall"]

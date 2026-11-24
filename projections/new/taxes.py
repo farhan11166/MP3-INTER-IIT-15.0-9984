@@ -14,11 +14,63 @@ FED_BRACKETS = {
     "HOH": [(0, .10), (17700, .12), (67450, .22), (105700, .24), (201750, .32), (256200, .35), (640600, .37)],
     "MFS": [(0, .10), (12400, .12), (50400, .22), (105700, .24), (201775, .32), (256225, .35), (384350, .37)],
 }
+# The federal tables are read from the files in data/ when they are there (single, MFJ and HOH brackets; the capital
+# gains limits for all four statuses), so the provided data is the source. Married filing separately has no bracket
+# table in the file and keeps the numbers above. FEDERAL_SOURCE says which was used.
+FEDERAL_FILE = Path(__file__).resolve().parents[2] / "data" / "2026 Tax Brackets and Federal Income Tax Rates  Tax Foundation.xlsx"
+LTCG_FILE = Path(__file__).resolve().parents[2] / "data" / "LTCG Tax Rates 2026.xlsx"
+
+
+def read_federal_files(bracket_path: Path = FEDERAL_FILE, ltcg_path: Path = LTCG_FILE):
+    """({status: [(income above, rate)]}, {status: (0% top, 15% top)}) from the two workbooks. Raises ValueError.
+
+    Brackets come from each row's LOWER limit (a bracket starts one dollar above the previous upper limit), so a typo
+    in an upper limit, such as the 758,700 beside a 768,701 start in the married-filing-jointly column, cannot
+    shift a threshold."""
+    try:
+        return _read_federal_files(bracket_path, ltcg_path)
+    except (IndexError, TypeError, KeyError) as error:  # a reshaped sheet: refuse it, do not misread it
+        raise ValueError(f"the federal tax files are not in the expected layout ({error!r})") from error
+
+
+def _read_federal_files(bracket_path: Path, ltcg_path: Path):
+    import openpyxl
+    sheet = openpyxl.load_workbook(bracket_path, read_only=True, data_only=True).worksheets[0]
+    rows = [r for r in sheet.iter_rows(min_row=4, values_only=True) if isinstance(r[0], (int, float))]
+    if len(rows) != 7 or [round(r[0], 2) for r in rows] != [.10, .12, .22, .24, .32, .35, .37]:
+        raise ValueError(f"{bracket_path.name}: expected the seven 2026 federal rates")
+    brackets = {}
+    for status, column in (("SINGLE", 1), ("MFJ", 3), ("HOH", 5)):
+        lows = [r[column] for r in rows]
+        if any(not isinstance(v, (int, float)) for v in lows) or lows != sorted(lows) or lows[0] != 0:
+            raise ValueError(f"{bracket_path.name}: unreadable lower limits for {status}")
+        brackets[status] = [(0 if i == 0 else int(low) - 1, rate) for i, (low, (rate, *_)) in enumerate(zip(lows, rows))]
+    sheet = openpyxl.load_workbook(ltcg_path, read_only=True, data_only=True).worksheets[0]
+    rows = [r for r in sheet.iter_rows(min_row=1, values_only=True) if isinstance(r[1], (int, float))]
+    if [r[1] for r in rows] != [0, .15, .2]:
+        raise ValueError(f"{ltcg_path.name}: expected the 0%, 15% and 20% capital gains rows")
+    ltcg = {}
+    for status, column in (("SINGLE", 2), ("HOH", 4), ("MFJ", 6), ("MFS", 8)):
+        zero_top, fifteen_top = rows[0][column + 1], rows[1][column + 1]
+        if not (isinstance(zero_top, (int, float)) and isinstance(fifteen_top, (int, float)) and 0 < zero_top < fifteen_top):
+            raise ValueError(f"{ltcg_path.name}: unreadable capital gains limits for {status}")
+        ltcg[status] = (int(zero_top), int(fifteen_top))
+    return brackets, ltcg
+
+
+FEDERAL_SOURCE = "built-in IRS 2026 constants"
 STD_DEDUCTION = {"SINGLE": 16100, "MFJ": 32200, "HOH": 24150, "MFS": 16100}
 EXTRA_DEDUCTION_65 = {"SINGLE": 2050, "HOH": 2050, "MFJ": 1650, "MFS": 1650}  # per person aged 65+
 SENIOR_DEDUCTION = 6000  # per person 65+, tax years 2025-2028, phased out at 6% of MAGI above:
 SENIOR_PHASEOUT = {"SINGLE": 75000, "HOH": 75000, "MFJ": 150000}  # not available to MFS
 LTCG_BREAKS = {"SINGLE": (49450, 545500), "MFJ": (98900, 613700), "HOH": (66200, 579600), "MFS": (49450, 306850)}
+try:  # the provided files win over the built-in numbers above
+    _brackets, _ltcg = read_federal_files()
+    FED_BRACKETS.update(_brackets)
+    LTCG_BREAKS.update(_ltcg)
+    FEDERAL_SOURCE = f"{FEDERAL_FILE.name} and {LTCG_FILE.name}"
+except (ImportError, OSError, ValueError, KeyError):
+    pass  # no openpyxl, or a file is missing or reshaped: keep the built-in numbers
 NIIT_RATE, NIIT_THRESHOLD = 0.038, {"SINGLE": 200000, "HOH": 200000, "MFJ": 250000, "MFS": 125000}  # not indexed
 COLLECTIBLES_MAX = 0.28  # gold and other collectibles
 EARLY_PENALTY, PENALTY_FREE_AGE = 0.10, 60  # 59 1/2 rounded up to whole ages

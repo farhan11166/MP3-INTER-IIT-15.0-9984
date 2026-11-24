@@ -42,9 +42,18 @@ def test_all_personas_file_is_the_five_samples_in_one_list():
 
 
 def test_cost_example_produces_day_one_costs():
+    from server.tax_rates import client_tax_rates, total_gain
     data = json.loads((SAMPLES / "with_cost_details_example.json").read_text(encoding="utf-8"))
     out = service.analyze(data)
-    assert out["results"][1]["total_day1_friction"] == pytest.approx(0.15 * (50000 - 10000) + 0.01 * 50000)
+    rates = client_tax_rates(data["client"], gain=total_gain(data["current_holdings"]))  # the client's federal + state rate
+    assert rates["gain"] > 0.15  # a California single filer earning 145,000 pays more than the old flat 15%
+    assert out["results"][1]["total_day1_friction"] == pytest.approx(
+        rates["gain"] * (50000 - 10000) + 0.01 * 50000, rel=0.01)
+    assert out["notes"][0] == rates["note"] and "CA state tax" in out["notes"][0]
+    # a rate set in the request options still wins, and the notes say it was set there
+    flat = service.analyze({**data, "options": {**data["options"], "gain_tax_rate": 0.15}})
+    assert flat["results"][1]["total_day1_friction"] == pytest.approx(0.15 * (50000 - 10000) + 0.01 * 50000)
+    assert flat["notes"][0] == "The tax rates were set in the request options."
 
 
 def test_sample_ticker_proxies_pass_through_portfolio_engine():

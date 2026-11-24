@@ -5,6 +5,10 @@ verdict()  turns the Monte Carlo of each option into Switch, Keep or Can't tell 
 """
 from __future__ import annotations
 
+from datetime import date
+
+from backtest.annuity_terms import contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
+
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
 # separately); CASH is the interest rate. The same rates as projections/new/sample_input.json, but without its
 # per-scenario inflation: the client's own inflation assumption applies.
@@ -29,7 +33,6 @@ ASSET_MAP = {
     "EQUITY_MUTUAL_FUND": ("MUTUAL_FUND", 0.013), "EQUITY_ETF": ("ETF", 0.013), "TARGET_DATE_FUND": ("MUTUAL_FUND", 0.013),
 }
 BASE_EQUITY_RATE = 0.055  # the Base scenario's equity price rate (see DEFAULT_SCENARIOS)
-FIXED_RATE_TYPES = {"FIXED_ANNUITY": 0.03}  # credited rate when the form gives none
 SWITCH_AT, KEEP_AT = 0.65, 0.35  # share of simulations in which the option ends ahead of the current portfolio
 
 
@@ -51,12 +54,22 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
     asset_type, yield_ = _type(row.get("asset_class"), where)
     spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
             "income_yield": yield_, **_fees(row)}
+    missing = missing_annuity_terms(row)
+    if missing:
+        raise ValueError(f"{where}: {asset_type.replace('_', ' ').title()} needs {', '.join(missing)}. "
+                         "Enter the contract's terms; there are no defaults.")
     if row.get("asset_class") == "INDEXED_ANNUITY":
         # no market path in this engine: credit the Base equity rate through the contract's cap, floor and participation
-        cap, floor, share = (row.get("cap_rate", 0.06), row.get("floor_rate", 0.0), row.get("participation_rate", 1.0))
-        spec["expected_return"] = min(max(float(share) * BASE_EQUITY_RATE, float(floor)), float(cap))
-    elif asset_type in FIXED_RATE_TYPES:
-        spec["expected_return"] = FIXED_RATE_TYPES[asset_type]
+        spec["expected_return"] = min(max(float(row["participation_rate"]) * BASE_EQUITY_RATE, float(row["floor_rate"])),
+                                      float(row["cap_rate"]))
+    elif row.get("asset_class") == "FIXED_ANNUITY":
+        spec["expected_return"] = float(row["fixed_rate"])  # the guaranteed rate
+    if row.get("asset_class") in ("INDEXED_ANNUITY", "FIXED_ANNUITY"):
+        # the contract's own wrapper, surrender schedule, free withdrawal and age: this engine charges the surrender
+        spec["account"] = "TRAD_IRA" if str(row["annuity_wrapper"]).lower() == "qualified" else "TAXABLE"
+        spec["surrender_schedule"] = parse_schedule(row["surrender_schedule"])
+        spec["free_withdrawal_pct"] = float(row["free_withdrawal_pct"])
+        spec["contract_year"] = contract_year(row["annuity_issue_date"], date.today())
     if row.get("account_tax_wrapper"):
         spec["account"] = str(row["account_tax_wrapper"]).upper()
     if row.get("cost_basis") is not None:
@@ -86,6 +99,7 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     rows = payload.get("current_holdings") or []
     if not rows:
         raise ValueError("current_holdings is required")
+    refuse_annuitised_sales(payload)
     current, by_id = [], {}
     for n, row in enumerate(rows, 1):
         hid = row.get("holding_id") or f"h{n}"

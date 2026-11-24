@@ -1,0 +1,78 @@
+"""A client's own income tax rates for the backtest: federal + state, from the data provided in data/.
+
+The backtest's day-one cost of a switch needs two rates: the tax on a capital gain from selling a holding and the tax on
+ordinary income (an IRA conversion, a withdrawal from a traditional account). Instead of one flat rate for everyone these
+come from projections/new/taxes.py, the same rules the after-tax comparison uses:
+
+  federal   the 2026 brackets and the capital gains limits (data/2026 Tax Brackets ... .xlsx, data/LTCG Tax Rates 2026.xlsx),
+            plus the 3.8% net investment income tax above its threshold
+  state     the state's own brackets (data/2026-State-Individual-Income-Tax-Rates-Brackets.xlsx)
+
+Each rate is the extra tax on the slice that the sale adds on top of the client's income, divided by the slice.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+FLAT_GAIN, FLAT_ORDINARY = 0.15, 0.24  # what the backtest used for everyone before; still the fallback
+SLICE = 10_000.0  # the smallest slice measured, when the gain is not known
+
+
+def _taxes():
+    folder = str(Path(__file__).resolve().parent.parent / "projections" / "new")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import taxes  # noqa: E402  (projections/new modules import each other by name)
+    return taxes
+
+
+def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0) -> dict:
+    """{"gain": rate, "ordinary": rate, "note": text} for the client form (filing_status, state_code, incomes, ages).
+
+    `gain` and `ordinary` are the dollars the sale adds (the total unrealised gain, the amount converted or withdrawn);
+    with none given a $10,000 slice is measured. Missing filing status means Single and a missing state means no state
+    tax, and the note says so. If the tax rules cannot be loaded the old flat 15% and 24% are returned, saying so."""
+    form = form or {}
+    try:
+        taxes = _taxes()
+        status = str(form.get("filing_status") or "").upper()
+        assumed = []
+        if status not in taxes.FED_BRACKETS:
+            status = "SINGLE"
+            assumed.append("filing status")
+        state = str(form.get("state_code") or form.get("state") or "").upper()
+        if not state:
+            assumed.append("state")
+        age = int(form.get("current_age") or 50)
+        retired = form.get("retirement_age") is not None and age >= int(form["retirement_age"])
+        raw = (form.get("other_retire_income", form.get("pension")) if retired
+               else form.get("current_earned_income", form.get("earned_income")))
+        if raw is None:  # no income on the form: a rate worked out from zero income would be 0%, so do not guess
+            return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "federal_source": None,
+                    "note": f"Tax rates are the flat {FLAT_GAIN:.0%} on gains and {FLAT_ORDINARY:.0%} on ordinary income "
+                            "because the form gives no income to work the client's own rates from."}
+        income = float(raw)
+        context = taxes.TaxContext(status, state, age, taxes.TAX_YEAR, 1.0)
+        base = taxes.Income(ordinary=income)
+        cost = taxes.total_tax(base, context)
+        gain_slice, ordinary_slice = max(gain, SLICE), max(ordinary, SLICE)
+        gain_tax = taxes.total_tax(base + taxes.Income(ltcg=gain_slice, nii=gain_slice), context) - cost
+        ordinary_tax = taxes.total_tax(base + taxes.Income(ordinary=ordinary_slice), context) - cost
+    except Exception as error:  # a missing openpyxl or workbook, or an unknown state: fall back, and say so
+        return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "federal_source": None,
+                "note": f"Tax rates are the flat {FLAT_GAIN:.0%} on gains and {FLAT_ORDINARY:.0%} on ordinary income "
+                        f"because the federal and state tax data could not be used ({error})."}
+    where = f"{state} state tax" if state else "no state tax"
+    note = (f"Tax rates come from the provided tax data for a {status} filer with {income:,.0f} of income and {where}: "
+            f"{gain_tax / gain_slice:.1%} on capital gains (federal 0/15/20%, plus 3.8% NIIT above its threshold, plus state) "
+            f"and {ordinary_tax / ordinary_slice:.1%} on ordinary income (federal brackets plus state)."
+            + (f" Assumed: {' and '.join(assumed)} (not on the form)." if assumed else ""))
+    return {"gain": gain_tax / gain_slice, "ordinary": ordinary_tax / ordinary_slice, "note": note,
+            "federal_source": taxes.FEDERAL_SOURCE}
+
+
+def total_gain(rows: list[dict]) -> float:
+    """The unrealised gain on the current holdings that give both a value and a cost basis."""
+    return sum(max(0.0, float(r["current_market_value"]) - float(r["cost_basis"])) for r in rows
+               if r.get("current_market_value") is not None and r.get("cost_basis") is not None)

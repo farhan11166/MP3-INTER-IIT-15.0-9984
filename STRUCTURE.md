@@ -394,11 +394,21 @@ bad) in `core/asset_projection.py`. The page's "Bad years per 20" box sets the c
 **Index backtests.** `backtest/providers/annuities/` holds the Dow Jones, Nasdaq Composite and Russell 2000 price
 providers (registered as `DJIA_INDEX`, `NASDAQ_INDEX`, `RUSSELL2000_INDEX`); the S&P 500 stays in `benchmarks`. The
 CI→PI script is `backtest/Annuities/Annuity_backtest.py`, built on the fund script like the T-bill one (price only,
-no contract terms). The app's backtest has an `INDEXED_ANNUITY` provider (`providers/annuities/indexed_annuity.py`,
-`crediting.py`) that credits an index once a year: min(max(participation x index return, floor), cap), flat between
-anniversaries; terms come from `annuity_index`, `cap_rate`, `floor_rate`, `participation_rate` (default S&P 500, 6%,
-0%, 100%); the page shows these four fields on an indexed annuity row (current and proposed). The after-tax comparison credits the Base equity rate through the same cap, floor and participation. The Dow, Nasdaq and Russell series are allowed beside
-total-return holdings (`PRICE_ONLY_ALLOWED` in `backtest/engine.py`) with a note that they are understated by their yield.
+no contract terms). The app's backtest has two annuity providers: `INDEXED_ANNUITY` (`providers/annuities/indexed_annuity.py`,
+`crediting.py`: credits an index once a year, min(max(participation x index return, floor), cap), flat between
+anniversaries) and `FIXED_ANNUITY` (`fixed_annuity.py`: compounds at the guaranteed rate). Annuity terms are
+manual inputs with no defaults, listed in `backtest/annuity_terms.py` (`ANNUITY_REQUIRED`): issue date, tax wrapper
+(qualified or non-qualified), contract status (accumulation or annuitised), accumulation term, surrender schedule,
+free withdrawal, payout rate or amount with its frequency, payout start date, plus the guaranteed rate (FA) or the
+index benchmark, cap, floor and participation (FIA). A row that lacks any is refused. `prepare_rows` turns the
+surrender schedule and issue date into the exit charge a sale today would pay, and refuses a proposal that sells an
+annuitised contract. The after-tax comparison passes the wrapper, schedule, free withdrawal and contract year to
+engine 2. Mutual funds and ETFs carry an expense ratio (a yearly cost) and a CDSC (a one-time charge when sold:
+`exit_surrender_pct` in the backtest, `exit_charge` in the projection, which shows values net of it). The holdings
+dropdown offers mutual fund, ETF, individual stock, money market, corporate bond, other, FA and FIA; index, T-bill,
+bond fund, municipal bond, CD, REIT, crypto, commodity and variable annuity are no longer offered (an older file
+that holds one still opens). The Dow, Nasdaq and Russell series are allowed beside total-return holdings
+(`PRICE_ONLY_ALLOWED` in `backtest/engine.py`) with a note that they are understated by their yield.
 
 **Switch backtest API.** The three CI→PI scripts (funds & ETF, T-bills, annuity indexes) share one engine,
 `backtest/switch.py` (`run_switch` returns data, `report` prints the scripts' tables A-D); each script is a thin
@@ -417,3 +427,15 @@ against the real server (skipped when neither is installed).
 and can disagree; the after-tax comparison takes about 4 seconds per 100 draws per option; growth rates per scenario
 are fixed in `server/compare_intake.py` (no per-holding rate field on the page); the Nasdaq file's 2015-12-31 level
 (5,622.56) differs from the public Composite close (about 5,007), so check its source.
+
+**Income tax: federal + state, from the provided data.** `projections/new/taxes.py` now reads the federal brackets
+(single, married filing jointly, head of household) and the long-term capital gains limits (all four statuses) from
+`data/2026 Tax Brackets and Federal Income Tax Rates  Tax Foundation.xlsx` and `data/LTCG Tax Rates 2026.xlsx`, and
+the state brackets from `data/2026-State-Individual-Income-Tax-Rates-Brackets.xlsx`; `FEDERAL_SOURCE` says whether the
+files or the built-in IRS constants were used (the constants are the fallback, and married filing separately keeps
+them because the file has no table for it). Brackets are built from each row's lower limit, so the typo in the file's
+married-filing-jointly upper limit (758,700) cannot shift a threshold. `server/tax_rates.py` turns a client's filing
+status, state and income into the backtest's two rates (capital gains: federal 0/15/20% plus the 3.8% net investment
+income tax plus state; ordinary income: federal brackets plus state), measured on the actual unrealised gain. They
+replace the flat 15% and 24% in `/api/analyze` and `/api/switch_backtest` unless the request gives a rate; a form with
+no income falls back to the flat rates and says so. The after-tax comparison already used these rules.

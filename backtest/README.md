@@ -6,7 +6,7 @@
 |---|---|
 | `backtest/providers/benchmarks/` | Benchmark histories, including S&P 500. |
 | `backtest/providers/equity/` | Fama–French industries, listed-stock mapping and equity input readers. |
-| `backtest/providers/annuities/` | Dow Jones, Nasdaq Composite and Russell 2000 price indexes (the S&P 500 is the fourth index annuities credit against; its provider is in `benchmarks`), and the `INDEXED_ANNUITY` provider that credits one of them once a year with a cap, floor and participation rate (`crediting.py`). CI→PI script: [Annuities](Annuities/README.md). |
+| `backtest/providers/annuities/` | Dow Jones, Nasdaq Composite and Russell 2000 price indexes (the S&P 500 is the fourth index annuities credit against; its provider is in `benchmarks`), the `INDEXED_ANNUITY` provider that credits one of them once a year with a cap, floor and participation rate (`crediting.py`), and the `FIXED_ANNUITY` provider (guaranteed rate). CI→PI script: [Annuities](Annuities/README.md). |
 | `backtest/providers/rates/` | T-bill yield history. CI→PI script: [TBills](TBills/README.md). |
 | `backtest/providers/funds/` | Mutual fund and ETF share-class histories, holdings proxies and fees. |
 | `backtest/contracts.py`, `backtest/registry.py`, `backtest/workflow.py`, `backtest/engine.py` | Shared interfaces, provider loading, replay and portfolio calculations. |
