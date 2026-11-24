@@ -21,6 +21,7 @@ from .engine import (
     breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
     sortino_ratio, window_performance, years_ago,
 )
+from .annuity_terms import ANNUITY_REQUIRED, PAYOUTS_PER_YEAR, missing_annuity_terms  # noqa: F401  (re-exported)
 from .registry import BACKTEST_DIR, Registry
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
 
@@ -134,6 +135,13 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
                   _number(row, "min_liquidity_buffer"), proposals, _optional_number(row, "max_drawdown_increase"))
 
 
+def _annuity_wrapper(row: Record, asset_class: str, base: Holding) -> str:
+    """A qualified annuity sits in an IRA; a non-qualified one keeps the holding's own account."""
+    if asset_class in ANNUITY_REQUIRED and _text(row, "annuity_wrapper").lower() == "qualified":
+        return "TRADITIONAL_IRA"
+    return _text(row, "account_tax_wrapper", base.wrapper).upper()
+
+
 def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
     asset_class = _text(row, "asset_class", default.asset_class if default else "UNSPECIFIED").upper()
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
@@ -148,11 +156,25 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
         contract_fee = _optional_number(row, "contract_fee")
         if contract_fee is None:
             contract_fee = base.contract_fee
+    if asset_class in ANNUITY_REQUIRED and value > 0 and not (default and asset_class == default.asset_class and not row.get("asset_class")):
+        missing = missing_annuity_terms({**row, "asset_class": asset_class})
+        if missing:
+            raise ValueError(f"{asset_class.replace('_', ' ').title()} {row.get('holding_id') or row.get('replaces') or ''} "
+                             f"needs {', '.join(missing)}. Enter the contract's terms; there are no defaults.".replace("  ", " "))
     basis = _optional_number(row, "cost_basis")
     rate = _optional_number(row, "fixed_rate")
     guaranteed = _flag(row, "is_lifetime_guaranteed", base.guaranteed)
     fixed_rate = base.fixed_rate if rate is None else rate
     payout = _optional_number(row, "payout_rate")
+    frequency = _text(row, "payout_frequency", "annual").lower()
+    if frequency not in PAYOUTS_PER_YEAR:
+        raise ValueError(f"payout_frequency must be one of {sorted(PAYOUTS_PER_YEAR)}")
+    amount = _optional_number(row, "payout_amount")
+    if payout is None and amount is not None and value > 0:
+        payout = amount / value  # a payout given in dollars becomes a rate on the contract value
+    if payout is not None:
+        payout *= PAYOUTS_PER_YEAR[frequency]  # a rate per payout becomes a rate per year
+    term = _optional_number(row, "annuity_term_years")
     yearly_tax = base.distribution_tax_by_year
     if row.get("distribution_tax_by_year") is not None:
         entries = row["distribution_tax_by_year"]
@@ -165,19 +187,21 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     if turnover and yearly_tax:
         raise ValueError("Select one method for distribution taxes to avoid charging them twice")
     return replace(
-        base, value=value, wrapper=_text(row, "account_tax_wrapper", base.wrapper).upper(),
+        base, value=value, wrapper=_annuity_wrapper(row, asset_class, base),
         cost_basis=base.cost_basis if basis is None else basis,
         expense_ratio=_number(row, "expense_ratio", base.expense_ratio),
         advisory_fee=_number(row, "advisory_fee", base.advisory_fee),
         turnover_tax=turnover, distribution_tax_by_year=yearly_tax,
         exit_charge=_number(row, "exit_surrender_pct", base.exit_charge),
-        lockup_years=_number(row, "liquidity_lockup_yrs", base.lockup_years),
+        lockup_years=term if term is not None else _number(row, "liquidity_lockup_yrs", base.lockup_years),
         fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
         payout_rate=base.payout_rate if payout is None else payout,
         expense_in_price=_flag(row, "expense_in_price", base.expense_in_price),
-        annuity_index=_text(row, "annuity_index", base.annuity_index).upper(),
-        cap=_number(row, "cap_rate", base.cap), floor=_number(row, "floor_rate", base.floor),
-        participation=_number(row, "participation_rate", base.participation),
+        annuity_index=(_text(row, "annuity_index", base.annuity_index or "").upper() or None),
+        cap=_optional_number(row, "cap_rate") if _optional_number(row, "cap_rate") is not None else base.cap,
+        floor=_optional_number(row, "floor_rate") if _optional_number(row, "floor_rate") is not None else base.floor,
+        participation=(_optional_number(row, "participation_rate") if _optional_number(row, "participation_rate") is not None
+                       else base.participation),
         mode=_text(row, "mode", base.mode).lower(),
         confirmed_us_common_stock=_flag(row, "confirmed_us_common_stock", base.confirmed_us_common_stock),
         gain_term=_text(row, "gain_term", base.gain_term or "").lower() or None,

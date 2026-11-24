@@ -14,13 +14,6 @@ from backtest.engine import INDEX_IDENTIFIERS
 from .crediting import credited_levels
 
 KIND_OF = {name: kind for kind, name in INDEX_IDENTIFIERS.items()}
-DEFAULT_TERMS = {"index": "SP500", "cap": 0.06, "floor": 0.0, "participation": 1.0}
-
-
-def terms_text(index: str = "SP500", cap: float = 0.06, floor: float = 0.0, participation: float = 1.0) -> str:
-    return f"{index}:{cap}:{floor}:{participation}"
-
-
 def parse_terms(identifier: str) -> dict:
     parts = (identifier or "").split(":")
     try:

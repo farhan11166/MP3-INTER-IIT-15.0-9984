@@ -15,6 +15,8 @@ from backtest.engine import IncompleteHistory, StockTaxRates, backtest_holding
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
 from backtest.workflow import asset_from_data, historical_replay
+from backtest.annuity_terms import prepare_rows as prepare_annuities
+from server.tax_rates import client_tax_rates, total_gain
 from core.inflation import CPI_FILE, DEFAULT_INFLATION
 
 MAX_PROJECTION_YEARS = 50
@@ -132,6 +134,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     if not isinstance(options, dict):
         raise ValueError("options must be an object")
     data = {key: value for key, value in payload.items() if key != "options"}
+    data, annuity_notes = prepare_annuities(data, date.today())  # surrender charges and an annuitised-sale check
     clients = clients_from_data(data)
     if not clients:
         raise ValueError("No client found in the request")
@@ -145,8 +148,11 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     start = requested_start or _default_start(end)
     if requested_end is not None and start >= end:
         raise ValueError("start must be before end")
-    gain = _rate(options, "gain_tax_rate", 0.15)
-    conversion = _rate(options, "conversion_tax_rate", 0.24)
+    form = data.get("client") if isinstance(data.get("client"), dict) else None
+    rates = client_tax_rates(form, gain=total_gain(data.get("current_holdings") or []))  # federal + state, from data/
+    gain = _rate(options, "gain_tax_rate", rates["gain"])
+    conversion = _rate(options, "conversion_tax_rate", rates["ordinary"])
+    set_by_you = "gain_tax_rate" in options or "conversion_tax_rate" in options
     stock_rates = StockTaxRates(*(_rate(options, key, 0.0) if key in options else None
                                   for key in ("stock_short_term_rate", "stock_long_term_rate", "stock_effective_niit")))
     results: list[dict] = []
@@ -171,7 +177,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             raise ValueError(f"{client.persona_id}: {error}") from error
         results.extend(client_results)
         decisions.extend(client_decisions)
-    notes = []
+    notes = ["The tax rates were set in the request options." if set_by_you else rates["note"], *annuity_notes]
     for first, last in sorted({(row["dates"][0], row["dates"][-1]) for row in value_series
                                if row["frequency"] == "monthly"}):
         if (first, last) != (start, end):
@@ -197,10 +203,14 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
                  for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
                  for h in (sleeve.current, sleeve.proposed) if h.asset_class == "INDEXED_ANNUITY" and h.value > 0}
     for index, cap, floor, participation in sorted(annuities):
-        notes.append(f"Indexed annuity: credited once a year on the {index} price index, at {participation:.0%} of the "
+        notes.append(f"Fixed index annuity: credited once a year on the {index} price index, at {participation:.0%} of the "
                      f"index return, never below {floor:.1%} and never above {cap:.1%}; the value stays flat between "
-                     "anniversaries and the contract starts on the first date of the replay. Terms that the form does "
-                     "not give default to a 6% cap, 0% floor and 100% participation.")
+                     "anniversaries and the contract starts on the first date of the replay. These are the terms you entered.")
+    fixed = {h.fixed_rate for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
+             for h in (sleeve.current, sleeve.proposed) if h.asset_class == "FIXED_ANNUITY" and h.value > 0}
+    for rate in sorted(fixed):
+        notes.append(f"Fixed annuity: the value compounds at its guaranteed {rate:.2%} a year from the first date of the "
+                     "replay. A replay longer than the contract term assumes the contract is renewed at the same rate.")
     if any(row["reason"] == "industry_proxy_history" for row in decisions):
         notes.append("The decision rule requires actual stock returns to approve a stock transition.")
     if any(row["reason"] == "fund_proxy_history" for row in decisions):
@@ -253,7 +263,7 @@ def project(payload: dict) -> dict:
     if not isinstance(asset_type, str) or _projection_type(asset_type).upper() not in ASSET_MODELS:
         raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
-    for key in ("amount", "years", "expense_ratio", "advisory_fee"):
+    for key in ("amount", "years", "expense_ratio", "advisory_fee", "exit_charge"):
         if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))):
             raise ValueError(f"{key} must be a number")
     years = int(number("years", 20))
@@ -277,6 +287,7 @@ def project(payload: dict) -> dict:
         _projection_type(asset_type), float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
         n_paths=int(number("n_paths", 1000)), inflation=float(inflation), cpi_path=data_dir / CPI_FILE,
         expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
+        exit_charge=float(number("exit_charge", 0.0)),
         assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
         industry=_choice(payload, "industry"), size=_choice(payload, "size"),
         bad_range=(float(bad_range[0]), float(bad_range[1])), bad_prob=float(bad_prob), n_early_bad=int(n_early))
@@ -403,7 +414,7 @@ def _holdings(raw, where: str) -> list[dict]:
             raise ValueError(f"{where}: every holding needs an asset_type")
         entry = {"asset_type": _projection_type(item["asset_type"]), "page_type": item["asset_type"].upper(),
                  "amount": _number(item, "amount", 0, 0, 1e13)}
-        for key in ("expense_ratio", "advisory_fee"):
+        for key in ("expense_ratio", "advisory_fee", "exit_charge"):
             if key in item:
                 entry[key] = _number(item, key, 0, 0, 0.99)
         if isinstance(item.get("assumptions"), dict):
@@ -570,11 +581,17 @@ def switch_backtest(payload: dict, assets: str = "all") -> dict:
     if not isinstance(scenario, str):
         raise ValueError("scenario must be a scenario name")
     data = {key: value for key, value in payload.items() if key not in ("backtest", "options")}
+    rows = data.get("current_holdings") or data.get("current_portfolio") or []
+    rates = client_tax_rates(data.get("client"), gain=total_gain(
+        [{"current_market_value": r.get("current_market_value", r.get("value")), "cost_basis": r.get("cost_basis")} for r in rows]))
     out = switch.run_switch(data, assets=SWITCH_ASSETS[assets], start=start, end=end, scenario=scenario,
-                            income_tax=_rate(settings, "income_tax", 0.24), gain_tax=_rate(settings, "gain_tax", 0.15),
+                            income_tax=_rate(settings, "income_tax", rates["ordinary"]),
+                            gain_tax=_rate(settings, "gain_tax", rates["gain"]),
                             tickers={k: v.strip() for k, v in tickers.items()})
     out["assets"] = assets
-    out["notes"] = ["Mutual funds and ETFs grow with their SEC-reported total returns (yearly: prospectus "
+    out["notes"] = ["The cash-out tax rates were set in the request." if ("income_tax" in settings or "gain_tax" in settings)
+                    else rates["note"],
+                    "Mutual funds and ETFs grow with their SEC-reported total returns (yearly: prospectus "
                     "calendar-year returns; monthly: Form N-PORT, from late 2019).",
                     "Index holdings grow with month-end PRICE levels: dividends are not included, so each index "
                     "return is understated by its yield. Annuity caps, floors and participation are not applied.",

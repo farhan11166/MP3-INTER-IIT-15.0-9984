@@ -39,18 +39,49 @@ An unfinished last month is dropped. The app uses the same providers for its own
   fees. The app's backtest (`/api/analyze`) does apply them to an `INDEXED_ANNUITY` holding, see below.
 - Other holdings (bonds, cash, real estate) grow at the projection's scenario rate, as in the fund script.
 
-## Indexed annuity: cap, floor and participation (in the app's backtest)
+## Annuities: fixed (FA) and fixed index (FIA), all terms typed in
 
-An `INDEXED_ANNUITY` holding is credited once a year, on the contract anniversary (the first date of the replay):
+The project covers two annuity types. Annuities have no central database, so every term is **entered by the
+advisor from the contract; there are no defaults**. A row missing any term is refused with a message that names
+what is missing (the page marks the fields required). Terms are listed in `backtest/annuity_terms.py`.
+
+| Field | FA | FIA | Meaning and use |
+|---|---|---|---|
+| `annuity_issue_date` | yes | yes | sets the contract year today, which picks the surrender charge |
+| `annuity_wrapper` | yes | yes | `non_qualified` or `qualified` (a qualified annuity is held in an IRA) |
+| `contract_status` | yes | yes | `accumulation` or `annuitised`; an annuitised contract is paying out and cannot be sold or reduced |
+| `annuity_term_years` | yes | yes | accumulation term; the money is locked for it |
+| `surrender_schedule` | yes | yes | charge for contract year 1, 2, 3, ... in percent, typed like `7, 6, 5, 4, 3, 2, 1` (enter `0` if none) |
+| `free_withdrawal_pct` | yes | yes | share of the contract that can leave free of the surrender charge |
+| `payout_rate` or `payout_amount`, `payout_frequency` | yes | yes | what it pays per payout once annuitised (a rate on the premium, or dollars) |
+| `payout_start_date` | yes | yes | when payouts begin (stored; not yet used to time the income) |
+| `fixed_rate` | yes | | guaranteed rate of compounding |
+| `annuity_index`, `cap_rate`, `floor_rate`, `participation_rate` | | yes | index benchmark (SP500, DJIA, NASDAQ, RUSSELL2000), credit cap, guaranteed minimum, share of the index return |
+
+**Surrender charge.** A sale today pays the schedule entry for the current contract year on the part of the contract
+above the free withdrawal, for example year 3 at 5% with 10% free is 4.5% of the contract. The backtest charges it
+on day one when the contract is sold (`day1_exit_surrender_cost`) and says so in its notes; the after-tax comparison
+charges it through its own surrender logic.
+
+**Credit rate and payout rate are different things.** The guaranteed rate (FA) or index credit (FIA) is how the
+premium compounds during the term. The payout rate is what the annuity pays out after it is annuitized. The
+payout rate is entered per payout, so 3% quarterly counts as 12% of the premium a year
+(`payout_rate x payouts per year`); it feeds the guaranteed-income part of the retirement check.
+
+**FIA credit** (once a year, on the contract anniversary, the first date of the replay):
 
 ```
 credited = min( max( participation x index price return over the year, floor ), cap )
 ```
 
-The value is multiplied by (1 + credited) on each anniversary and stays flat in between (`providers/annuities/crediting.py`).
-Fees (contract fee, advisory fee) are charged by the backtest engine on top. The intake row takes
-`annuity_index` (SP500, DJIA, NASDAQ or RUSSELL2000), `cap_rate`, `floor_rate` and `participation_rate`; when a
-row gives none of them the terms are the S&P 500 with a 6% cap, 0% floor and 100% participation, and the analysis
-says so in its notes. On the page, an indexed annuity row shows four fields (index, cap, floor, participation) and a proposal row keeps its own; an imported JSON or CSV can carry them too.
+The value is multiplied by (1 + credited) on each anniversary and stays flat in between
+(`providers/annuities/crediting.py`). Example, 10% cap, 2% floor, 100% participation: an index year of +30%
+credits 10%, +5% credits 5%, and -20% credits 2%.
 
-Example, 6% cap, 0% floor, 100% participation: an index year of +30% credits 6%, +4% credits 4%, -20% credits 0%.
+**FA** compounds at the guaranteed rate every month (`providers/annuities/fixed_annuity.py`, no market data). A
+replay longer than the term assumes the contract renews at the same terms. Fees (contract fee, advisory fee) are
+charged by the backtest engine on top of both.
+
+Not covered: the payout stream itself (only the payout rate in the retirement check), surrender charge schedules,
+and the variable annuity (it is listed on the page without a backtest). The after-tax comparison credits an FIA
+with the Base equity rate (5.5%) through its cap, floor and participation, and an FA with its guaranteed rate.

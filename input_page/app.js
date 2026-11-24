@@ -33,19 +33,23 @@ const incomeFields = [
   ['inflation_assumption', 'Inflation assumption (% / year)', 'percent']
 ];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
+// What the holdings dropdown offers. Mutual funds and ETFs carry an expense ratio and a CDSC; annuities are fixed (FA)
+// and fixed index (FIA) only.
 const SUPPORTED_ASSETS = [
-  ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
-  ['RUSSELL2000_INDEX', 'Russell 2000 (US small cap) index'], ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
-  ['TREASURY', 'US Treasury / T-bill'], ['MONEY_MARKET', 'Money market / cash'],
-  ['INDEXED_ANNUITY', 'Indexed annuity (cap, floor, participation)']
+  ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
+  ['MONEY_MARKET', 'Money market / cash'],
+  ['FIXED_ANNUITY', 'Fixed annuity (FA)'], ['INDEXED_ANNUITY', 'Fixed index annuity (FIA)']
 ];
-const LATER_ASSETS = [
-  ['BOND_FUND', 'Bond mutual fund / ETF'], ['CORPORATE_BOND', 'Corporate bond'], ['MUNICIPAL_BOND', 'Municipal bond'],
-  ['FIXED_ANNUITY', 'Fixed annuity'], ['VARIABLE_ANNUITY', 'Variable annuity'],
-  ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'], ['CRYPTO', 'Crypto'],
-  ['GOLD_COMMODITIES', 'Gold / commodities'], ['OTHER', 'Other']
-];
+const LATER_ASSETS = [['CORPORATE_BOND', 'Corporate bond'], ['OTHER', 'Other']];
 const ASSET_TYPES = [...SUPPORTED_ASSETS, ...LATER_ASSETS.map(([code, text]) => [code, text + ' (no history source yet)'])];
+// No longer offered, but an older file that holds one still opens, shown with this label.
+const REMOVED_ASSETS = [
+  ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
+  ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['TREASURY', 'US Treasury / T-bill'], ['BOND_FUND', 'Bond mutual fund / ETF'],
+  ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'],
+  ['CRYPTO', 'Crypto'], ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity']
+].map(([code, text]) => [code, text + ' (no longer offered)']);
+const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
 const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND' }; // older sessions and files
 const assetCode = code => LEGACY_ASSETS[code] || code;
 const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF']);
@@ -56,15 +60,44 @@ const selectChoices = {
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
   industry: [['', 'Select industry']], // filled from /api/industries
   stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']],
-  annuityindex: [['', 'S&P 500 (default)'], ['SP500', 'S&P 500'], ['DJIA', 'Dow Jones'], ['NASDAQ', 'Nasdaq Composite'], ['RUSSELL2000', 'Russell 2000']]
+  annuityindex: [['', 'Select index'], ['SP500', 'S&P 500'], ['DJIA', 'Dow Jones'], ['NASDAQ', 'Nasdaq Composite'], ['RUSSELL2000', 'Russell 2000']],
+  payoutfrequency: [['', 'Select frequency'], ['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['semiannual', 'Twice a year'], ['annual', 'Yearly']],
+  annuitywrapper: [['', 'Select'], ['non_qualified', 'Non-qualified'], ['qualified', 'Qualified (held in an IRA)']],
+  contractstatus: [['', 'Select'], ['accumulation', 'Accumulation (not paying out yet)'], ['annuitised', 'Annuitised (paying out)']]
 };
-// Indexed annuity terms: credited once a year as min(max(participation x index return, floor), cap).
-const ANNUITY_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate'];
-const annuityFields = [
-  ['annuity_index', 'Index the annuity credits', 'annuityindex'],
-  ['cap_rate', 'Cap: most it credits a year (%, default 6)', 'percent', false, 'any'],
-  ['floor_rate', 'Floor: least it credits a year (%, default 0)', 'percent', false, 'any'],
-  ['participation_rate', 'Participation: share of the index return (%, default 100)', 'percent', false, 'any']
+// Contract terms, all typed in (no defaults). They appear, and are required, only for the asset types that carry them.
+//   Mutual fund and ETF: the expense ratio (a yearly cost) and the CDSC (a one-time charge when sold).
+//   Annuity, FA and FIA: issue date, tax wrapper, contract status, accumulation term, surrender schedule, free
+//     withdrawal, payout rate (or amount) with its frequency, payout start date.
+//   FA only: the guaranteed rate of compounding.  FIA only: index benchmark, cap, floor, participation rate.
+// A FIA credits once a year min(max(participation x index return, floor), cap); an FA compounds at its guaranteed rate.
+// The payout rate is a separate thing: what the contract pays out per payout once it is annuitised.
+const FUND_FIELDS = ['expense_ratio', 'exit_surrender_pct'];
+const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_status', 'annuity_term_years', 'surrender_schedule',
+  'free_withdrawal_pct', 'payout_rate', 'payout_amount', 'payout_frequency', 'payout_start_date'];
+const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON];
+const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON];
+const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
+const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
+const OPTIONAL_TERMS = new Set(['payout_amount']); // never required on its own: the payout rate OR the amount is
+const contractFields = [
+  ['expense_ratio', 'Expense ratio (% a year)', 'percent', false, 'any'],
+  ['exit_surrender_pct', 'CDSC: one-time charge when sold (%)', 'percent', false, 'any'],
+  ['annuity_index', 'Index benchmark', 'annuityindex'],
+  ['fixed_rate', 'Guaranteed rate of compounding (% a year)', 'percent', false, 'any'],
+  ['cap_rate', 'Cap: most it credits in a year (%)', 'percent', false, 'any'],
+  ['floor_rate', 'Floor: guaranteed minimum in a year (%)', 'percent', false, 'any'],
+  ['participation_rate', 'Participation rate: share of the index return (%)', 'percent', false, 'any'],
+  ['annuity_issue_date', 'Issue date', 'date'],
+  ['annuity_wrapper', 'Tax wrapper', 'annuitywrapper'],
+  ['contract_status', 'Contract status', 'contractstatus'],
+  ['annuity_term_years', 'Accumulation term (years)', 'years', false, '1'],
+  ['surrender_schedule', 'Surrender schedule: % for contract year 1, 2, 3, … (enter 0 if none)', 'schedule'],
+  ['free_withdrawal_pct', 'Free withdrawal (% of the contract a year)', 'percent', false, 'any'],
+  ['payout_rate', 'Payout rate once annuitised (% of the premium per payout)', 'percent', false, 'any'],
+  ['payout_amount', 'or payout amount ($ per payout)', 'money', false, 'any'],
+  ['payout_frequency', 'Payout frequency', 'payoutfrequency'],
+  ['payout_start_date', 'Payout start date', 'date']
 ];
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
@@ -74,7 +107,7 @@ const holdingFields = [
   ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
   ['advisory_fee', 'Advisory fee (% / year)', 'percent', false, 'any'],
-  ...annuityFields,
+  ...contractFields,
   ['holding_id', 'Holding ID (assigned automatically)', 'id']
 ];
 const proposedFields = [
@@ -85,7 +118,7 @@ const proposedFields = [
   ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
   ['advisory_fee', 'Advisory fee (% / year)', 'percent', false, 'any'],
-  ...annuityFields,
+  ...contractFields,
   ['replaces', 'Replaces current holding', 'id']
 ];
 
@@ -183,13 +216,24 @@ function importedValue(type, raw, notes) {
 }
 
 function annuityImport(asset, entry, notes) {
-  const indexed = asset === 'INDEXED_ANNUITY';
+  const shown = CONTRACT_KINDS[asset] || [];
+  const choice = (name, key, fix = value => value) => {
+    const value = fix(String(entry[name] ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_'));
+    return shown.includes(name) && selectChoices[key].some(([option]) => option && option.toLowerCase() === value) ? value : '';
+  };
+  const take = (name, type) => (shown.includes(name) ? importedValue(type, entry[name], notes) : '');
   const index = String(entry.annuity_index ?? '').trim().toUpperCase();
   return {
-    annuity_index: indexed && selectChoices.annuityindex.some(([value]) => value && value === index) ? index : '',
-    cap_rate: indexed ? importedValue('percent', entry.cap_rate, notes) : '',
-    floor_rate: indexed ? importedValue('percent', entry.floor_rate, notes) : '',
-    participation_rate: indexed ? importedValue('percent', entry.participation_rate, notes) : ''
+    expense_ratio: take('expense_ratio', 'percent'), exit_surrender_pct: take('exit_surrender_pct', 'percent'),
+    annuity_index: shown.includes('annuity_index') && selectChoices.annuityindex.some(([value]) => value && value === index) ? index : '',
+    fixed_rate: take('fixed_rate', 'percent'), cap_rate: take('cap_rate', 'percent'), floor_rate: take('floor_rate', 'percent'),
+    participation_rate: take('participation_rate', 'percent'), annuity_term_years: take('annuity_term_years', 'text'),
+    annuity_issue_date: take('annuity_issue_date', 'text'), payout_start_date: take('payout_start_date', 'text'),
+    annuity_wrapper: choice('annuity_wrapper', 'annuitywrapper', value => value.replace('non_qualified', 'non_qualified').replace('nonqualified', 'non_qualified')),
+    contract_status: choice('contract_status', 'contractstatus', value => value.replace('annuitized', 'annuitised')),
+    surrender_schedule: take('surrender_schedule', 'text'), free_withdrawal_pct: take('free_withdrawal_pct', 'percent'),
+    payout_rate: take('payout_rate', 'percent'), payout_amount: take('payout_amount', 'text'),
+    payout_frequency: choice('payout_frequency', 'payoutfrequency')
   };
 }
 
@@ -200,7 +244,7 @@ function draftFromGroup(group, notes) {
   });
   const entries = group.holdings.map(entry => {
     const asset = assetCode(String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_'));
-    const known = ASSET_TYPES.some(([code]) => code === asset);
+    const known = KNOWN_ASSETS.some(([code]) => code === asset);
     if (!known) notes.untyped += 1;
     return {
       holding_id: String(entry.holding_id ?? '').trim(),
@@ -221,7 +265,7 @@ function draftFromGroup(group, notes) {
       const asset = assetCode(String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_'));
       return {
         replaces: String(entry.replaces ?? '').trim(),
-        asset_class: ASSET_TYPES.some(([code]) => code === asset) ? asset : '',
+        asset_class: KNOWN_ASSETS.some(([code]) => code === asset) ? asset : '',
         ticker: TICKER_KINDS.has(asset) ? String(entry.ticker ?? '').trim() : '',
         confirmed_us_common_stock: asset === 'INDIVIDUAL_STOCK' ? String(entry.confirmed_us_common_stock ?? '').trim().toLowerCase() : '',
         industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
@@ -605,6 +649,10 @@ function fanSeries(projection, basis, extra) {
 
 function withProjectionInputs(request, holding) {
   if (holding.advisory_fee != null) request.advisory_fee = holding.advisory_fee;
+  if (['MUTUAL_FUND', 'ETF'].includes(holding.asset_class)) {
+    if (holding.expense_ratio != null) request.expense_ratio = holding.expense_ratio;
+    if (holding.exit_surrender_pct != null) request.exit_charge = holding.exit_surrender_pct;  // CDSC: one-time
+  }
   if (holding.asset_class === 'INDEXED_ANNUITY') {
     const terms = {};
     if (holding.cap_rate != null) terms.cap = holding.cap_rate;
@@ -612,6 +660,7 @@ function withProjectionInputs(request, holding) {
     if (holding.participation_rate != null) terms.participation = holding.participation_rate;
     if (Object.keys(terms).length) request.assumptions = terms;
   }
+  if (holding.asset_class === 'FIXED_ANNUITY' && holding.fixed_rate != null) request.assumptions = { median_cagr: holding.fixed_rate };
   if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
   if (holding.ticker) request.ticker = holding.ticker;
   if (holding.industry) request.industry = holding.industry;
@@ -1177,7 +1226,9 @@ function createField([key, labelText, type, required = false, step]) {
   input.dataset.type = type;
   if (input.tagName === 'SELECT') {
     selectChoices[type].forEach(([value, text]) => input.add(new Option(text, value)));
-  } else if (type === 'text' || type === 'agelist' || type === 'id' || type === 'ticker') {
+  } else if (type === 'date') {
+    input.type = 'date';
+  } else if (type === 'text' || type === 'agelist' || type === 'id' || type === 'ticker' || type === 'schedule') {
     input.type = 'text';
     input.maxLength = type === 'ticker' ? 20 : 160;
     if (type === 'ticker') {
@@ -1191,10 +1242,11 @@ function createField([key, labelText, type, required = false, step]) {
     }
     if (type === 'id') input.readOnly = true;
     if (type === 'agelist') input.placeholder = 'e.g. 60, 70, 80, 90';
+    if (type === 'schedule') input.placeholder = 'e.g. 7, 6, 5, 4, 3, 2, 1';
   } else {
     input.type = 'number';
-    input.min = type === 'score' ? '1' : type === 'age' ? '18' : '0';
-    input.max = type === 'age' ? '120' : type === 'score' ? '10' : type === 'percent' ? '100' : '1000000000000';
+    input.min = type === 'score' || type === 'years' ? '1' : type === 'age' ? '18' : '0';
+    input.max = type === 'age' ? '120' : type === 'score' ? '10' : type === 'years' ? '100' : type === 'percent' ? '100' : '1000000000000';
     input.step = step ?? (['age', 'score'].includes(type) ? '1' : '0.01');
   }
   label.append(input);
@@ -1208,7 +1260,7 @@ addFields(document.querySelector('#identity'), clientFields);
 addFields(document.querySelector('#income'), incomeFields);
 
 function assetLabel(value) {
-  const match = ASSET_TYPES.find(([code]) => code === value);
+  const match = KNOWN_ASSETS.find(([code]) => code === value);
   return match ? match[1] : '';
 }
 
@@ -1288,6 +1340,20 @@ postJson('/api/industries', {}).then(data => {
   });
 }).catch(() => { /* backend not running: the industry list stays empty until the page is reloaded */ });
 
+// The terms are required while the holding is kept or bought; a proposed row that sells it (amount 0) needs none.
+// The payout needs a rate or an amount, so each stops being required once the other is typed.
+function syncContractRequired(fields) {
+  const get = name => fields.querySelector('[name="' + name + '"]');
+  const shown = CONTRACT_KINDS[get('asset_class').value] || [];
+  const amount = get('proposed_value');
+  const kept = !amount || Number(amount.value || 0) > 0;
+  CONTRACT_FIELDS.forEach(name => { get(name).required = shown.includes(name) && kept && !OPTIONAL_TERMS.has(name); });
+  if (shown.includes('payout_rate')) {
+    const hasAmount = get('payout_amount').value.trim() !== '';
+    get('payout_rate').required = kept && !hasAmount;
+  }
+}
+
 function syncTicker(fields) {
   const get = name => fields.querySelector('[name="' + name + '"]');
   const box = name => get(name).closest('label');
@@ -1298,10 +1364,12 @@ function syncTicker(fields) {
   const note = box('ticker').querySelector('.ticker-note');
   const kind = get('asset_class').value;
   box('ticker').hidden = !TICKER_KINDS.has(kind);
-  ANNUITY_FIELDS.forEach(name => {
-    box(name).hidden = kind !== 'INDEXED_ANNUITY';
-    if (kind !== 'INDEXED_ANNUITY') get(name).value = '';
+  const annuity = CONTRACT_KINDS[kind] || [];  // the contract's terms: shown only for the types that carry them
+  CONTRACT_FIELDS.forEach(name => {
+    box(name).hidden = !annuity.includes(name);
+    if (!annuity.includes(name)) get(name).value = '';
   });
+  syncContractRequired(fields);
   // industry, company size and the stock confirmation depend on what the ticker lookup says
   box('industry').hidden = box('stock_size').hidden = box('confirmed_us_common_stock').hidden = true;
   if (kind !== 'INDIVIDUAL_STOCK') {
@@ -1331,6 +1399,9 @@ function syncTicker(fields) {
 }
 
 function wireTicker(fields) {
+  const amount = fields.querySelector('[name="proposed_value"]');
+  if (amount) amount.addEventListener('input', () => syncContractRequired(fields));
+  fields.querySelector('[name="payout_amount"]').addEventListener('input', () => syncContractRequired(fields));
   fields.querySelector('[name="asset_class"]').addEventListener('change', () => syncTicker(fields));
   fields.querySelector('[name="ticker"]').addEventListener('change', () => { syncTicker(fields); changed(); });
   fields.querySelector('[name="industry"]').addEventListener('change', () => syncTicker(fields));
@@ -1388,7 +1459,7 @@ function currentById() {
       industry: section.querySelector('[name="industry"]').value,
       stock_size: section.querySelector('[name="stock_size"]').value,
       advisory_fee: section.querySelector('[name="advisory_fee"]').value,
-      ...Object.fromEntries(ANNUITY_FIELDS.map(name => [name, section.querySelector('[name="' + name + '"]').value])),
+      ...Object.fromEntries(CONTRACT_FIELDS.map(name => [name, section.querySelector('[name="' + name + '"]').value])),
       value: amount
     });
   });
@@ -1523,7 +1594,7 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   addFields(fields, proposedFields);
   row.append(heading, fields);
   container.append(row);
-  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'advisory_fee', ...ANNUITY_FIELDS, 'proposed_value', 'replaces'].forEach(name => {
+  ['asset_class', 'ticker', 'confirmed_us_common_stock', 'industry', 'stock_size', 'advisory_fee', ...CONTRACT_FIELDS, 'proposed_value', 'replaces'].forEach(name => {
     if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
   wireTicker(fields);
@@ -1552,7 +1623,7 @@ function syncProposed() {
         setField(row.querySelector('[name="industry"]'), current.get(id).industry);
         row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
         row.querySelector('[name="advisory_fee"]').value = current.get(id).advisory_fee;
-        ANNUITY_FIELDS.forEach(name => { setField(row.querySelector('[name="' + name + '"]'), current.get(id)[name]); });
+        CONTRACT_FIELDS.forEach(name => { setField(row.querySelector('[name="' + name + '"]'), current.get(id)[name]); });
         row.querySelector('[name="proposed_value"]').value = current.get(id).value;
         syncTicker(row.querySelector('.fields'));
       }
@@ -1561,7 +1632,7 @@ function syncProposed() {
       if (!kept.has(id)) addProposed(container, {
         replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, confirmed_us_common_stock: entry.confirmed,
         industry: entry.industry, stock_size: entry.stock_size, advisory_fee: entry.advisory_fee,
-        ...Object.fromEntries(ANNUITY_FIELDS.map(name => [name, entry[name]])), proposed_value: entry.value
+        ...Object.fromEntries(CONTRACT_FIELDS.map(name => [name, entry[name]])), proposed_value: entry.value
       }, { pristine: true });
     });
     Array.from(container.children).forEach(refreshProposedTitle);

@@ -55,10 +55,10 @@ class Holding:
     gain_term: str | None = None
     purchase_date: str | None = None
     distribution_tax_by_year: tuple[tuple[int, float], ...] = ()
-    annuity_index: str = "SP500"  # indexed annuity: the index it credits (SP500, DJIA, NASDAQ, RUSSELL2000)
-    cap: float = 0.06  # indexed annuity: highest credited rate per contract year
-    floor: float = 0.0  # indexed annuity: lowest credited rate per contract year
-    participation: float = 1.0  # indexed annuity: share of the index return credited
+    annuity_index: str | None = None  # indexed annuity: the index it credits (SP500, DJIA, NASDAQ, RUSSELL2000)
+    cap: float | None = None  # indexed annuity: highest credited rate per contract year
+    floor: float | None = None  # indexed annuity: lowest credited rate per contract year
+    participation: float | None = None  # indexed annuity: share of the index return credited
 
     @property
     def asset(self) -> AssetRequest:
@@ -67,8 +67,10 @@ class Holding:
                 return AssetRequest("FF49_INDUSTRY", self.industry)
             mode = "industry_proxy" if self.mode == "observed" else self.mode
             return AssetRequest("LISTED_EQUITY", self.ticker or "", mode, self.confirmed_us_common_stock)
-        if self.asset_class == "INDEXED_ANNUITY":
+        if self.asset_class == "INDEXED_ANNUITY":  # the terms come from the contract; there are no defaults
             return AssetRequest("INDEXED_ANNUITY", f"{self.annuity_index}:{self.cap}:{self.floor}:{self.participation}")
+        if self.asset_class == "FIXED_ANNUITY":
+            return AssetRequest("FIXED_ANNUITY", f"FIXED:{self.fixed_rate}")
         identifier = self.ticker or INDEX_IDENTIFIERS.get(self.asset_class, "")
         return AssetRequest(self.asset_class, identifier, self.mode, self.confirmed_us_common_stock)
 

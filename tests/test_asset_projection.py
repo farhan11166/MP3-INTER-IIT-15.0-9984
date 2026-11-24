@@ -433,3 +433,23 @@ def test_bad_year_size_can_be_anything_between_one_percent_and_total_loss():
     for bad in ((-1.0, -0.1), (0.0, -0.1), (-0.3, 0.1)):
         with pytest.raises(ValueError):
             build_bad_years_market(HIST, 10, n_paths=20, bad_range=bad)
+
+
+def test_exit_charge_is_a_one_time_deduction_and_expense_ratio_is_yearly():
+    m = build_fixed_market(NOISY, 10)
+    plain = project(m, "EQUITY_MUTUAL_FUND", 1000)
+    cdsc = project(m, "EQUITY_MUTUAL_FUND", 1000, exit_charge=0.05)
+    assert cdsc.paths[0, 0] == 1000                                          # nothing is deducted at the start
+    for year in (1, 5, 10):
+        assert cdsc.paths[0, year] == pytest.approx(plain.paths[0, year] * 0.95)  # the same 5%, taken once
+    assert any("one-time exit charge (CDSC) of 5.00%" in note for note in cdsc.notes)
+    er = project(m, "EQUITY_MUTUAL_FUND", 1000, expense_ratio=0.01)
+    assert er.paths[0, 10] == pytest.approx(plain.paths[0, 10] * 0.99 ** 10)  # the expense ratio compounds yearly
+    with pytest.raises(ValueError, match="exit_charge"):
+        project(m, "EQUITY_MUTUAL_FUND", 1000, exit_charge=1.0)
+    total, parts = project_portfolio(m, [{"asset_type": "EQUITY_ETF", "amount": 1000, "exit_charge": 0.02}])
+    assert parts[0].paths[0, 3] == pytest.approx(project(m, "EQUITY_ETF", 1000).paths[0, 3] * 0.98)
+    from server import service
+    base = {"asset_type": "EQUITY_ETF", "amount": 1000, "years": 5, "n_paths": 100}
+    median = lambda out: next(r for r in out["table"] if r["method"] == "fixed_base")["median_y5"]  # noqa: E731
+    assert median(service.project({**base, "exit_charge": 0.03})) == pytest.approx(median(service.project(base)) * 0.97)

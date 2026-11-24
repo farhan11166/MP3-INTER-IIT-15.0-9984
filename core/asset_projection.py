@@ -577,8 +577,11 @@ def _stock_proxy(ticker: str | None, industry: str | None = None, size: str | No
 def project(market: Market, asset_type: str, amount: float, *, expense_ratio: float = 0.0,
             advisory_fee: float = 0.0, inflation: float = DEFAULT_INFLATION,
             assumptions: dict | None = None, ticker: str | None = None, industry: str | None = None,
-            size: str | None = None) -> ProjectionResult:
+            size: str | None = None, exit_charge: float = 0.0) -> ProjectionResult:
     """Project one holding. Fees (expense ratio, advisory fee, contract fee) reduce growth yearly.
+
+    `exit_charge` is a one-time deduction (a fund's CDSC): every projected value after the start is shown net of it,
+    that is, what the client would receive if the holding were sold then. It is taken once, not every year.
 
     An INDIVIDUAL_STOCK with a `ticker` (or an `industry` the advisor picked, which wins) is projected through its
     Fama-French industry (core/stock_proxy); `size` (large/mid/small) sets the concentration volatility. If the
@@ -588,6 +591,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         raise ValueError("amount must be a finite, non-negative number")
     if not 0 <= expense_ratio < 1 or not 0 <= advisory_fee < 1:
         raise ValueError("fees must be decimal rates between 0 and 1, e.g. 0.0075")
+    if not 0 <= exit_charge < 1:
+        raise ValueError("exit_charge must be a decimal rate between 0 and 1, e.g. 0.05")
     if inflation <= -1:
         raise ValueError("inflation must be greater than -100%")
     key = asset_type.upper()
@@ -718,7 +723,13 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         notes.append(f"floor {model.floor:.1%}, cap {model.cap:.1%}, participation {model.participation:.0%}")
     if total_fee:
         notes.append(f"fees {total_fee:.2%} a year")
-    return ProjectionResult(key, float(amount), amount * growth * fee_growth, inflation,
+    paths = amount * growth * fee_growth
+    if exit_charge:
+        paths = paths.copy()
+        paths[:, 1:] *= 1 - exit_charge  # one-time, not compounded: the same share is deducted at every later date
+        notes.append(f"values are net of a one-time exit charge (CDSC) of {exit_charge:.2%}, what the client would "
+                     "receive if the holding were sold on that date")
+    return ProjectionResult(key, float(amount), paths, inflation,
                             tuple(n for n in notes if n), method=market.method, labels=market.labels,
                             offset=offset, basis=basis, real_deflators=market.real_deflators, real_note=market.real_note)
 
@@ -729,7 +740,7 @@ def project_portfolio(market: Market, holdings: list[dict], *, inflation: float 
     parts = [project(market, h["asset_type"], h["amount"], expense_ratio=h.get("expense_ratio", 0.0),
                      advisory_fee=h.get("advisory_fee", 0.0), inflation=inflation,
                      assumptions=h.get("assumptions"), ticker=h.get("ticker"), industry=h.get("industry"),
-                     size=h.get("size")) for h in holdings]
+                     size=h.get("size"), exit_charge=h.get("exit_charge", 0.0)) for h in holdings]
     if not parts:
         raise ValueError("At least one holding is required")
     total = sum(p.paths for p in parts)
@@ -771,7 +782,7 @@ class ProjectionSet:
 def project_all_methods(asset_type: str, amount: float, years: int, *,
                         log_returns: np.ndarray | None = None, months: list[str] | None = None,
                         n_paths: int = 2000, seed: int = 7, inflation: float = DEFAULT_INFLATION,
-                        expense_ratio: float = 0.0, advisory_fee: float = 0.0,
+                        expense_ratio: float = 0.0, advisory_fee: float = 0.0, exit_charge: float = 0.0,
                         assumptions: dict | None = None, ticker: str | None = None,
                         industry: str | None = None, size: str | None = None, last_date: date | None = None,
                         history_dir: Path | str = HISTORY_DIR, registry: dict | None = None,
@@ -806,7 +817,7 @@ def project_all_methods(asset_type: str, amount: float, years: int, *,
                 own = panel = None
                 note = f"history file for {key} not used ({error}); placeholder assumption used instead"
     options = dict(expense_ratio=expense_ratio, advisory_fee=advisory_fee, inflation=inflation,
-                   assumptions=assumptions, ticker=ticker, industry=industry, size=size)
+                   assumptions=assumptions, ticker=ticker, industry=industry, size=size, exit_charge=exit_charge)
     markets: dict[str, "Market | Exception"] = {}
 
     def build(name, make):
