@@ -51,7 +51,8 @@ renderResults() -> renderStrategies / renderBacktestPanel / renderProjectionPane
 The page's asset list leads with the kinds that have a backtest history: S&P 500 index (`SP500_INDEX`), mutual fund (`MUTUAL_FUND`), ETF (`ETF`),
 individual stock, US Treasury (`TREASURY`) and money market (`MONEY_MARKET`). The rest are marked "no history source yet". Older codes
 (`EQUITY_MUTUAL_FUND`, `EQUITY_ETF`, `TARGET_DATE_FUND`) are still accepted from saved sessions and files. Funds take a ticker; a stock takes a
-ticker and, when the lookup maps it, a "Is this a US common stock?" confirmation (the backtest requires it). When the backtest answers
+ticker (a ticker found in the listing snapshot is tested through its industry; one that is not found takes an industry pick). Required
+fields that are still empty are listed under Run analysis and outlined in the form. When the backtest answers
 `incomplete` the page lists each holding with its reason and still draws the projections.
 
 Other calls from the page: `/api/stock_lookup` (ticker box), `/api/industries` (industry + size dropdowns, loaded once
