@@ -61,3 +61,25 @@ closes("AAPL", online=False)   # never goes online
 next time. With no internet, or without `curl_cffi` installed, it raises `StockUnavailable` with the reason. Reading
 saved files needs neither internet nor `curl_cffi`.
 - The files are not read by the backtest yet. Listed stocks still map to the Fama-French industry portfolios.
+
+## Crypto, saved the same way
+
+`crypto.py` saves daily US-dollar closes for about 60 large coins (BTC, ETH, SOL, XRP, ADA, DOGE and so on, no stablecoins)
+as `data/crypto/<SYMBOL>.csv` (`Date,Close`) plus `data/crypto/_index.csv`.
+
+```
+.venv/bin/python -m investing_data.crypto --limit 5            # try 5 first
+.venv/bin/python -m investing_data.crypto                      # the whole built-in list
+.venv/bin/python -m investing_data.crypto --symbols BTC LINK   # or specific coins
+```
+
+- It looks up the `SYMBOL/USD` pair on investing.com and prefers the exchange most likely to have the longest
+  history (Bitstamp, Bitfinex, Kraken, Coinbase Pro, then Binance). The exchange used is in `_index.csv`. History
+  length differs by coin: BTC starts in 2012 on Bitfinex, XRP in 2019 on Coinbase Pro.
+- Same restart rules as stocks: saved coins are skipped, errors are retried, `--retry-missing` retries not-found ones.
+  Crypto trades every day, so it fetches 13 years per request. The list takes a few minutes.
+- Read offline with `closes("BTC", kind="crypto")` from `investing_data.local`. Search them with
+  `POST /api/stock_search {"q": "bit", "kind": "crypto"}`. The scoring uses a coin's own history when a holding's
+  name is its symbol and `data/crypto/<SYMBOL>.csv` exists.
+- The page does not offer crypto at the moment (it was removed from the holdings dropdown), so nothing on the page
+  uses these files yet.
