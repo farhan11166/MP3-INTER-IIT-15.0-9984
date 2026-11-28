@@ -14,6 +14,7 @@ from backtest.contracts import AssetRequest, HistoryUnavailable
 from backtest.engine import DEFAULT_PLANNING_AGE, IncompleteHistory, StockTaxRates, backtest_holding
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
+from backtest.units import check_rate_units
 from backtest.workflow import asset_from_data, historical_replay
 from backtest.annuity_terms import prepare_rows as prepare_annuities
 from server.tax_rates import client_tax_rates, total_gain
@@ -156,8 +157,11 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     planning_age = options.get("planning_age", DEFAULT_PLANNING_AGE)  # a switch must pay back before this age
     if isinstance(planning_age, bool) or not isinstance(planning_age, int) or not 0 < planning_age <= 120:
         raise ValueError("planning_age must be a whole age between 1 and 120")
-    stock_rates = StockTaxRates(*(_rate(options, key, 0.0) if key in options else None
-                                  for key in ("stock_short_term_rate", "stock_long_term_rate", "stock_effective_niit")))
+    # a stock sale is taxed by its holding term plus NIIT; unless the request sets them, the client's own rates
+    stock_defaults = {"stock_short_term_rate": rates.get("stock_short_term", rates["ordinary"]),
+                      "stock_long_term_rate": rates.get("stock_long_term", rates["gain"]),
+                      "stock_effective_niit": rates.get("stock_niit", 0.0)}
+    stock_rates = StockTaxRates(*(_rate(options, key, default) for key, default in stock_defaults.items()))
     results: list[dict] = []
     decisions: list[dict] = []
     value_series: list[dict] = []
@@ -272,6 +276,8 @@ def project(payload: dict) -> dict:
     for key in ("amount", "years", "expense_ratio", "advisory_fee", "exit_charge"):
         if key in payload and (isinstance(payload[key], bool) or not isinstance(payload[key], (int, float))):
             raise ValueError(f"{key} must be a number")
+    check_rate_units({"expense_ratio": payload.get("expense_ratio"), "advisory_fee": payload.get("advisory_fee"),
+                      "exit_surrender_pct": payload.get("exit_charge")})
     years = int(number("years", 20))
     if not 1 <= years <= MAX_PROJECTION_YEARS:
         raise ValueError(f"years must be between 1 and {MAX_PROJECTION_YEARS}")
@@ -420,6 +426,8 @@ def _holdings(raw, where: str) -> list[dict]:
             raise ValueError(f"{where}: every holding needs an asset_type")
         entry = {"asset_type": _projection_type(item["asset_type"]), "page_type": item["asset_type"].upper(),
                  "amount": _number(item, "amount", 0, 0, 1e13)}
+        check_rate_units({"expense_ratio": item.get("expense_ratio"), "advisory_fee": item.get("advisory_fee"),
+                          "exit_surrender_pct": item.get("exit_charge")}, f"{where}: ")
         for key in ("expense_ratio", "advisory_fee", "exit_charge"):
             if key in item:
                 entry[key] = _number(item, key, 0, 0, 0.99)

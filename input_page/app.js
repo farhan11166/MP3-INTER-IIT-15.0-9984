@@ -45,12 +45,13 @@ const ASSET_TYPES = [...SUPPORTED_ASSETS, ...LATER_ASSETS.map(([code, text]) => 
 // No longer offered, but an older file that holds one still opens, shown with this label.
 const REMOVED_ASSETS = [
   ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
-  ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['TREASURY', 'US Treasury / T-bill'], ['BOND_FUND', 'Bond mutual fund / ETF'],
+  ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['BOND_FUND', 'Bond mutual fund / ETF'],
   ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'],
   ['CRYPTO', 'Crypto'], ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity']
 ].map(([code, text]) => [code, text + ' (no longer offered)']);
 const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
-const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND' }; // older sessions and files
+// older sessions and files; a US Treasury / T-bill holding opens as money market / cash (both grow with the T-bill rate)
+const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', TREASURY: 'MONEY_MARKET' };
 const assetCode = code => LEGACY_ASSETS[code] || code;
 const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF']);
 const selectChoices = {
@@ -72,17 +73,22 @@ const selectChoices = {
 //   FA only: the guaranteed rate of compounding.  FIA only: index benchmark, cap, floor, participation rate.
 // A FIA credits once a year min(max(participation x index return, floor), cap); an FA compounds at its guaranteed rate.
 // The payout rate is a separate thing: what the contract pays out per payout once it is annuitised.
-const FUND_FIELDS = ['expense_ratio', 'exit_surrender_pct'];
+// Cost basis (and a stock's purchase date, for short or long term) price the tax on a sale. Current holdings only.
+const FUND_FIELDS = ['expense_ratio', 'exit_surrender_pct', 'cost_basis', 'purchase_date'];
+const STOCK_FIELDS = ['cost_basis', 'purchase_date'];
+const HOLDING_ONLY_TERMS = new Set(['cost_basis', 'purchase_date']);
 const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_status', 'annuity_term_years', 'surrender_schedule',
   'free_withdrawal_pct', 'payout_rate', 'payout_amount', 'payout_frequency', 'payout_start_date'];
 const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON];
 const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON];
-const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
+const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
-const OPTIONAL_TERMS = new Set(['payout_amount']); // never required on its own: the payout rate OR the amount is
+const OPTIONAL_TERMS = new Set(['payout_amount', 'cost_basis', 'purchase_date']); // payout: the rate OR the amount is required
 const contractFields = [
   ['expense_ratio', 'Expense ratio (% a year)', 'percent', false, 'any'],
   ['exit_surrender_pct', 'CDSC: one-time charge when sold (%)', 'percent', false, 'any'],
+  ['cost_basis', 'Cost basis ($ paid; needed to tax a sale)', 'money', false, 'any'],
+  ['purchase_date', 'Purchase date (short or long term)', 'date'],
   ['annuity_index', 'Index benchmark', 'annuityindex'],
   ['fixed_rate', 'Guaranteed rate of compounding (% a year)', 'percent', false, 'any'],
   ['cap_rate', 'Cap: most it credits in a year (%)', 'percent', false, 'any'],
@@ -231,7 +237,8 @@ function annuityImport(asset, entry, notes) {
     contract_status: choice('contract_status', 'contractstatus', value => value.replace('annuitized', 'annuitised')),
     surrender_schedule: take('surrender_schedule', 'text'), free_withdrawal_pct: take('free_withdrawal_pct', 'percent'),
     payout_rate: take('payout_rate', 'percent'), payout_amount: take('payout_amount', 'text'),
-    payout_frequency: choice('payout_frequency', 'payoutfrequency')
+    payout_frequency: choice('payout_frequency', 'payoutfrequency'),
+    cost_basis: take('cost_basis', 'money'), purchase_date: take('purchase_date', 'text')
   };
 }
 
@@ -912,7 +919,8 @@ const ISSUE_TEXT = {
   unknown_ticker: 'Ticker not found', unsupported_exchange: 'Not listed on NYSE or Nasdaq', unsupported_security: 'Not an ordinary operating-company stock',
   missing_sic: 'No industry code on file', unclassified_sic: 'Industry code could not be classified',
   different_return_basis: 'Cannot be compared on one basis with the other holdings', partial_coverage: 'The history does not cover the requested dates',
-  insufficient_history: 'Not enough history', history_gap: 'The history has a gap'
+  insufficient_history: 'Not enough history', history_gap: 'The history has a gap',
+  stock_tax_inputs_required: 'Selling this stock needs its cost basis and purchase date', invalid_units: 'A rate looks like a percent, not a decimal'
 };
 const KIND_LABEL = { LISTED_EQUITY: 'Individual stock', FF49_INDUSTRY: 'Industry (stock stand-in)', SP500_TR: 'S&P 500 total return' };
 
@@ -1371,8 +1379,9 @@ function syncTicker(fields) {
   const kind = get('asset_class').value;
   box('ticker').hidden = !TICKER_KINDS.has(kind);
   const annuity = CONTRACT_KINDS[kind] || [];  // the contract's terms: shown only for the types that carry them
+  const proposedRow = Boolean(get('proposed_value'));  // cost basis and purchase date belong to the current holding
   CONTRACT_FIELDS.forEach(name => {
-    box(name).hidden = !annuity.includes(name);
+    box(name).hidden = !annuity.includes(name) || (proposedRow && HOLDING_ONLY_TERMS.has(name));
     if (!annuity.includes(name)) get(name).value = '';
   });
   syncContractRequired(fields);

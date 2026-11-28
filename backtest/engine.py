@@ -142,6 +142,9 @@ class Metrics:
     # Length in years of the window behind observed_cagr and the *_10yr risk figures:
     # the last 10 years, or the whole shared history when that is shorter.
     window_years: float = 0.0
+    # Growth of the money actually invested (from the value after day-1 costs). The CAGRs above are measured from the
+    # capital before those costs, so they are net of them; break-even uses this one and charges the cost separately.
+    invested_cagr: float | None = None
 
 
 @dataclass(frozen=True)
@@ -360,27 +363,36 @@ def covers_window(dates: Sequence[date], start: date, end: date) -> bool:
 def metrics(
     dates: Sequence[date], values: Sequence[float], *, guaranteed: bool = False,
     risk_free_rate: float = RISK_FREE_RATE, periods_per_year: int = 252,
+    starting_capital: float | None = None,
 ) -> Metrics:
-    """Measure complete horizons and keep the available-period estimate separately."""
+    """Measure complete horizons and keep the available-period estimate separately.
+
+    `starting_capital` is the money on hand before the day-1 costs (values[0] is what is left after them). A window
+    that starts on day 1 is measured from it, so its CAGR and drawdown are net of transaction and exit costs."""
     if len(dates) != len(values) or not dates:
         raise ValueError("Metrics need a nonempty value for each date")
+    capital = values[0] if starting_capital is None else starting_capital
+    net = lambda i: [capital, *values[1:]] if i == 0 else values[i:]  # the day-1 cost falls in windows from day 1
     windows = {
         years: next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], years))
         for years in HORIZONS
     }
     annualized = {
-        years: cagr(dates[i:], values[i:])
+        years: cagr(dates[i:], net(i))
         if covers_window(dates[i:], years_ago(dates[-1], years), dates[-1]) else None
         for years, i in windows.items()
     }
     trailing = values[windows[10]:]
     returns = [after / before - 1 for before, after in zip(trailing, trailing[1:]) if before > 0]
     volatility = stdev(returns) * sqrt(periods_per_year) if len(returns) >= 2 else 0.0
+    start = windows[10]
+    drawdown_path = [capital, *trailing] if start == 0 and capital > values[0] else trailing
     return Metrics(
-        annualized, max_drawdown(trailing), volatility,
+        annualized, max_drawdown(drawdown_path), volatility,
         sortino_ratio(returns, rf_annual=risk_free_rate, guaranteed=guaranteed, periods_per_year=periods_per_year),
-        cagr(dates[windows[10]:], trailing),
-        (dates[-1] - dates[windows[10]]).days / 365.25,
+        cagr(dates[start:], net(start)),
+        (dates[-1] - dates[start]).days / 365.25,
+        cagr(dates[start:], trailing),
     )
 
 
@@ -432,6 +444,11 @@ class StockTaxRates:
             raise ValueError("Stock tax inputs must be decimal rates between 0 and 1")
 
 
+# A stock sale is taxed by its holding term (short or long) plus NIIT. The page sends INDIVIDUAL_STOCK, the CLI and
+# CSV LISTED_EQUITY: both take this path.
+STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK")
+
+
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
               stock_rates: StockTaxRates, market=None, day=None, histories=None, decision_date=None) -> Friction:
     """The day-one cost of a switch. `day` is the first date of the replay (history, and the fees in force then);
@@ -456,7 +473,7 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     sale = Position("sale", old.value, 0 if full_trade else new.value,
                     old.cost_basis, old.exit_charge, slip_rate,
                     old.wrapper == TAXABLE and sleeve.action not in {"SEC_1035_EXCHANGE", "ROTH_CONVERSION"})
-    if old.asset_class in ("LISTED_EQUITY", "MUTUAL_FUND", "ETF") and sale.taxable and sale.before > sale.after:
+    if old.asset_class in (*STOCK_CLASSES, "MUTUAL_FUND", "ETF") and sale.taxable and sale.before > sale.after:
         missing_tax = None
         if old.cost_basis is None:
             missing_tax = "A taxable sale needs a cost basis, including an explicit zero if applicable."
@@ -475,8 +492,9 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
                 else:
                     gain_tax_rate = rate + stock_rates.effective_niit
         if missing_tax:
-            if old.asset_class == "LISTED_EQUITY":
-                raise IncompleteHistory([{"asset": old.asset, "code": "stock_tax_inputs_required", "message": missing_tax}])
+            if old.asset_class in STOCK_CLASSES:
+                raise IncompleteHistory([{"asset": old.asset, "code": "stock_tax_inputs_required",
+                                          "message": f"{old.ticker or 'Stock'}: {missing_tax}"}])
             unpriced.append(f"{old.ticker} capital gains tax is unavailable. {missing_tax}")
             sale = replace(sale, taxable=False)
     positions = [sale, Position("purchase", 0, new.value, buy_charge_pct=slip_rate)] if full_trade else [sale]
@@ -595,7 +613,7 @@ def _portfolio(
     net = values[0]
     liquid = cash + sum(amount for amount, holding in zip(principal, holdings, strict=True) if holding.liquid)
     return Portfolio(values, metrics(dates, values, guaranteed=only_guaranteed, risk_free_rate=risk_free_rate,
-                                     periods_per_year=periods_per_year),
+                                     periods_per_year=periods_per_year, starting_capital=budget),
                      sum(costs, Friction()), weighted_drag / net if net else 0.0,
                      weighted_cagr / net if net else 0.0, income, path(before_drag, principal, cash), only_guaranteed,
                      path(before_drag, [holding.value for holding in holdings], budget - sum(h.value for h in holdings)),
@@ -713,8 +731,9 @@ def _run_backtest_window(
         keep_metrics = metrics(dates, keep_values, guaranteed=old.guaranteed, risk_free_rate=risk_free_rate,
                                periods_per_year=periods_per_year)
         switch_metrics = metrics(dates, switch_values, guaranteed=new.guaranteed, risk_free_rate=risk_free_rate,
-                                 periods_per_year=periods_per_year)
-        horizon = break_even_horizon(keep_metrics.observed_cagr, switch_metrics.observed_cagr,
+                                 periods_per_year=periods_per_year, starting_capital=principal)
+        # break-even charges the cost itself, so it compares the growth of the money invested
+        horizon = break_even_horizon(keep_metrics.invested_cagr, switch_metrics.invested_cagr,
                                      principal, cost.total)
         analytical = 99.0 if horizon is None else min(99.0, round(horizon, 1))
         first, sustained = empirical_breakeven(dates, keep_values, switch_values)

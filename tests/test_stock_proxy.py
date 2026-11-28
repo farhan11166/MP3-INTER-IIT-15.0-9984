@@ -176,7 +176,8 @@ def test_projection_uses_the_picked_industry_and_a_small_company_has_a_wider_ran
 def test_backtest_and_analyze_follow_the_picked_industry():
     import json
     data = json.load(open("data/sample_inputs/p102_mid_career.json"))
-    data["current_holdings"][0].update(asset_class="INDIVIDUAL_STOCK", ticker="SPY", industry="Drugs")
+    data["current_holdings"][0].update(asset_class="INDIVIDUAL_STOCK", ticker="SPY", industry="Drugs",
+                                       cost_basis=data["current_holdings"][0]["current_market_value"])  # a stock sale needs its basis
     out = service.analyze(data)
     assert out["status"] == "ok"  # the S&P 500 holding moves to its total-return proxy beside the industry stock
     assert any(row["current_price_source"].startswith("S&P 500 total return") for row in out["decisions"])

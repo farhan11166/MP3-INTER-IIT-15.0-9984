@@ -32,7 +32,7 @@ def test_the_page_sends_blank_fields_as_null_and_the_supported_kinds_run():
 
 
 def test_a_stock_matches_automatically_and_an_unknown_ticker_needs_input():
-    stock = {"asset_class": "INDIVIDUAL_STOCK", "ticker": "AAPL"}
+    stock = {"asset_class": "INDIVIDUAL_STOCK", "ticker": "AAPL", "cost_basis": 30000, "purchase_date": "2018-03-01"}
     assert run([stock], [{**stock, "ticker": "MSFT", "confirmed_us_common_stock": False}])["status"] == "ok"
     unknown = {**stock, "ticker": "ZZZZ9", "confirmed_us_common_stock": False}
     assert issue_codes(run([unknown])) == {"eligibility_unconfirmed"}
@@ -123,3 +123,14 @@ def test_a_mix_of_s_and_p_stock_and_t_bill_gets_the_full_result_including_retire
     # the mix grows between its slowest and fastest holding, so the retirement rate is a sensible blend
     alone = [run([h])["results"][0]["backtest_10yr_net_cagr"] for h in (sp, stock, tb)]
     assert min(alone) < ci["backtest_10yr_net_cagr"] < max(alone)
+
+
+def test_selling_a_page_stock_takes_the_stock_tax_rules():
+    """INDIVIDUAL_STOCK (the page's code) is taxed like LISTED_EQUITY: a sale needs its cost basis and holding term."""
+    stock = {"asset_class": "INDIVIDUAL_STOCK", "ticker": "AAPL"}
+    sold = run([stock], [{**stock, "ticker": "MSFT"}])
+    assert issue_codes(sold) == {"stock_tax_inputs_required"}
+    priced = {**stock, "cost_basis": 30000, "purchase_date": "2018-03-01"}
+    out = run([priced], [{**priced, "ticker": "MSFT"}])
+    pi = next(r for r in out["results"] if r["strategy_type"] == "PI")
+    assert out["status"] == "ok" and pi["day1_cap_gains_tax"] > 0  # long term, at the client's own rates

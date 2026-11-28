@@ -21,6 +21,7 @@ from .engine import (
     breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
     sortino_ratio, window_performance, years_ago,
 )
+from .units import check_rate_units
 from .annuity_terms import ANNUITY_REQUIRED, PAYOUTS_PER_YEAR, missing_annuity_terms  # noqa: F401  (re-exported)
 from .registry import BACKTEST_DIR, Registry
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
@@ -145,6 +146,8 @@ def _annuity_wrapper(row: Record, asset_class: str, base: Holding) -> str:
 
 
 def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
+    where = str(row.get('holding_id') or row.get('replaces') or '').strip()
+    check_rate_units(row, f"{where}: " if where else "")  # a percent typed as a decimal is refused here
     asset_class = _text(row, "asset_class", default.asset_class if default else "UNSPECIFIED").upper()
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
     industry = _text(row, "industry") or None
@@ -353,7 +356,7 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
     cost = portfolio.friction
     principal = portfolio.values[0]
     horizon = (0.0 if portfolio.values == baseline.values else breakeven_years(
-        baseline.metrics.observed_cagr, risk.observed_cagr, baseline.values[0], cost.total))
+        baseline.metrics.invested_cagr, risk.invested_cagr, baseline.values[0], cost.total))
     # Use the client's risk score to trade off growth against historical loss.
     weight = (client.risk - 1) / 9
     utility = 100 * ((projection.survival_prob_age_90 if projection else 0) + weight * (risk.observed_cagr or 0)

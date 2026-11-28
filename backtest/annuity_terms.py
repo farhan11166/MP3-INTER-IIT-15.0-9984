@@ -57,6 +57,9 @@ def parse_schedule(value) -> list[float]:
         raise ValueError("The surrender schedule must be percents separated by commas, for example 7, 6, 5, 4, 3, 2, 1") from None
     if any(not 0 <= p <= 100 for p in percents):
         raise ValueError("Each surrender charge must be between 0% and 100%")
+    if any(percents) and all(p < 1 for p in percents) and any(p != int(p) for p in percents):
+        raise ValueError("The surrender schedule is in percents (7 means 7%), but these look like decimals: "
+                         f"{', '.join(f'{p:g}' for p in percents)}. Enter them as {', '.join(f'{p * 100:g}' for p in percents)}.")
     return [p / 100 for p in percents]
 
 
@@ -75,6 +78,8 @@ def surrender_charge(row: dict, today: date) -> tuple[int, float, float]:
     schedule = parse_schedule(row.get("surrender_schedule"))
     rate = schedule[year - 1] if 0 < year <= len(schedule) else 0.0
     free = float(row.get("free_withdrawal_pct") or 0.0)
+    if not 0 <= free <= 1:  # a decimal: 0.10 is 10%
+        raise ValueError(f"free_withdrawal_pct = {free:g} must be a decimal between 0 and 1 (0.10 means 10%).")
     return year, rate, rate * (1 - free)
 
 

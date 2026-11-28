@@ -195,7 +195,8 @@ def test_every_supported_asset_runs_together_and_the_notes_explain_the_limits():
     kinds = [("SP500_INDEX", "SP500"), ("NASDAQ_INDEX", None), ("INDIVIDUAL_STOCK", "AAPL"), ("TREASURY", None),
              ("INDEXED_ANNUITY", None), ("MONEY_MARKET", None)]
     data["current_holdings"] = [{**hidden, "asset_class": c, "ticker": t, "current_market_value": 20000,
-                                 "holding_id": f"h{i}", **(FIA if c == "INDEXED_ANNUITY" else {})}
+                                 "holding_id": f"h{i}", **(FIA if c == "INDEXED_ANNUITY" else {}),
+                                 **({"cost_basis": 20000} if c == "INDIVIDUAL_STOCK" else {})}  # a stock sale needs its basis
                                 for i, (c, t) in enumerate(kinds, 1)]
     data["proposed_options"] = [{"option_id": "pi1", "option_name": "All to cash and S&P", "holdings": [
         {**hidden, "replaces": f"h{i}", "asset_class": "SP500_INDEX" if i % 2 else "MONEY_MARKET",

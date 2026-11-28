@@ -59,6 +59,10 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
         gain_slice, ordinary_slice = max(gain, SLICE), max(ordinary, SLICE)
         gain_tax = taxes.total_tax(base + taxes.Income(ltcg=gain_slice, nii=gain_slice), context) - cost
         ordinary_tax = taxes.total_tax(base + taxes.Income(ordinary=ordinary_slice), context) - cost
+        # for a stock sale, split by holding term, with NIIT apart (the engine adds it to either term's rate)
+        long_only = taxes.total_tax(base + taxes.Income(ltcg=gain_slice), context) - cost
+        short_only = taxes.total_tax(base + taxes.Income(ordinary=gain_slice), context) - cost
+        niit = gain_tax - long_only
     except Exception as error:  # a missing openpyxl or workbook, or an unknown state: fall back, and say so
         return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "federal_source": None,
                 "note": f"Tax rates are the flat {FLAT_GAIN:.0%} on gains and {FLAT_ORDINARY:.0%} on ordinary income "
@@ -69,7 +73,8 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
             f"and {ordinary_tax / ordinary_slice:.1%} on ordinary income (federal brackets plus state)."
             + (f" Assumed: {' and '.join(assumed)} (not on the form)." if assumed else ""))
     return {"gain": gain_tax / gain_slice, "ordinary": ordinary_tax / ordinary_slice, "note": note,
-            "federal_source": taxes.FEDERAL_SOURCE}
+            "stock_long_term": long_only / gain_slice, "stock_short_term": short_only / gain_slice,
+            "stock_niit": max(0.0, niit) / gain_slice, "federal_source": taxes.FEDERAL_SOURCE}
 
 
 def total_gain(rows: list[dict]) -> float:

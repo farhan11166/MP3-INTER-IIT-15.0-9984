@@ -456,3 +456,35 @@ def test_intake_entries_must_be_objects(tmp_path):
     assert main([str(input_path), "--output-dir", str(tmp_path / "out")]) == 1
     with pytest.raises(ValueError, match="JSON object"):
         clients_from_data([1])
+
+
+def test_day1_costs_reach_the_net_cagr_and_the_break_even_counts_them_once():
+    """Same asset on both sides, a $1,000 exit cost: PI's CAGR is lower than CI's (measured from the money before the
+    cost), while the growth of what was invested is the same, so break-even does not charge the cost twice."""
+    old = Holding("TEST_ASSET", 100_000, ticker="KEEP", exit_charge=0.01)
+    new = Holding("TEST_ASSET", 100_000, ticker="KEEP")
+    result = run_backtest([Sleeve("a", old, new, "LIQUIDATE_AND_REBUY")], ControlledMarket(), START, END,
+                          current_age=50, retirement_age=60)
+    ci, pi = result.portfolios["CI"].metrics, result.portfolios["PI"].metrics
+    assert result.portfolios["PI"].friction.total == pytest.approx(1_000)
+    assert pi.observed_cagr < ci.observed_cagr
+    assert pi.invested_cagr == pytest.approx(ci.invested_cagr)
+    years = (result.dates[-1] - result.dates[0]).days / 365.25
+    assert pi.observed_cagr == pytest.approx((1 + ci.observed_cagr) * 0.99 ** (1 / years) - 1)
+    assert pi.max_drawdown_10yr >= 0.01 - 1e-9  # the cost shows as a fall from the starting capital
+
+
+@pytest.mark.parametrize("field, value", [("advisory_fee", 0.75), ("expense_ratio", 1.5), ("exit_surrender_pct", 7),
+                                          ("free_withdrawal_pct", 10), ("tax_drag_turnover_pct", 0.5)])
+def test_a_percent_typed_where_a_decimal_belongs_is_refused(field, value):
+    from backtest.units import check_rate_units
+    with pytest.raises(ValueError, match=field):
+        check_rate_units({field: value})
+    check_rate_units({field: value / 100})  # the decimal form is accepted
+
+
+def test_a_surrender_schedule_typed_as_decimals_is_refused():
+    from backtest.annuity_terms import parse_schedule
+    assert parse_schedule("7, 6, 5, 0") == pytest.approx([0.07, 0.06, 0.05, 0.0])
+    with pytest.raises(ValueError, match="percents"):
+        parse_schedule("0.07, 0.06, 0.05")

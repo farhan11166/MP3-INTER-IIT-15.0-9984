@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from backtest.units import check_rate_units
 from backtest.annuity_terms import contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
 
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
@@ -51,6 +52,7 @@ def _fees(row: dict) -> dict:
 
 
 def _holding(row: dict, hid: str, value: float, where: str) -> dict:
+    check_rate_units(row, f"{where}: ")
     asset_type, yield_ = _type(row.get("asset_class"), where)
     spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
             "income_yield": yield_, **_fees(row)}
