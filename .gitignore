@@ -13,3 +13,4 @@ __pycache__/
 /backtest/verification/equity/outputs/manual_run/
 
 .venv/
+data/stocks
