@@ -42,11 +42,22 @@ python3 -m venv .venv
 .venv/bin/python -m investing_data.download --years 15     # then everything
 ```
 
-- Options: `--tickers AAPL MSFT`, `--limit N`, `--years N` (default 51; 15 is about 3x faster), `--workers N` (default 3),
-  `--retry-missing`.
+- Options: `--tickers AAPL MSFT`, `--limit N`, `--years N` (default 51), `--workers N` (default 10), `--retry-missing`.
 - It can be stopped and restarted. Saved tickers are skipped and failures are retried. `data/stocks/_index.csv`
   lists every ticker with ok / not_found / error, the investing.com name, row count and date range.
-- Speed is about 8 seconds per stock at 15 years (22 seconds at 51), so the full list takes roughly 8 to 20 hours with
-  3 workers. Run it overnight, and keep `--workers` at 3 or less to avoid being rate limited. If it starts returning
-  403, wait and run it again.
+- Speed: investing.com takes 6 to 10 seconds to answer one stock, so speed comes from fetching many at once. With
+  10 to 12 workers it measured about 0.9 seconds per stock, so the full list is roughly 2.5 hours. More workers may get
+  you rate limited (403). If that happens, lower `--workers` and run it again.
+
+### Offline first, online only when missing
+
+```python
+from investing_data.local import closes
+closes("AAPL")                 # reads data/stocks/AAPL.csv
+closes("AAPL", online=False)   # never goes online
+```
+
+`closes()` reads the saved file. Only if the file is missing does it try investing.com once and save the result for
+next time. With no internet, or without `curl_cffi` installed, it raises `StockUnavailable` with the reason. Reading
+saved files needs neither internet nor `curl_cffi`.
 - The files are not read by the backtest yet. Listed stocks still map to the Fama-French industry portfolios.

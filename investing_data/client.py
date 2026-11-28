@@ -4,6 +4,7 @@ Copied from the Stocktry project (investing.py) and extended so search also retu
 All data stays in RAM as pandas objects; nothing is written to disk.
 """
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import pandas as pd
@@ -67,24 +68,29 @@ def _get(url, params):
     return _request("GET", url, params=params, headers={"domain-id": "www"})
 
 
-def history(pair_id: int, years: int = HISTORY_YEARS) -> pd.Series:
-    """Daily closing prices (date-indexed, ascending) for up to HISTORY_YEARS. Works for stocks and crypto."""
+def _chunk(pair_id, start, end):
+    data = _get(HIST_URL.format(pid=pair_id), {
+        "start-date": start.isoformat(), "end-date": end.isoformat(),
+        "time-frame": "Daily", "add-missing-rows": "false",
+    }).get("data") or []
+    if len(data) >= ROW_CAP:
+        raise RuntimeError(f"investing.com truncated {start}..{end} at {ROW_CAP} rows; lower chunk_years")
+    return data
+
+
+def history(pair_id: int, years: int = HISTORY_YEARS, chunk_years: int = CHUNK_YEARS) -> pd.Series:
+    """Daily closing prices (date-indexed, ascending) for up to `years`. Works for stocks and crypto.
+
+    The date range is split into `chunk_years` pieces (the endpoint caps a response at 5000 rows: 18 years of stock
+    days fit, crypto needs the default 13) and the pieces are fetched in parallel."""
     today = date.today()
-    end = today
-    rows = []
+    spans, end = [], today
     while end.year > today.year - years:
-        start = date(end.year - CHUNK_YEARS, end.month, min(end.day, 28))
-        data = _get(HIST_URL.format(pid=pair_id), {
-            "start-date": start.isoformat(), "end-date": end.isoformat(),
-            "time-frame": "Daily", "add-missing-rows": "false",
-        }).get("data") or []
-        if not data:
-            break  # reached before listing date
-        if len(data) >= ROW_CAP:
-            raise RuntimeError(f"investing.com truncated {start}..{end} at {ROW_CAP} rows; lower CHUNK_YEARS")
-        rows.extend(data)
+        start = date(end.year - chunk_years, end.month, min(end.day, 28))
+        spans.append((start, end))
         end = start
-        time.sleep(0.4)  # be polite
+    with ThreadPoolExecutor(min(4, len(spans))) as pool:
+        rows = [r for part in pool.map(lambda sp: _chunk(pair_id, *sp), spans) for r in part]
     if not rows:
         raise RuntimeError("no historical data returned")
     s = pd.Series(
