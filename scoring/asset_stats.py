@@ -1,7 +1,8 @@
 """Return, volatility and worst drawdown of one holding, from its saved prices or, failing that, its class.
 
 Same formulas and the same window for every asset. Prices are price-only, so a holding's income yield is added
-to the price return. Nothing here goes online: a stock is measured only if data/stocks/<TICKER>.csv exists."""
+to the price return. Nothing here goes online: a stock is measured only if data/stocks/<TICKER>.csv exists, a coin
+only if data/crypto/<SYMBOL>.csv exists (the holding's name is the ticker or symbol)."""
 from __future__ import annotations
 
 import csv
@@ -72,10 +73,11 @@ def history_rows(name: str, asset_type: str) -> tuple[list[tuple[date, float]], 
         file, dcol, pcol, fmt = INDEX_FILES[key]
         path = DATA / file
         return (_read(path, dcol, pcol, fmt), file) if path.is_file() else None
-    if asset_type in ("STOCK", "ETF") and key and all(c.isalnum() or c in "-." for c in key):
-        path = DATA / "stocks" / f"{key.replace('.', '-')}.csv"
+    folder = {"STOCK": "stocks", "ETF": "stocks", "CRYPTO": "crypto"}.get(asset_type)
+    if folder and key and all(c.isalnum() or c in "-." for c in key):
+        path = DATA / folder / f"{key.replace('.', '-')}.csv"
         if path.is_file():
-            return _read(path, "Date", "Close", "%Y-%m-%d"), f"data/stocks/{path.name}"
+            return _read(path, "Date", "Close", "%Y-%m-%d"), f"data/{folder}/{path.name}"
     return None
 
 

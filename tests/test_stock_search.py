@@ -74,3 +74,28 @@ def test_bad_requests_are_refused_and_the_route_exists(saved):
         stock_search.search([])
     assert ROUTES["/api/stock_search"] is stock_search.search
     assert tickers("x" * 500) == []                           # an over-long query is cut, not an error
+
+
+CRYPTO_INDEX = """ticker,status,pair_id,name,exchange,rows,first,last,note
+BTC,ok,1,Bitcoin,Bitfinex,5000,2012-02-02,2026-11-28,
+ETH,ok,2,Ethereum,Bitfinex,3900,2016-03-10,2026-11-28,
+ETC,ok,3,Ethereum Classic,Kraken,3000,2016-07-24,2026-11-28,
+FAKE,not_found,,,,,,,no FAKE/USD pair on investing.com
+"""
+
+
+def test_crypto_is_searched_in_its_own_folder_by_symbol_and_name(saved, monkeypatch, tmp_path):
+    coins = tmp_path / "coins"
+    coins.mkdir()
+    (coins / "_index.csv").write_text(CRYPTO_INDEX, encoding="utf-8")
+    for t in ("BTC", "ETH", "ETC"):
+        (coins / f"{t}.csv").write_text("Date,Close\n2026-11-28,1\n")
+    monkeypatch.setattr(stock_search, "CRYPTO", coins)
+    assert tickers("bit", kind="crypto") == ["BTC"]
+    assert tickers("eth", kind="crypto") == ["ETH", "ETC"]       # the symbol first, then the name "Ethereum Classic"
+    assert tickers("classic", kind="crypto") == ["ETC"] and tickers("fake", kind="crypto") == []
+    assert stock_search.search({"q": "btc", "kind": "crypto"})["total"] == 3
+    assert tickers("btc") == []                                   # stocks and coins are kept apart
+    assert tickers("aap") == ["AAP", "AAPL"]                      # the stock list is unchanged
+    with pytest.raises(ValueError, match="kind"):
+        stock_search.search({"q": "a", "kind": "bond"})

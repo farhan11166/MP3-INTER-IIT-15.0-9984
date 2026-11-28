@@ -10,11 +10,16 @@ tickers already saved are skipped, and only errors are retried (not_found stays 
 """
 import argparse
 import csv
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from . import client
+if __package__:                      # python -m investing_data.download
+    from . import client
+else:                                # python download.py, run from inside the folder
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from investing_data import client
 
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "data/equity/cik_ticker_sic.csv"
