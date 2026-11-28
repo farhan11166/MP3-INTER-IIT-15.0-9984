@@ -272,13 +272,13 @@ PORTFOLIOS = {"years": 10, "n_paths": 300, "portfolios": [
 
 def test_project_portfolios_reports_retirement_funding_beyond_the_chart_horizon():
     payload = {**PORTFOLIOS, "years": 1, "n_paths": 100, "retirement": {
-        "current_age": 80, "retirement_age": 90, "annual_income_need": 1e10,
+        "current_age": 80, "retirement_age": 85, "annual_income_need": 1e10,
         "other_retire_income": None,
     }}
     result = service.project_portfolios(payload)["portfolios"][0]
     assert len(result["series"]["nominal"]["p50"]) == 2
     assert result["retirement_funding"] == {
-        "probability_through_age_90": 0, "average_shortfall_age": 90,
+        "probability_through_age_90": 0, "average_shortfall_age": 85,   # tested at 85 .. 89, five years past the chart
     }
     payload["retirement"]["annual_income_need"] = None
     assert service.project_portfolios(payload)["portfolios"][0]["retirement_funding"] is None

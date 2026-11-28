@@ -12,7 +12,9 @@ def tier(schedule, value, default):
     return default
 
 
-def trade_charge(provider, holding, amount, buying, day, *, profile=None, unpriced=None):
+def trade_charge(provider, holding, amount, buying, day, *, profile=None, unpriced=None, held_on=None):
+    """Cost of buying or selling a fund. Fees are those in force on `day`; how long the holding has been held (the CDSC
+    step, the redemption window) is counted to `held_on`, the date of the real switch, and defaults to `day`."""
     if amount <= 0:
         return 0.0
     if holding.asset.kind == 'ETF':
@@ -44,13 +46,14 @@ def trade_charge(provider, holding, amount, buying, day, *, profile=None, unpric
         held_years = 0
         if schedule or redemption:
             purchase = date.fromisoformat(holding.purchase_date) if holding.purchase_date else None
-            if purchase is None or purchase > day:
+            counted = held_on or day
+            if purchase is None or purchase > counted:
                 code = 'purchase_date_needed' if purchase is None else 'invalid_purchase_date'
-                missing(code, f'{label} holding-period fees need a purchase date on or before {day}.')
+                missing(code, f'{label} holding-period fees need a purchase date on or before {counted}.')
                 schedule, redemption = [], 0.0
             else:
-                held_years = day.year-purchase.year - ((day.month,day.day) < (purchase.month,purchase.day))
-                if redemption_days is not None and (day-purchase).days >= redemption_days:
+                held_years = counted.year-purchase.year - ((counted.month,counted.day) < (purchase.month,purchase.day))
+                if redemption_days is not None and (counted-purchase).days >= redemption_days:
                     redemption = 0.0
         cdsc = tier(schedule, held_years, 0)
         cdsc_base = amount

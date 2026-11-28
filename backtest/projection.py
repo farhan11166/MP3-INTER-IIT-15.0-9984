@@ -7,6 +7,7 @@ from math import isfinite
 from typing import Sequence
 
 from core.inflation import DEFAULT_INFLATION
+from core.retirement_rule import SURVIVAL_AGE, last_funded_age
 
 DEFAULT_EVAL_AGES = (60, 70, 80, 90)
 
@@ -23,11 +24,13 @@ class Projection:
     first_unfunded_age: int | None
     real_snapshots: dict[int, float] = field(default_factory=dict)
     withdrawals: dict[int, float] = field(default_factory=dict)
+    last_funded_age: int = SURVIVAL_AGE - 1  # the last age whose withdrawal must be paid (core/retirement_rule.py)
 
     @property
     def survival_prob_age_90(self) -> float:
-        """Report whether this deterministic path funds spending through age 90."""
-        return float(self.first_unfunded_age is None or self.first_unfunded_age > 90)
+        """1 if this deterministic path pays every withdrawal before age 90 (ages up to 89), so the money lasts to
+        age 90, the same rule as the Monte Carlo. A shortfall in the year of age 90 or later does not fail it."""
+        return float(self.first_unfunded_age is None or self.first_unfunded_age > self.last_funded_age)
 
 
 def project_retirement(
@@ -36,7 +39,7 @@ def project_retirement(
     annual_income_need: float = 0.0, other_retire_income: float = 0.0,
     inflation_assumption: float = DEFAULT_INFLATION, guaranteed_annuity_income: float = 0.0,
 ) -> Projection:
-    """Project wealth at the start of each requested age and test funding through 90.
+    """Project wealth at the start of each requested age and test that the money lasts to age 90.
 
     Growth and withdrawals during age A affect the opening balance at age A+1.
     Guaranteed income is a level annual payment independent of portfolio wealth.
@@ -74,4 +77,4 @@ def project_retirement(
             if first_unfunded is None and withdrawal > wealth:
                 first_unfunded = age
             wealth = max(0.0, wealth - withdrawal)
-    return Projection(snapshots, first_unfunded, real_snapshots, withdrawals)
+    return Projection(snapshots, first_unfunded, real_snapshots, withdrawals, last_funded_age(current_age))

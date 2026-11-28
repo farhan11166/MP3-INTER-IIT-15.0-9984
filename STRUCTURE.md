@@ -440,3 +440,32 @@ status, state and income into the backtest's two rates (capital gains: federal 0
 income tax plus state; ordinary income: federal brackets plus state), measured on the actual unrealised gain. They
 replace the flat 15% and 24% in `/api/analyze` and `/api/switch_backtest` unless the request gives a rate; a form with
 no income falls back to the flat rates and says so. The after-tax comparison already used these rules.
+
+**Approval deadline: the planning horizon, not retirement.** In `backtest/engine.py` a proposed change is approved only
+if its cost is paid back (break-even, and a sustained lead over the keep-current path) within `planning_age -
+current_age` years. `planning_age` defaults to 90 (`DEFAULT_PLANNING_AGE`); a request can set it
+(`options.planning_age`) and a client can carry its own (`planning_age` on the client row, which wins). It used to be
+`retirement_age - current_age`, which is 0 for a client who is already retired, so no switch with any cost could be
+approved for a retiree. The reason code for a missing sustained lead is now `no_sustained_break_even_within_horizon`
+(it was `..._before_retirement`). A working-age client's deadline is now to age 90 rather than to retirement.
+
+**Purchase date: judged on the date of the switch, not the replay's first date.** The backtest replays history from
+years ago, but a holding's age matters on the day the client really switches. `run_backtest(..., decision_date=...)`
+(default today; the service passes today) is the date a purchase date is compared with: it sets short or long term for a
+stock's capital gain (more than one year held is long term) and the CDSC step and redemption window of a fund
+(`held_on` in `providers/funds/wrapper.py`). Before, the comparison was with the replay's first date, so any holding bought
+in the last ten years was reported as "Purchase date follows the trade date", and for a listed stock that stopped the whole
+analysis. A purchase date after the decision date is still refused, with a message that says so.
+
+**One survival rule: the money "lasts to age 90" when every withdrawal for an age before 90 is paid.** Defined once in
+`core/retirement_rule.py` (`last_funded_age`, `withdrawals_tested`): each year the balance grows and then pays that year's
+withdrawal, so ages 70..89 are 20 withdrawals and the balance at the start of age 90 (the "wealth at age 90" shown
+everywhere) is not negative. A shortfall in the year of age 90 itself is outside the horizon (it is still reported as
+`first_unfunded_age`). A client already at 90 or older is tested for the current year. Used by the backtest
+(`backtest/projection.py`, `survival_prob_age_90`), the Monte Carlo (`retirement_outcome` in `core/asset_projection.py`
+and its copies in `projections/S&P500` and `projections/TBill`), the portfolio funding card (`retirement_funding`) and
+the after-tax comparison (`projections/new/projection.py` tests ages up to 89). Before, the backtest and the funding
+card also needed the withdrawal at age 90 (21 withdrawals), so with no growth and 4.9% a year withdrawn the Monte Carlo
+said the money lasted and the backtest said it failed at 90. `tests/test_retirement_rule.py` keeps the engines agreeing.
+A client who first withdraws at age 90 or later has nothing to fund before the horizon, so the rule reports that the
+money lasts.

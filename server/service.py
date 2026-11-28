@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 
 from backtest.contracts import AssetRequest, HistoryUnavailable
-from backtest.engine import IncompleteHistory, StockTaxRates, backtest_holding
+from backtest.engine import DEFAULT_PLANNING_AGE, IncompleteHistory, StockTaxRates, backtest_holding
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
 from backtest.workflow import asset_from_data, historical_replay
@@ -126,7 +126,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
 
     The intake keys (client, current_holdings, proposed_options) sit at the top level, exactly as
     the page exports them. Optional "options": start, end (ISO dates), offline (default true),
-    gain_tax_rate, conversion_tax_rate.
+    gain_tax_rate, conversion_tax_rate, planning_age (the age a switch must have paid back its cost by, default 90).
     """
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
@@ -153,6 +153,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     gain = _rate(options, "gain_tax_rate", rates["gain"])
     conversion = _rate(options, "conversion_tax_rate", rates["ordinary"])
     set_by_you = "gain_tax_rate" in options or "conversion_tax_rate" in options
+    planning_age = options.get("planning_age", DEFAULT_PLANNING_AGE)  # a switch must pay back before this age
+    if isinstance(planning_age, bool) or not isinstance(planning_age, int) or not 0 < planning_age <= 120:
+        raise ValueError("planning_age must be a whole age between 1 and 120")
     stock_rates = StockTaxRates(*(_rate(options, key, 0.0) if key in options else None
                                   for key in ("stock_short_term_rate", "stock_long_term_rate", "stock_effective_niit")))
     results: list[dict] = []
@@ -168,7 +171,8 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
         try:
             client_results, client_decisions = evaluate_client(
                 client, market, start, end, gain_tax_rate=gain, conversion_tax_rate=conversion,
-                row_offset=len(results), series=value_series, stock_rates=stock_rates)
+                row_offset=len(results), series=value_series, stock_rates=stock_rates, planning_age=planning_age,
+                decision_date=date.today())
         except IncompleteHistory as error:
             return _clean({"status": "incomplete", "results": [], "decisions": [], "series": [],
                            "asset_backtests": asset_backtests,
@@ -177,7 +181,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             raise ValueError(f"{client.persona_id}: {error}") from error
         results.extend(client_results)
         decisions.extend(client_decisions)
-    notes = ["The tax rates were set in the request options." if set_by_you else rates["note"], *annuity_notes]
+    notes = ["The tax rates were set in the request options." if set_by_you else rates["note"], *annuity_notes,
+             f"A switch is approved only if its cost is paid back by age {planning_age} (the planning horizon), "
+             "or by the client's own planning age when one is given."]
     for first, last in sorted({(row["dates"][0], row["dates"][-1]) for row in value_series
                                if row["frequency"] == "monthly"}):
         if (first, last) != (start, end):

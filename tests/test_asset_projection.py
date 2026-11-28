@@ -17,12 +17,15 @@ def market(scenario="base", years=10, log_r=NOISY, **kw):
 
 
 def test_retirement_funding_counts_shortfalls_and_excludes_survivors_from_average_age():
-    paths = np.array([[100, 100, 80, 80], [100, 100, 150, 150], [100, 100, 200, 400]])
+    # ages 88 and 89 are the two withdrawals that must be paid for the money to last to 90 (core/retirement_rule.py)
+    paths = np.array([[100, 80, 80, 80], [100, 100, 80, 80], [100, 200, 400, 800]])
     projection = ProjectionResult("Test portfolio", 100, paths, inflation=0)
-    assert projection.retirement_funding(88, 89, 90) == {
-        "probability_through_age_90": pytest.approx(1 / 3),
-        "average_shortfall_age": 89.5,
+    assert projection.retirement_funding(88, 88, 90) == {
+        "probability_through_age_90": pytest.approx(1 / 3),   # path 0 is short at 88, path 1 at 89, path 2 pays both
+        "average_shortfall_age": 88.5,                        # the survivor is left out of the average
     }
+    late = projection.retirement_funding(88, 89, 90)   # retiring at 89: only the withdrawal at 89 is tested, not 90
+    assert late == {"probability_through_age_90": pytest.approx(1 / 3), "average_shortfall_age": 89.0}
 
 
 def test_retirement_funding_models_inflation_through_the_age_90_withdrawal():

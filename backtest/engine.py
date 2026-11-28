@@ -20,6 +20,7 @@ HORIZONS = (1, 3, 5, 10)
 TAXABLE = "TAXABLE_BROKERAGE"
 RETAIN = "RET_AS_IS"
 RISK_FREE_RATE = 0.035
+DEFAULT_PLANNING_AGE = 90  # a switch must pay back its cost before this age (the planning horizon)
 MARKET_DATE_TOLERANCE = timedelta(days=7)
 
 
@@ -432,9 +433,13 @@ class StockTaxRates:
 
 
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
-              stock_rates: StockTaxRates, market=None, day=None, histories=None) -> Friction:
+              stock_rates: StockTaxRates, market=None, day=None, histories=None, decision_date=None) -> Friction:
+    """The day-one cost of a switch. `day` is the first date of the replay (history, and the fees in force then);
+    `decision_date` is the date of the real switch (today), which is when a holding's age decides short or long term
+    and the CDSC step, so a holding bought after the replay's start date is not an error."""
     if sleeve.action == RETAIN:
         return Friction()
+    decision_date = decision_date or date.today()
     old, new = sleeve.current, sleeve.proposed
     unpriced = []
     def identifier(holding):
@@ -457,12 +462,12 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
             missing_tax = "A taxable sale needs a cost basis, including an explicit zero if applicable."
         elif old.cost_basis < old.value:
             term = old.gain_term
-            if old.purchase_date and day and not term:
+            if old.purchase_date and not term:
                 purchase = date.fromisoformat(old.purchase_date)
-                if purchase > day:
-                    missing_tax = "Purchase date follows the trade date."
-                else:
-                    term = "long" if purchase < years_ago(day, 1) else "short"
+                if purchase > decision_date:
+                    missing_tax = f"The purchase date {purchase} is after the date of the switch ({decision_date})."
+                else:  # held more than a year on the day of the real switch is long term
+                    term = "long" if purchase < years_ago(decision_date, 1) else "short"
             rate = {"short": stock_rates.short_term, "long": stock_rates.long_term}.get(term)
             if missing_tax is None:
                 if rate is None or stock_rates.effective_niit is None:
@@ -484,6 +489,7 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
                 history = (histories or {}).get(holding.asset)
                 charge = market.provider(holding.asset_class).trade_charge(
                     identified, amount, buying, day, profile=history.mapping if history else None, unpriced=unpriced,
+                    held_on=decision_date,
                 )
             except HistoryUnavailable as error:
                 raise IncompleteHistory([{"asset": holding.asset, "code": error.code, "message": str(error)}]) from error
@@ -606,8 +612,16 @@ def run_backtest(
     risk_free_rate: float = RISK_FREE_RATE,
     stock_rates: StockTaxRates = StockTaxRates(),
     include_windows: bool = False,
+    planning_age: int = DEFAULT_PLANNING_AGE,
+    decision_date: date | None = None,
 ) -> Backtest:
-    """Build CI, full PI, and the RI that applies only approved and funded changes."""
+    """Build CI, full PI, and the RI that applies only approved and funded changes.
+
+    A change is approved only if its cost is paid back before `planning_age` (default 90): the planning horizon, not the
+    retirement age, so a client who is already retired can still approve a switch that pays for itself.
+
+    `decision_date` (default today) is the date of the real switch. The replay starts years earlier, but a holding's
+    purchase date is judged against the decision date: it sets short or long term and the CDSC step."""
     if not sleeves or len({s.sleeve_id for s in sleeves}) != len(sleeves):
         raise ValueError("Provide at least one sleeve and use distinct sleeve IDs")
     if not all(0 <= rate <= 1 for rate in (gain_tax_rate, conversion_tax_rate)):
@@ -628,6 +642,8 @@ def run_backtest(
         raise ValueError("Liquidity buffer must be finite and nonnegative")
     if not 0 <= max_drawdown_increase <= 1 or not isfinite(risk_free_rate) or risk_free_rate <= -1:
         raise ValueError("Drawdown allowance must be between 0 and 1 and the risk-free rate above -100%")
+    if isinstance(planning_age, bool) or not isinstance(planning_age, int) or not 0 < planning_age <= 120:
+        raise ValueError("planning_age must be a whole age between 1 and 120")
     gross = max(sum(h.value for h in current), sum(h.value for h in proposed))
     budget = gross if funding_budget is None else funding_budget
     if not isfinite(budget) or budget < gross:
@@ -648,6 +664,7 @@ def run_backtest(
             retirement_age=retirement_age, min_liquidity_buffer=min_liquidity_buffer,
             gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
             max_drawdown_increase=max_drawdown_increase, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
+            planning_age=planning_age, decision_date=decision_date,
         )
 
     result = evaluate_window(dates)
@@ -670,13 +687,15 @@ def run_backtest(
 def _run_backtest_window(
     sleeves, market, current, proposed, histories, levels, dates, cpi, *,
     budget, periods_per_year, current_age, retirement_age, min_liquidity_buffer,
-    gain_tax_rate, conversion_tax_rate, max_drawdown_increase, risk_free_rate, stock_rates,
+    gain_tax_rate, conversion_tax_rate, max_drawdown_increase, risk_free_rate, stock_rates, planning_age,
+    decision_date=None,
 ) -> Backtest:
     ci_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in current]
     pi_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in proposed]
     ci_growth = [_net_growth(h, levels, dates) for h in current]
     pi_growth = [_net_growth(h, levels, dates) for h in proposed]
-    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates, market, dates[0], histories) for s in sleeves]
+    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates, market, dates[0], histories, decision_date)
+             for s in sleeves]
     no_costs = [Friction() for _ in sleeves]
     keep = _portfolio(current, ci_growth, ci_raw, no_costs, budget, dates, set(), risk_free_rate, periods_per_year)
     switch = _portfolio(proposed, pi_growth, pi_raw, costs, budget, dates,
@@ -699,7 +718,7 @@ def _run_backtest_window(
                                      principal, cost.total)
         analytical = 99.0 if horizon is None else min(99.0, round(horizon, 1))
         first, sustained = empirical_breakeven(dates, keep_values, switch_values)
-        deadline = max(0, retirement_age - current_age)
+        deadline = max(0, planning_age - current_age)  # years left to pay the cost back: to the planning age
         sustained_years = (sustained - dates[0]).days / 365.25 if sustained else None
         reason = "approved"
         if s.action == RETAIN:
@@ -721,7 +740,7 @@ def _run_backtest_window(
         elif horizon > deadline:
             reason = "break_even_exceeds_limit"
         elif sustained_years is None or sustained_years > deadline:
-            reason = "no_sustained_break_even_before_retirement"
+            reason = "no_sustained_break_even_within_horizon"
         elif switch_metrics.max_drawdown_10yr > keep_metrics.max_drawdown_10yr + max_drawdown_increase + 1e-9:
             reason = "drawdown_limit"
         elif (switch_metrics.sortino_ratio_10yr is not None

@@ -17,7 +17,7 @@ from typing import Any, Sequence
 from core.inflation import DEFAULT_INFLATION
 
 from .engine import (
-    HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, IncompleteHistory, Portfolio, Sleeve, StockTaxRates,
+    DEFAULT_PLANNING_AGE, HORIZONS, RETAIN, RISK_FREE_RATE, TAXABLE, Backtest, Holding, IncompleteHistory, Portfolio, Sleeve, StockTaxRates,
     breakeven_years, cagr, covers_window, empirical_breakeven, max_drawdown, run_backtest,
     sortino_ratio, window_performance, years_ago,
 )
@@ -94,6 +94,7 @@ class Client:
     liquidity: float
     proposals: list[Proposal]
     max_drawdown_increase: float | None = None
+    planning_age: int | None = None  # this client's planning horizon; None uses the request's (default 90)
 
 
 def _text(row: Record, key: str, default: str = "") -> str:
@@ -132,7 +133,8 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
         raise ValueError(f"{persona}: risk tolerance must be between 1 and 10")
     return Client(persona, age, retirement, ages, risk_score, _number(row, "annual_income_need"),
                   _number(row, "other_retire_income"), _number(row, "inflation_assumption", DEFAULT_INFLATION),
-                  _number(row, "min_liquidity_buffer"), proposals, _optional_number(row, "max_drawdown_increase"))
+                  _number(row, "min_liquidity_buffer"), proposals, _optional_number(row, "max_drawdown_increase"),
+                  None if _optional_number(row, "planning_age") is None else int(_number(row, "planning_age")))
 
 
 def _annuity_wrapper(row: Record, asset_class: str, base: Holding) -> str:
@@ -472,7 +474,8 @@ def evaluate_client(
     gain_tax_rate: float = 0.15, conversion_tax_rate: float = 0.24, row_offset: int = 0,
     max_drawdown_increase: float = 0.0, risk_free_rate: float = RISK_FREE_RATE,
     window_rows: list[Record] | None = None, series: list[Record] | None = None,
-    stock_rates: StockTaxRates = StockTaxRates(),
+    stock_rates: StockTaxRates = StockTaxRates(), planning_age: int = DEFAULT_PLANNING_AGE,
+    decision_date: date | None = None,
 ) -> tuple[list[Record], list[Record]]:
     """Evaluate all proposals on a common date window and starting budget."""
     budget = max(
@@ -494,7 +497,8 @@ def evaluate_client(
             gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
             funding_budget=budget, comparison_holdings=all_proposed,
             max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
-            include_windows=series is not None,
+            include_windows=series is not None, planning_age=client.planning_age or planning_age,
+            decision_date=decision_date,
         )
         baseline = test.portfolios["CI"]
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)

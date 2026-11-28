@@ -40,6 +40,7 @@ from backtest.sources.french import shift_month_end
 from . import stock_proxy, tbill
 from .history import HISTORY_DIR, Panel, build_panel, load_registry, load_series
 from .inflation import CPI_FILE, DEFAULT_INFLATION, load_monthly_cpi
+from .retirement_rule import last_funded_age
 
 SP500_CSV = Path(__file__).resolve().parent.parent / "data" / "S&P_500_Historical_Data.csv"
 MEAN_BLOCK = 12  # mean bootstrap block length, months
@@ -486,11 +487,14 @@ class ProjectionResult:
         return float((self.paths[:, year] < self.amount).mean())
 
     def retirement_funding(self, current_age: int, retirement_age: int, annual_spending_gap: float) -> dict:
-        """Apply annual withdrawals to each path through age 90, in today's dollars."""
+        """Apply annual withdrawals to each path so that it lasts to age 90, in today's dollars.
+
+        The rule is core/retirement_rule.py: every withdrawal for an age before 90 is paid (a client already at 90 is
+        tested for the current year)."""
         balance = self.paths[:, 0].astype(float)
         shortfall = np.full(balance.shape, np.nan)
         inflation_growth = (1 + self.inflation) ** np.diff(self.elapsed)
-        for year, age in enumerate(range(current_age, 91), 1):
+        for year, age in enumerate(range(current_age, last_funded_age(current_age) + 1), 1):
             previous = self.paths[:, year - 1]
             growth = np.divide(self.paths[:, year], previous, out=np.zeros_like(balance), where=previous > 0)
             balance *= growth / inflation_growth[year - 1]
@@ -521,8 +525,9 @@ def retirement_outcome(levels: np.ndarray, start_age: int = 70, end_age: int = 9
     levels : (n_paths, years + 1) value at each year end (column 0 = start), before withdrawals.
     Each year the balance grows by that year's growth of `levels`, then pays a withdrawal of `withdrawal_rate` x the
     starting balance, raised by `inflation` every year.
-    Run-out age = the age of the first year whose withdrawal cannot be paid in full (same rule as
-    backtest/projection.py). NaN = lasts through end_age.
+    Run-out age = the age of the first year whose withdrawal cannot be paid in full (the rule in
+    core/retirement_rule.py, shared with backtest/projection.py: ages start_age .. end_age - 1 are tested, so 70 to 90 is
+    20 withdrawals). NaN = lasts to end_age.
     """
     n_years = end_age - start_age
     if levels.shape[1] - 1 < n_years:

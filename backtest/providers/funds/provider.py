@@ -26,8 +26,8 @@ def months(base, end):
 
 
 class FundProvider:
-    def trade_charge(self, holding, amount, buying, day, *, profile=None, unpriced=None):
-        return trade_charge(self, holding, amount, buying, day, profile=profile, unpriced=unpriced)
+    def trade_charge(self, holding, amount, buying, day, *, profile=None, unpriced=None, held_on=None):
+        return trade_charge(self, holding, amount, buying, day, profile=profile, unpriced=unpriced, held_on=held_on)
 
     def __init__(self, data):
         self.data = data
