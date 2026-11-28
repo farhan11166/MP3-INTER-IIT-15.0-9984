@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from . import config as C
 from .asset_stats import asset_risk
+from assets import CONTRACT_TYPES
 
 
 def _scale(value: float, zero: float, full: float, points: float) -> float:
@@ -47,8 +48,13 @@ def lock(spec: dict) -> tuple[float, float]:
 
 def gain_share(spec: dict) -> float:
     """Share of the holding's value that is untaxed gain (0 without a cost basis or inside an IRA)."""
-    original = spec.get("_orig_value") or spec["value"]
-    if spec["cost_basis"] is None or original <= 0 or spec["account"] in ("TRAD_IRA", "ROTH_IRA"):
+    value = spec["value"]
+    if spec["account"] in ("TRAD_IRA", "ROTH_IRA") or value <= 0:
+        return 0.0
+    if "_basis" in spec:                       # from the projection engine, after day one
+        return max(0.0, 1 - spec["_basis"] / value)
+    original = spec.get("_orig_value") or value  # a spec scored on its own: basis belongs to the whole holding
+    if spec["cost_basis"] is None or original <= 0:
         return 0.0
     return max(0.0, 1 - spec["cost_basis"] / original)
 
@@ -57,10 +63,11 @@ def transition(spec: dict, charge: float) -> tuple[float, str]:
     """(cost as a share of the holding's value, what it is). A new purchase pays to get in; any other holding is
     measured by what it would cost to leave."""
     if spec.get("_new"):
-        flat = spec["transaction_fee"] / spec["value"] if spec["value"] else 0.0
-        return spec["purchase_fee_pct"] + flat, "cost to buy (front load and flat fee)"
-    rate = C.ORDINARY_TAX if spec["account"] == "CONTRACT" or spec["short_term_gain"] else C.QUALIFIED_TAX
-    return charge + gain_share(spec) * rate, "cost to sell (charges and tax on the gain)"
+        pct, flat = spec["purchase_fee_pct"], spec["transaction_fee"]
+        paid = (spec["value"] + flat) / (1 - pct) if pct < 1 else spec["value"]   # value is what is left after the fee
+        return (paid - spec["value"]) / paid if paid > 0 else 0.0, "cost to buy (front load and flat fee)"
+    ordinary = spec["asset_type"] in CONTRACT_TYPES or spec["short_term_gain"]
+    return charge + gain_share(spec) * (C.ORDINARY_TAX if ordinary else C.QUALIFIED_TAX), "cost to sell (charges and tax on the gain)"
 
 
 def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0, annual_need: float = 0.0) -> dict:

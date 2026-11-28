@@ -6,37 +6,23 @@ from __future__ import annotations
 
 import random
 import statistics
-import sys
-from pathlib import Path
 
 from . import config as C
 from .asset_score import score_asset
-
-_NEW = str(Path(__file__).resolve().parents[1] / "projections" / "new")
-if _NEW not in sys.path:
-    sys.path.insert(0, _NEW)
-from assets import ASSET_TYPES, normalise, scenario_rate  # noqa: E402
-from projection import check_client, run  # noqa: E402
-from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, NORMAL_YEAR_SD, CI_NAME, _base_rate, _check_range,  # noqa: E402
+from assets import ASSET_TYPES, normalise, scenario_rate
+from projection import build_portfolio, check_client, run
+from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, NORMAL_YEAR_SD, CI_NAME, _base_rate, _check_range,
                        _draw, _horizon, _with_path)
 
 
-def resolve(current: list[dict], plan: list[dict] | None) -> list[dict]:
-    """Holdings of a portfolio as plain specs with their value: the current one, or a proposal (kept holdings are
-    completed from the current ones, as projections/new does)."""
-    old = {s["id"]: s for s in (normalise(h) for h in current)}
-    if plan is None:
-        return list(old.values())
-    out = []
-    for raw in plan:
-        spec = normalise(raw, proposed=True)
-        if spec["keep"] is None:
-            out.append({**spec, "_new": True})   # a new purchase: it pays to get in
-            continue
-        base = old[spec["keep"]]
-        amount = base["value"] if spec["value"] is None else min(float(spec["value"]), base["value"])
-        out.append({**base, "id": spec["id"], "value": amount, "_orig_value": base["value"]})
-    return out
+def resolve(current: list[dict], plan: list[dict] | None, age: int) -> list[dict]:
+    """The holdings a portfolio has after day one, exactly as the projection engine builds them: kept holdings with
+    their changed fees, purchases after their costs, and money left over held as cash. Each spec carries its
+    value, its cost basis (`_basis`) and, for a new purchase, `_new`."""
+    positions, _ = build_portfolio(current, plan, age, gross=False)
+    bought = {normalise(raw, proposed=True)["id"] for raw in (plan or []) if raw.get("keep") is None}
+    return [{**p.spec, "value": p.value, "_basis": p.basis, **({"_new": True} if p.spec["id"] in bought else {})}
+            for p in positions]
 
 
 def score_assets(specs: list[dict], scenario: dict, annual_need: float = 0.0) -> tuple[list[dict], float]:
@@ -57,14 +43,23 @@ def _lasting_credit(first_shortfall: int | None, start: int, end: int) -> float:
 
 
 def _margin(block: dict, client: dict, start: int) -> float:
-    """(yearly payout the portfolio can sustain + guaranteed income) / spending need - 1, at retirement."""
+    """(yearly payout the portfolio can sustain + guaranteed income) / spending need - 1, at retirement.
+
+    Uses the simulated year nearest to `start`. A client at or past the last age has no simulated years, so the
+    day-one snapshot is used."""
     index = (1 + float(block["inflation"])) ** (start - client["current_age"])
     need = float(client["annual_income_need"]) * index
     if need <= 0:
         return C.LIQUIDITY_FULL
-    rows = block["strategies"]["PI"]["yearly"]
-    row = next((r for r in rows if r["age"] == start), rows[0])
-    return (row["wealth_start"] * C.WITHDRAWAL_RATE + row["guaranteed_income"]) / need - 1
+    strategy = block["strategies"]["PI"]
+    rows = strategy["yearly"]
+    if rows:
+        row = min(rows, key=lambda r: abs(r["age"] - start))
+        wealth, guaranteed = row["wealth_start"], row["guaranteed_income"]
+    else:
+        snap = strategy["ages"][min(client["eval_ages"])]
+        wealth, guaranteed = snap["wealth"], snap["guaranteed_income_this_year"]
+    return (wealth * C.WITHDRAWAL_RATE + guaranteed) / need - 1
 
 
 def _simulation_part(credits: list[float], margins: list[float]) -> float:
@@ -139,7 +134,8 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
 
     out = {"current": {}, "options": {}}
     ranking = []
-    for label, specs in ((CI_NAME, resolve(current, None)), *((n, resolve(current, options[n])) for n in names)):
+    age0 = client["current_age"]
+    for label, specs in ((CI_NAME, resolve(current, None, age0)), *((n, resolve(current, options[n], age0)) for n in names)):
         rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]))
         t = track[label]
         batch_scores = [_combine(asset_part, _simulation_part(c, m), sum(x == 1.0 for x in c) / len(c))

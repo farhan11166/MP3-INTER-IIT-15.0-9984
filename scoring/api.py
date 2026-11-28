@@ -31,7 +31,13 @@ def score(payload: dict) -> dict:
     raw = payload["proposed_options"]
     if not isinstance(raw, list) or not raw or any(not isinstance(o, dict) or not o.get("name") for o in raw):
         raise ValueError("proposed_options must be a non-empty list of {name, holdings}")
-    options = {o["name"]: o.get("holdings") for o in raw}
+    options = {}
+    for o in raw:
+        if not isinstance(o.get("holdings"), list) or not o["holdings"]:
+            raise ValueError(f"option {o['name']!r} needs a non-empty holdings list")
+        if o["name"] in options:
+            raise ValueError(f"option name {o['name']!r} is used twice")
+        options[o["name"]] = o["holdings"]
     return _run(payload["client"], payload["current_portfolio"], options, payload["scenario"], payload)
 
 

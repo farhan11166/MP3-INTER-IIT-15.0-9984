@@ -111,7 +111,8 @@ def test_score_depends_on_amount_share_cost_basis_and_account():
     # buying: the flat fee weighs more on a small purchase than a large one
     buy = lambda value: score_asset({**holding(asset_type="ETF", value=value, purchase_fee_pct=0.02,  # noqa: E731
                                                transaction_fee=50), "_new": True}, "EQUITY", 0.055, share=0.1)
-    assert buy(2000)["measures"]["transition_cost"] == pytest.approx(0.02 + 50 / 2000)
+    # the engine's value is what is left after the fee: 2,000 left means 2,091.84 was paid, of which 91.84 was fee
+    assert buy(2000)["measures"]["transition_cost"] == pytest.approx(((2000 + 50) / 0.98 - 2000) / ((2000 + 50) / 0.98))
     assert buy(2000)["points"]["transition"] < buy(100000)["points"]["transition"]
     # income inside an IRA is not taxed each year, so no tax drag
     taxable = score_asset(holding(asset_type="BOND_FUND", income_yield=0.04), "BOND", 0.0)
@@ -127,14 +128,35 @@ def test_score_depends_on_amount_share_cost_basis_and_account():
     assert big["points_contributed"] == pytest.approx(0.5 * big["score"])
 
 
-def test_proposal_marks_new_purchases_and_keeps_the_original_gain():
-    from scoring.portfolio import resolve
-    plan = [{"id": "k", "keep": "h1", "value": 10000},
-            {"id": "n", "asset_type": "ETF", "account": "TAXABLE", "value": 5000, "funded_from": "TAXABLE"}]
-    out = {s["id"]: s for s in resolve(SAMPLE["current_portfolio"], plan)}
-    assert out["n"]["_new"] and "_new" not in out["k"]
-    assert out["k"]["value"] == 10000 and out["k"]["_orig_value"] == 50000
-    assert gain_of(out["k"]) == pytest.approx(0.8)    # h1: value 50,000, basis 10,000, only a part is kept
+def test_holdings_of_a_proposal_are_what_the_engine_holds_after_day_one():
+    from scoring.portfolio import resolve, score_assets
+    cur, base = SAMPLE["current_portfolio"], SAMPLE["scenarios"][1]
+    plan = [{"id": "k1", "keep": "h1", "value": 10000},
+            {"id": "n", "asset_type": "ETF", "account": "TAXABLE", "value": 5000, "funded_from": "TAXABLE",
+             "purchase_fee_pct": 0.02}]
+    out = {s["id"]: s for s in resolve(cur, plan, 50)}
+    assert out["n"]["_new"] and "_new" not in out["k1"]
+    assert out["k1"]["value"] == 10000
+    assert out["k1"]["_basis"] == pytest.approx(2000)          # h1: 50,000 with basis 10,000; a fifth is kept
+    assert out["n"]["value"] == pytest.approx(5000 * 0.98)     # the purchase after its 2% fee
+    assert any(i.startswith("cash_") for i in out)             # the rest of the sale is held as cash, not dropped
+    assert gain_of(out["k1"]) == pytest.approx(0.8)
+    # a kept holding's changed fee reaches the score (it used to be ignored)
+    kept = lambda **kw: [{"id": "k1", "keep": "h1", **kw}] + [{"id": f"k{i}", "keep": f"h{i}"} for i in range(2, 8)]  # noqa: E731
+    now = score_assets(resolve(cur, None, 50), base)[1]
+    cheaper = score_assets(resolve(cur, kept(expense_ratio=0.0001), 50), base)[1]
+    assert cheaper > now
+    # selling a holding without buying anything keeps the money in the portfolio as cash
+    sold = resolve(cur, [{"id": f"k{i}", "keep": f"h{i}"} for i in (1, 2, 3, 4, 6, 7)], 50)
+    assert sum(s["value"] for s in sold) == pytest.approx(sum(h["value"] for h in cur))
+    assert next(s for s in sold if s["id"].startswith("cash_"))["value"] == pytest.approx(30000)
+
+
+def test_annuity_gain_is_taxed_as_ordinary_income():
+    fa = holding(asset_type="FIXED_ANNUITY", account="TAXABLE", value=100000, cost_basis=50000)
+    stock = holding(asset_type="STOCK", account="TAXABLE", value=100000, cost_basis=50000)
+    assert score_asset(fa, "FIXED_ANNUITY", 0.04)["measures"]["transition_cost"] == pytest.approx(0.5 * C.ORDINARY_TAX)
+    assert score_asset(stock, "EQUITY", 0.055)["measures"]["transition_cost"] == pytest.approx(0.5 * C.QUALIFIED_TAX)
 
 
 def gain_of(spec):
@@ -218,3 +240,22 @@ def test_score_intake_returns_every_field_the_results_card_reads():
                     "memo_extra_tax_paid"):
             assert key in option["why"]
     assert out["draws"] == 10
+
+
+def test_edge_cases_old_client_missing_holdings_and_zero_need():
+    keep = _options()["Same as now"]
+    body = {"client": SAMPLE["client"], "current_portfolio": SAMPLE["current_portfolio"],
+            "proposed_options": [{"name": "A", "holdings": keep}], "scenario": SAMPLE["scenarios"][1], "n_draws": 5}
+    # a client at or past the last age has no simulated years: it must still score (it used to raise IndexError)
+    old = score({**body, "client": {**SAMPLE["client"], "current_age": 92, "retirement_age": 92, "eval_ages": [92]}})
+    assert 0 <= old["current"]["score"] <= 100
+    # no spending need: the liquidity margin is full, money always lasts
+    free = score({**body, "client": {**SAMPLE["client"], "annual_income_need": 0}})
+    assert free["current"]["median_liquidity_margin"] == C.LIQUIDITY_FULL and free["current"]["prob_money_lasts"] == 1
+    # an option without holdings used to be scored as "no change"; now it is refused, and so is a repeated name
+    for bad in ([{"name": "A", "holdings": None}], [{"name": "A", "holdings": []}],
+                [{"name": "A", "holdings": keep}, {"name": "A", "holdings": keep}]):
+        with pytest.raises(ValueError):
+            score({**body, "proposed_options": bad})
+    # n_draws that is not a multiple of the batch count still splits cleanly
+    assert score({**body, "n_draws": 7})["draws"] == 7
