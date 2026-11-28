@@ -21,6 +21,7 @@ LIST = ROOT / "data/equity/cik_ticker_sic.csv"
 OUT = ROOT / "data/stocks"
 INDEX = OUT / "_index.csv"
 FIELDS = ["ticker", "status", "pair_id", "name", "exchange", "rows", "first", "last", "note"]
+DEFAULT_YEARS = 35
 STOCK_CHUNK_YEARS = 18   # about 4,530 trading days, under the 5,000-row cap
 _lock = threading.Lock()
 
@@ -70,7 +71,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tickers", nargs="*")
     ap.add_argument("--limit", type=int)
-    ap.add_argument("--years", type=int, default=client.HISTORY_YEARS, help="years of history per stock")
+    ap.add_argument("--years", type=int, default=DEFAULT_YEARS, help="years of history per stock")
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--retry-missing", action="store_true", help="also retry tickers marked not_found")
     a = ap.parse_args()

@@ -27,7 +27,7 @@ def saved(ticker: str) -> bool:
     return path(ticker).is_file()
 
 
-def closes(ticker: str, *, online: bool = True, years: int = 15) -> pd.Series:
+def closes(ticker: str, *, online: bool = True, years: int = 35) -> pd.Series:
     ticker = ticker.strip().upper().replace('/', '-')
     if not saved(ticker):
         if not online:

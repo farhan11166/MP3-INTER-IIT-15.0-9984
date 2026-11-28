@@ -39,10 +39,10 @@ git clone <repo> && cd <repo>
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip ...
 .venv/bin/python -m investing_data.download --limit 20     # try 20 first
-.venv/bin/python -m investing_data.download --years 15     # then everything
+.venv/bin/python -m investing_data.download --years 35     # then everything (35 is the default)
 ```
 
-- Options: `--tickers AAPL MSFT`, `--limit N`, `--years N` (default 51), `--workers N` (default 10), `--retry-missing`.
+- Options: `--tickers AAPL MSFT`, `--limit N`, `--years N` (default 35), `--workers N` (default 10), `--retry-missing`.
 - It can be stopped and restarted. Saved tickers are skipped and failures are retried. `data/stocks/_index.csv`
   lists every ticker with ok / not_found / error, the investing.com name, row count and date range.
 - Speed: investing.com takes 6 to 10 seconds to answer one stock, so speed comes from fetching many at once. With
