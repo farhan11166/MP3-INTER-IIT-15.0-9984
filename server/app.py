@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import service
+from scoring import api as scoring_api
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "input_page"
 MAX_BODY = 1_000_000
@@ -38,6 +39,7 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
           "/api/project_portfolios": service.project_portfolios, "/api/compare": service.compare,
           "/api/compare_intake": service.compare_intake,
+          "/api/score": scoring_api.score, "/api/score_intake": scoring_api.score_intake,
           "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,
           **{f"/api/switch_backtest/{kind}": (lambda payload, kind=kind: service.switch_backtest(payload, kind))

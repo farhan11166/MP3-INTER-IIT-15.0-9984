@@ -1014,6 +1014,79 @@ function renderComparison(comparison, payload) {
   return section;
 }
 
+// Portfolio score card (POST /api/score_intake): a 0-100 score for the current portfolio and every option,
+// built from a score for each holding. It is added beside the comparison and changes nothing in it.
+const SCORE_PARTS = [['return', 'Return', 25], ['risk', 'Risk', 25], ['cost', 'Cost & tax', 15], ['access', 'Access', 15],
+  ['transition', 'Leave / enter', 10], ['concentration', 'Concentration', 10]];
+const WHY_LINES = [
+  ['market_difference_before_any_cost', 'The two portfolios\' markets, before any cost'],
+  ['fees_switch_cost_and_tax_paid_along_the_way', 'Fees, switch cost and tax paid along the way'],
+  ['tax_owed_if_cashed_out', 'Tax owed if cashed out'],
+  ['total', 'Difference in after-tax wealth (average)']];
+const WHY_MEMOS = [
+  ['memo_switch_cost_paid_on_day_one', 'Switch cost paid on day one'],
+  ['memo_extra_yearly_fees_paid', 'Extra yearly fees paid'],
+  ['memo_extra_tax_paid', 'Extra tax paid']];
+const oneDecimal = value => (value === null || value === undefined ? '—' : value.toFixed(1));
+
+function holdingScoreTable(assets) {
+  return makeTable(['Holding', 'Amount', 'Share', 'Score', ...SCORE_PARTS.map(([, label, max]) => label + ' /' + max), 'Cost to leave / enter', 'Data'],
+    assets.map(a => ({
+      cells: [[a.name, a.account.toLowerCase().replace('_', ' ')], money(a.value), percent(a.weight), oneDecimal(a.score),
+        ...SCORE_PARTS.map(([key]) => oneDecimal(a.points[key])),
+        [percent(a.measures.transition_cost), money(a.dollars.cost_to_leave_or_enter)],
+        a.measured ? 'own history' : 'assumed']
+    })));
+}
+
+function renderScores(scores) {
+  if (!scores) return document.createElement('div');
+  const section = document.createElement('section');
+  section.className = 'compare-card score-card';
+  section.append(textBlock('h3', 'compare-title', 'Portfolio score (0 to 100)'));
+  if (scores.error) {
+    section.append(textBlock('p', 'result-note', 'The score could not run: ' + scores.error));
+    return section;
+  }
+  const rows = [['Current portfolio (no change)', scores.current, null], ...Object.entries(scores.options).map(([name, o]) => [name, o, o])];
+  const byName = Object.fromEntries(rows.map(([name, o]) => [name, o]));
+  section.append(makeTable(['#', 'Portfolio', 'Score', 'Steady range', 'Vs. current', 'Money lasts', 'Average age it runs out', 'Bad run (10th percentile) wealth'],
+    scores.ranking.map((name, index) => {
+      const o = byName[name], opt = scores.options[name];
+      return {
+        picked: index === 0,
+        cells: [index + 1, name, [oneDecimal(o.score), o.capped ? 'capped from ' + oneDecimal(o.uncapped_score) + ': money runs out in most runs' : null],
+          oneDecimal(o.score_range[0]) + ' to ' + oneDecimal(o.score_range[1]),
+          opt ? [(opt.points_above_current >= 0 ? '+' : '') + oneDecimal(opt.points_above_current),
+            'better in ' + opt.batches_better_than_current + ' of ' + opt.batches + ' batches'] : '—',
+          percent(o.prob_money_lasts), o.average_failure_age === null ? 'never' : oneDecimal(o.average_failure_age),
+          money(o.p10_after_tax_wealth)]
+      };
+    })));
+  rows.forEach(([name, o, option]) => {
+    const details = document.createElement('details');
+    details.className = 'score-details';
+    details.append(textBlock('summary', '', name + ': score ' + oneDecimal(o.score) + ' = 60% holdings (' + oneDecimal(o.asset_part)
+      + ') + 40% simulation (' + oneDecimal(o.simulation_part) + ')'));
+    details.append(holdingScoreTable(o.assets));
+    if (option) {
+      details.append(textBlock('h4', 'score-sub', 'Why it differs from the current portfolio, in dollars at the last age'));
+      const list = document.createElement('ul');
+      WHY_LINES.forEach(([key, label]) => list.append(textBlock('li', key === 'total' ? 'score-total' : '', label + ': ' + signedMoney(option.why[key]))));
+      list.append(textBlock('li', '', 'In a bad run (10th percentile) the difference is ' + signedMoney(option.why.bad_run_total_10th_percentile)));
+      WHY_MEMOS.forEach(([key, label]) => list.append(textBlock('li', 'score-memo', label + ': ' + money(option.why[key]) + ' (inside the lines above)')));
+      details.append(list);
+    }
+    section.append(details);
+  });
+  section.append(textBlock('p', 'result-note', 'Each holding is scored on its own amount, share of the portfolio, account, cost basis and fees: return 25, risk 25, '
+    + 'cost and tax 15, access 15, cost to leave or enter 10, concentration 10. The portfolio score is 60% the value-weighted holding scores and 40% '
+    + 'how long the money lasts and the income margin over ' + scores.draws + ' simulations. The steady range is the lowest and highest score across '
+    + 'batches of those simulations. Holdings marked assumed have no saved prices, so their risk is their asset class average. '
+    + 'Weights and scales are choices (scoring/config.py), not facts.'));
+  return section;
+}
+
 // --- switch backtest start (POST /api/switch_backtest: the CI -> PI switch replayed on real history)
 const SWITCH_SIDES = [['ci', 'CI'], ['pi', 'PI']];
 const signedMoney = value => (value > 0 ? '+' : '') + money(value);
@@ -1148,7 +1221,7 @@ function renderSwitchBacktest(panel, result, state) {
 }
 // --- switch backtest end
 
-function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun) {
+function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, scores) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
   const incomplete = analysis.status === 'incomplete';
@@ -1174,7 +1247,7 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
 
   const portfolio = document.createElement('section');
   portfolio.className = 'results-part';
-  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison, payload), summary, backtest, switchPanel, projection);
+  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison, payload), renderScores(scores), summary, backtest, switchPanel, projection);
   const each = document.createElement('section');
   each.className = 'results-part';
   each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
@@ -1198,6 +1271,9 @@ async function runAnalysis() {
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   const compare = compareSettings();
+  const scoreRun = payload.proposed_options.length
+    ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
+    : null;
   const switchRun = payload.proposed_options.length
     ? postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }))
     : { options: [] };
@@ -1211,7 +1287,7 @@ async function runAnalysis() {
         bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
       }, holding)))
     ]);
-    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun);
+    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, await scoreRun);
     setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {

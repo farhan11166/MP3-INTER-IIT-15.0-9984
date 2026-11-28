@@ -1,0 +1,102 @@
+"""The 0-100 score of one holding. It depends on the holding's own details, not only its asset class:
+
+    return after cost 25    price history (or class rate) + income - yearly costs
+    risk 25                 volatility 12.5 + worst drawdown 12.5, from its saved prices when it has them
+    cost and tax drag 15    yearly costs + tax on its income; none for income inside an IRA (tax-deferred)
+    access 15               years of lock-up left (surrender schedule, CD maturity, no cash value at all)
+    cost to leave or enter 10   charge on selling (surrender, exit fee) + tax on the gain in it, or for a new purchase
+                            the front load and flat fee, as a share of ITS OWN amount
+    concentration 10        its share of the portfolio, for holdings that are not a diversified pool
+"""
+from __future__ import annotations
+
+from . import config as C
+from .asset_stats import asset_risk
+
+
+def _scale(value: float, zero: float, full: float, points: float) -> float:
+    """Linear between `zero` (no points) and `full` (all points), kept inside 0..points."""
+    return max(0.0, min(points, points * (value - zero) / (full - zero)))
+
+
+def yearly_cost(spec: dict) -> float:
+    return spec["expense_ratio"] + spec["advisory_fee"] + spec["contract_fee"]
+
+
+def tax_drag(spec: dict, asset_class: str) -> float:
+    """Yearly tax on the holding's income, as a share of its value (flat rates, see config)."""
+    if spec["account"] in ("TRAD_IRA", "ROTH_IRA") or (spec["asset_type"] == "MUNICIPAL_BOND" and spec["muni_in_state"]):
+        return 0.0
+    if asset_class in ("CASH", "CD", "BOND") or not spec["qualified_dividends"]:
+        return spec["income_yield"] * C.ORDINARY_TAX
+    return spec["income_yield"] * C.QUALIFIED_TAX
+
+
+def lock(spec: dict) -> tuple[float, float]:
+    """(years of lock-up left, charge on selling today as a share of the amount sold)."""
+    if spec["asset_type"] in ("INCOME_ANNUITY", "TERM_LIFE"):
+        return float(C.LOCK_ZERO_YEARS), 1.0
+    schedule, year = spec["surrender_schedule"], spec["contract_year"]
+    left = sum(1 for rate in schedule[max(year - 1, 0):] if rate > 0)
+    now = schedule[year - 1] if 0 < year <= len(schedule) else 0.0
+    if spec["asset_type"] == "CD":
+        left = max(left, float(spec["maturity_years"]))
+    # the surrender charge applies only above the free withdrawal, so selling it all pays on (1 - free share)
+    return float(left), now * (1 - spec["free_withdrawal_pct"]) + spec["exit_fee_pct"]
+
+
+def gain_share(spec: dict) -> float:
+    """Share of the holding's value that is untaxed gain (0 without a cost basis or inside an IRA)."""
+    original = spec.get("_orig_value") or spec["value"]
+    if spec["cost_basis"] is None or original <= 0 or spec["account"] in ("TRAD_IRA", "ROTH_IRA"):
+        return 0.0
+    return max(0.0, 1 - spec["cost_basis"] / original)
+
+
+def transition(spec: dict, charge: float) -> tuple[float, str]:
+    """(cost as a share of the holding's value, what it is). A new purchase pays to get in; any other holding is
+    measured by what it would cost to leave."""
+    if spec.get("_new"):
+        flat = spec["transaction_fee"] / spec["value"] if spec["value"] else 0.0
+        return spec["purchase_fee_pct"] + flat, "cost to buy (front load and flat fee)"
+    rate = C.ORDINARY_TAX if spec["account"] == "CONTRACT" or spec["short_term_gain"] else C.QUALIFIED_TAX
+    return charge + gain_share(spec) * rate, "cost to sell (charges and tax on the gain)"
+
+
+def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0, annual_need: float = 0.0) -> dict:
+    """`spec` is a normalised holding, `rate` the scenario's yearly rate for it (used when it has no history),
+    `share` its fraction of the portfolio, `annual_need` the client's yearly spending need in dollars."""
+    value = spec["value"]
+    income = 0.0 if asset_class in ("CASH", "CD") else spec["income_yield"]
+    risk = asset_risk(spec["name"], spec["asset_type"], rate)
+    cost = yearly_cost(spec)
+    net_return = risk["price_return"] + income - cost
+    drag = cost + tax_drag(spec, asset_class)
+    years, charge = lock(spec)
+    leave, leave_what = transition(spec, charge)
+    pooled = spec["asset_type"] not in C.UNDIVERSIFIED
+    half = C.RISK_POINTS / 2
+    parts = {
+        "return": _scale(net_return, C.RETURN_ZERO, C.RETURN_FULL, C.RETURN_POINTS),
+        "volatility": _scale(risk["volatility"], C.VOL_ZERO, C.VOL_FULL, half),
+        "drawdown": _scale(risk["drawdown"], C.DRAWDOWN_ZERO, 0.0, half),
+        "cost": _scale(drag, C.COST_ZERO, 0.0, C.COST_POINTS),
+        "access": _scale(years / C.LOCK_ZERO_YEARS, 1.0, 0.0, C.ACCESS_POINTS),
+        "transition": _scale(leave, C.TRANSITION_ZERO, 0.0, C.TRANSITION_POINTS),
+        "concentration": C.CONCENTRATION_POINTS if pooled else
+        _scale(share, C.CONCENTRATION_ZERO, C.CONCENTRATION_FULL, C.CONCENTRATION_POINTS),
+    }
+    parts["risk"] = parts["volatility"] + parts["drawdown"]
+    total = sum(parts[k] for k in ("return", "risk", "cost", "access", "transition", "concentration"))
+    liquid = 0.0 if spec["asset_type"] in ("INCOME_ANNUITY", "TERM_LIFE") else value
+    return {"id": spec["id"], "name": spec["name"] or spec["asset_type"], "asset_type": spec["asset_type"],
+            "account": spec["account"], "value": value, "weight": share, "score": total, "points": parts,
+            "points_contributed": share * total,
+            "dollars": {"yearly_cost": value * cost, "yearly_tax_drag": value * (drag - cost),
+                        "cost_to_leave_or_enter": value * leave, "yearly_income": value * income},
+            "measures": {"net_return": net_return, "volatility": risk["volatility"], "worst_drawdown": risk["drawdown"],
+                         "yearly_cost_and_tax_drag": drag, "lock_up_years_left": years, "charge_on_selling": charge,
+                         "transition_cost": leave, "transition_is": leave_what, "gain_share": gain_share(spec),
+                         "share_of_portfolio": share, "diversified_pool": pooled,
+                         "years_of_need_covered": (liquid / annual_need) if annual_need > 0 else None},
+            "measured": risk["months"] > 0, "source": risk["source"]}
