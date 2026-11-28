@@ -1487,6 +1487,99 @@ function syncTicker(fields) {
   });
 }
 
+// --- ticker search: a dropdown of the stocks saved in data/stocks (POST /api/stock_search), for stock holdings.
+// Typing still works for any ticker; the list only makes the saved ones quick to pick.
+function attachTickerSearch(fields) {
+  const input = fields.querySelector('[name="ticker"]'), kindSelect = fields.querySelector('[name="asset_class"]');
+  if (!input || input.dataset.search) return;
+  input.dataset.search = '1';
+  const list = document.createElement('ul');
+  list.className = 'ticker-list';
+  list.id = 'ticker-list-' + (attachTickerSearch.count = (attachTickerSearch.count || 0) + 1);
+  list.setAttribute('role', 'listbox');
+  list.hidden = true;
+  input.after(list);
+  list.addEventListener('mousedown', event => event.preventDefault());  // a click on the scrollbar must not blur the input
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', list.id);
+  input.setAttribute('aria-expanded', 'false');
+  let results = [], active = -1, token = 0, timer = null;
+  const close = () => {
+    list.hidden = true;
+    active = -1;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  };
+  const highlight = index => {
+    active = index;
+    [...list.children].forEach((item, i) => {
+      item.classList.toggle('active', i === index);
+      item.setAttribute('aria-selected', String(i === index));
+      if (i === index) {
+        input.setAttribute('aria-activedescendant', item.id);
+        if (item.scrollIntoView) item.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  };
+  const choose = row => {
+    input.value = row.ticker;
+    close();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));  // the existing handler checks the ticker and updates the page
+  };
+  const place = () => {  // the row is the positioned parent, so line the list up under the input
+    const room = (input.offsetParent ? input.offsetParent.clientWidth : 360) - input.offsetLeft;
+    list.style.left = input.offsetLeft + 'px';
+    list.style.top = input.offsetTop + input.offsetHeight + 4 + 'px';
+    list.style.width = Math.max(input.offsetWidth, Math.min(360, room)) + 'px';
+  };
+  const draw = (answer, typed) => {
+    results = answer.results;
+    list.replaceChildren();
+    if (!results.length) {
+      if (!answer.total) return close();  // nothing saved on this computer: behave as before
+      list.append(textBlock('li', 'ticker-empty', typed + ' is not among the ' + answer.total.toLocaleString('en-US')
+        + ' saved stocks. It will be looked up as typed.'));
+    }
+    results.forEach((row, i) => {
+      const item = document.createElement('li');
+      item.id = list.id + '-' + i;
+      item.setAttribute('role', 'option');
+      item.append(textBlock('b', 'ticker-sym', row.ticker), textBlock('span', 'ticker-name', row.name),
+        textBlock('small', 'ticker-ex', row.exchange));
+      item.addEventListener('mousedown', event => { event.preventDefault(); choose(row); });  // before the input loses focus
+      list.append(item);
+    });
+    if (answer.matches > results.length) {
+      list.append(textBlock('li', 'ticker-more', (answer.matches - results.length) + ' more: keep typing to narrow it down'));
+    }
+    place();
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    highlight(results.length ? 0 : -1);
+  };
+  const search = () => {
+    const typed = input.value.trim();
+    if (kindSelect.value !== 'INDIVIDUAL_STOCK' || !typed) return close();
+    const mine = ++token;
+    postJson('/api/stock_search', { q: typed, limit: 8 }).then(answer => {
+      if (mine === token && document.activeElement === input) draw(answer, typed.toUpperCase());
+    }, () => { if (mine === token) close(); });  // the server is not reachable or has no list: leave the field alone
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 150); });
+  input.addEventListener('focus', () => { if (input.value.trim()) search(); });
+  input.addEventListener('blur', () => { token++; clearTimeout(timer); close(); });
+  kindSelect.addEventListener('change', close);
+  input.addEventListener('keydown', event => {
+    if (list.hidden || !results.length) return;
+    if (event.key === 'ArrowDown') { event.preventDefault(); highlight((active + 1) % results.length); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); highlight((active - 1 + results.length) % results.length); }
+    else if (event.key === 'Enter' && active >= 0) { event.preventDefault(); choose(results[active]); }
+    else if (event.key === 'Escape') { event.preventDefault(); close(); }
+  });
+}
+
 function wireTicker(fields) {
   const amount = fields.querySelector('[name="proposed_value"]');
   if (amount) amount.addEventListener('input', () => syncContractRequired(fields));
@@ -1494,6 +1587,7 @@ function wireTicker(fields) {
   fields.querySelector('[name="asset_class"]').addEventListener('change', () => syncTicker(fields));
   fields.querySelector('[name="ticker"]').addEventListener('change', () => { syncTicker(fields); changed(); });
   fields.querySelector('[name="industry"]').addEventListener('change', () => syncTicker(fields));
+  attachTickerSearch(fields);
   syncTicker(fields);
 }
 

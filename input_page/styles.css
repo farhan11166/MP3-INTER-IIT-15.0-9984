@@ -892,3 +892,15 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
   .compare-card { box-shadow: 0 0 0 1px #DDD6C2; break-inside: avoid; }
   .score-details { box-shadow: none; }
 }
+
+/* ticker search dropdown */
+.holding .ticker-list { position: absolute; z-index: 40; margin: 0; padding: 4px; max-height: 300px; overflow-y: auto; list-style: none; border-radius: var(--r-m); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3); }
+.ticker-list[hidden] { display: none; }
+.ticker-list li { display: grid; grid-template-columns: 64px 1fr auto; align-items: baseline; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 500; color: var(--text-2); }
+.ticker-list li.active, .ticker-list li:hover { background: var(--butter); }
+.ticker-list .ticker-sym { font-weight: 700; color: var(--ink); }
+.ticker-list .ticker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticker-list .ticker-ex { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.ticker-list li.ticker-empty, .ticker-list li.ticker-more { display: block; cursor: default; font-size: 12.5px; color: var(--muted); }
+.ticker-list li.ticker-empty:hover, .ticker-list li.ticker-more:hover { background: transparent; }
+@media print { .ticker-list { display: none !important; } }
