@@ -81,6 +81,10 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
     return spec
 
 
+def _ticker(row: dict) -> str:
+    return str(row.get("ticker") or "").strip().upper()
+
+
 def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     """(client, current_portfolio, {option name: proposed portfolio}) for projections/new."""
     if not isinstance(payload, dict):
@@ -120,7 +124,9 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
             if value is None:
                 raise ValueError(f"{name}: every proposed holding needs proposed_value")
             old = row.get("replaces")
+            # the same holding only if the class AND the ticker match: AAPL -> NVDA is a sale and a purchase
             same = (old in by_id and row.get("asset_class") == by_id[old].get("asset_class")
+                    and _ticker(row) == _ticker(by_id[old])
                     and str(row.get("transition_action") or "").upper() != "LIQUIDATE_AND_REBUY")
             if old in by_id:
                 listed.add(old)

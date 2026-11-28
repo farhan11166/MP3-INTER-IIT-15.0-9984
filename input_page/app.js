@@ -367,9 +367,10 @@ function makeTable(headers, rows) {
   const head = table.createTHead().insertRow();
   headers.forEach(text => { const cell = document.createElement('th'); cell.textContent = text; head.append(cell); });
   const body = table.createTBody();
-  rows.forEach(({ cells, picked }) => {
+  rows.forEach(({ cells, picked, review }) => {
     const row = body.insertRow();
     if (picked) row.className = 'picked';
+    if (review) row.dataset.review = '1';
     cells.forEach(cell => {
       const td = row.insertCell();
       const [main, sub] = Array.isArray(cell) ? cell : [cell, null];
@@ -393,13 +394,15 @@ function renderStrategies(payload, analysis) {
   const rows = analysis.results;
   const labels = strategyLabels(payload);
   const ages = [60, 70, 80, 90].filter(age => rows.some(row => row['net_wealth_age_' + age + '_nominal'] !== null));
-  const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—' };
+  const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—',
+    HISTORY_REVIEW: 'Review: proxy history', COST_REVIEW: 'Review: unpriced costs' };
   const span = windowLabel(rows[0]?.backtest_window_years);
   const table = makeTable(
     ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', span + ' net CAGR', 'Max drawdown (' + span + ')',
       ...ages.map(age => 'Wealth at ' + age + ' (real)'), 'Funds spending to 90 (historical-growth scenario)', 'Verdict'],
     rows.map((row, index) => ({
       picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
+      review: index > 0 && (row.recommendation_verdict === 'HISTORY_REVIEW' || row.recommendation_verdict === 'COST_REVIEW'),
       cells: [
         labels[index] || row.strategy_type,
         money(row.total_day1_friction),
@@ -422,10 +425,17 @@ function renderStrategies(payload, analysis) {
     : 'Strategy comparison';
   block.append(title, table);
   const winner = rows.findIndex(row => row.recommendation_verdict === 'RECOMMENDED');
+  const has = code => rows.some(row => row.recommendation_verdict === code);
   setText('resultsHeadline', rows.length === 1
     ? 'No proposal entered, so only the current portfolio is shown.'
     : winner > 0 ? 'Best after costs on this backtest: ' + labels[winner] + '.'
-      : 'Retain the current portfolio: no proposal beat it after costs on this backtest.');
+      : rows[0].recommendation_verdict === 'RETAIN_CURRENT'
+        ? 'Retain the current portfolio: no proposal beat it after costs on this backtest.'
+        : has('HISTORY_REVIEW')
+          ? 'Needs review: part of this history is an industry or fund proxy, so the backtest cannot approve the switch.'
+          : has('COST_REVIEW')
+            ? 'Needs review: some costs could not be priced, so the backtest cannot approve the switch.'
+            : 'No proposal was approved on this backtest.');
   return block;
 }
 

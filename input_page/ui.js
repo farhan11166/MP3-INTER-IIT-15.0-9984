@@ -465,7 +465,9 @@
     const rows = Array.from(table.querySelectorAll('tbody tr'));
     if (!rows.length) { score.hidden = true; return; }
     const current = rows[0];
-    const picked = rows.find(row => row.classList.contains('picked')) || current;
+    // the recommended row; else the proposal under review (its costs are what to check); else the current portfolio
+    const reviewed = rows.find(row => row.dataset.review);
+    const picked = rows.find(row => row.classList.contains('picked')) || reviewed || current;
     const col = prefix => heads.findIndex(text => text.startsWith(prefix));
     const wealthCols = heads.map((text, index) => (text.startsWith('Wealth at') ? index : -1)).filter(index => index >= 0);
     const lastWealth = wealthCols.length ? wealthCols[wealthCols.length - 1] : -1;
@@ -483,17 +485,35 @@
     if (score.dataset.key === key) { score.hidden = false; return; }
     score.dataset.key = key;
     const head = el('div', 'sc-head');
-    head.append(el('span', 'sc-badge' + (same ? ' keep' : ''), same ? 'Retain current' : 'Recommended'), el('b', 'sc-name', name));
+    // nothing picked means the server neither recommended a proposal nor said to retain: a review, not a keep
+    const badge = picked.dataset.review ? 'Needs review'
+      : !same ? 'Recommended' : current.classList.contains('picked') ? 'Retain current' : 'Needs review';
+    head.append(el('span', 'sc-badge' + (same ? ' keep' : ''), badge), el('b', 'sc-name', name));
     const grid = el('div', 'sc-grid');
+    // the wealth tile reads better as $1.66B / $46.4M / $820K than as a ten-digit figure
+    const shortMoney = text => {
+      const match = /^(-?)\$([\d,]+(?:\.\d+)?)$/.exec(text.trim());
+      if (!match) return text;
+      const value = Number(match[2].replace(/,/g, ''));
+      const [scale, unit] = value >= 1e9 ? [1e9, 'B'] : value >= 1e6 ? [1e6, 'M'] : value >= 1e3 ? [1e3, 'K'] : [1, ''];
+      const short = value / scale;
+      return match[1] + '$' + (unit ? short.toFixed(short >= 100 ? 0 : short >= 10 ? 1 : 2) : String(value)) + unit;
+    };
     metrics.forEach(([label, index, part]) => {
+      // a tile fits a short value: "Not within horizon" (break-even never reached) becomes "Never"
+      const show = text => (part === 'sub' ? shortMoney(text) : text === 'Not within horizon' ? 'Never' : text);
       const tile = el('div', 'sc-tile');
-      tile.append(el('span', 'sc-k', label), el('b', 'sc-v', cellText(picked.cells[index], part)));
-      if (!same) tile.append(el('span', 'sc-was', 'Current ' + cellText(current.cells[index], part)));
+      const full = cellText(picked.cells[index], part);
+      const value = el('b', 'sc-v', show(full));
+      if (show(full) !== full) value.title = full === 'Not within horizon'
+        ? 'The day-1 cost is not paid back within the planning horizon' : full;  // the full text on hover
+      tile.append(el('span', 'sc-k', label), value);
+      if (!same) tile.append(el('span', 'sc-was', 'Current ' + show(cellText(current.cells[index], part))));
       grid.append(tile);
     });
     score.replaceChildren(head, grid);
     score.hidden = false;
-    celebrate(grid, same);
+    celebrate(grid, same || Boolean(picked.dataset.review));
   }
 
   // Count a figure such as "$12,000", "8.4%", "-24.6%" or "3.4 yrs" up from zero; other text is left alone.
