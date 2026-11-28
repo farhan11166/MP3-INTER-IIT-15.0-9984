@@ -67,12 +67,12 @@ def _get(url, params):
     return _request("GET", url, params=params, headers={"domain-id": "www"})
 
 
-def history(pair_id: int) -> pd.Series:
+def history(pair_id: int, years: int = HISTORY_YEARS) -> pd.Series:
     """Daily closing prices (date-indexed, ascending) for up to HISTORY_YEARS. Works for stocks and crypto."""
     today = date.today()
     end = today
     rows = []
-    while end.year > today.year - HISTORY_YEARS:
+    while end.year > today.year - years:
         start = date(end.year - CHUNK_YEARS, end.month, min(end.day, 28))
         data = _get(HIST_URL.format(pid=pair_id), {
             "start-date": start.isoformat(), "end-date": end.isoformat(),

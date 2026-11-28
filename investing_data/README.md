@@ -26,3 +26,27 @@ store.results()                     # rows with 1W..50Y returns + progress count
 ```
 
 `search` filters on investing.com's `pair_type`. Pass e.g. `kinds=("equities", "crypto", "etf")` for other kinds.
+
+## Download every stock once, for offline use
+
+`download.py` saves each stock in `data/equity/cik_ticker_sic.csv` (10,403 tickers) as `data/stocks/<TICKER>.csv`
+(`Date,Close`, price only, not dividend adjusted). After that nothing needs investing.com.
+
+Set up on a new computer (Python 3.10+):
+
+```
+git clone <repo> && cd <repo>
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip ...
+.venv/bin/python -m investing_data.download --limit 20     # try 20 first
+.venv/bin/python -m investing_data.download --years 15     # then everything
+```
+
+- Options: `--tickers AAPL MSFT`, `--limit N`, `--years N` (default 51; 15 is about 3x faster), `--workers N` (default 3),
+  `--retry-missing`.
+- It can be stopped and restarted. Saved tickers are skipped and failures are retried. `data/stocks/_index.csv`
+  lists every ticker with ok / not_found / error, the investing.com name, row count and date range.
+- Speed is about 8 seconds per stock at 15 years (22 seconds at 51), so the full list takes roughly 8 to 20 hours with
+  3 workers. Run it overnight, and keep `--workers` at 3 or less to avoid being rate limited. If it starts returning
+  403, wait and run it again.
+- The files are not read by the backtest yet. Listed stocks still map to the Fama-French industry portfolios.
