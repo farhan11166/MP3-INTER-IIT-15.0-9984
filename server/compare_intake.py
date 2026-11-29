@@ -32,7 +32,9 @@ ASSET_MAP = {
     "VARIABLE_ANNUITY": ("VARIABLE_ANNUITY", 0.0), "CD": ("CD", 0.04), "REAL_ESTATE": ("REAL_ESTATE", 0.03),
     "CRYPTO": ("CRYPTO", 0.0), "GOLD_COMMODITIES": ("GOLD", 0.0), "OTHER": ("OTHER", 0.0),
     "EQUITY_MUTUAL_FUND": ("MUTUAL_FUND", 0.013), "EQUITY_ETF": ("ETF", 0.013), "TARGET_DATE_FUND": ("MUTUAL_FUND", 0.013),
+    "REIT": ("REAL_ESTATE", 0.038),  # Nareit All Equity REITs dividend yield, about 3.8% (data/history source file)
 }
+NON_QUALIFIED_DIVIDENDS = {"REIT"}  # REIT dividends are mostly ordinary income, not qualified dividends
 BASE_EQUITY_RATE = 0.055  # the Base scenario's equity price rate (see DEFAULT_SCENARIOS)
 SWITCH_AT, KEEP_AT = 0.65, 0.35  # share of simulations in which the option ends ahead of the current portfolio
 
@@ -56,6 +58,8 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
     asset_type, yield_ = _type(row.get("asset_class"), where)
     spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
             "income_yield": yield_, **_fees(row)}
+    if row.get("asset_class") in NON_QUALIFIED_DIVIDENDS:
+        spec["qualified_dividends"] = False
     missing = missing_annuity_terms(row)
     if missing:
         raise ValueError(f"{where}: {asset_type.replace('_', ' ').title()} needs {', '.join(missing)}. "

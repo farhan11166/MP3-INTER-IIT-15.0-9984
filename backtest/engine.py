@@ -70,6 +70,8 @@ class Holding:
                 return AssetRequest("FF49_INDUSTRY", self.industry)
             mode = "industry_proxy" if self.mode == "observed" else self.mode
             return AssetRequest("LISTED_EQUITY", self.ticker or "", mode, self.confirmed_us_common_stock)
+        if self.asset_class == "REIT":  # a listed REIT, or no ticker: the Nareit index (a REIT fund is routed as a fund)
+            return AssetRequest("REIT_INDEX", "NAREIT")
         if self.asset_class == "INDEXED_ANNUITY":  # the terms come from the contract; there are no defaults
             return AssetRequest("INDEXED_ANNUITY", f"{self.annuity_index}:{self.cap}:{self.floor}:{self.participation}")
         if self.asset_class == "FIXED_ANNUITY":
@@ -455,8 +457,8 @@ class StockTaxRates:
 
 
 # A stock sale is taxed by its holding term (short or long) plus NIIT. The page sends INDIVIDUAL_STOCK, the CLI and
-# CSV LISTED_EQUITY: both take this path.
-STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK")
+# CSV LISTED_EQUITY: both take this path, and so does a listed REIT.
+STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK", "REIT")  # a listed REIT's shares are taxed like a stock's
 
 
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,

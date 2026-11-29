@@ -1,0 +1,14 @@
+{
+  "assets": {
+    "REAL_ESTATE": {
+      "file": "REAL_ESTATE.csv",
+      "kind": "price",
+      "date_col": "Date",
+      "value_col": "Price",
+      "date_format": "%m/%d/%Y",
+      "source": "FTSE Nareit All Equity REITs, total return index (dividends reinvested), month-end levels, Dec 1971 - Oct 2026. Column 'All Equity REITs / Total / Index' of the 'Index Data' sheet in https://www.reit.com/sites/default/files/returns/MonthlyHistoricalReturns.xls",
+      "accessed": "2026-11-29",
+      "license": "Nareit / FTSE Russell public returns history; check reit.com terms before redistributing"
+    }
+  }
+}

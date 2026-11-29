@@ -370,7 +370,7 @@ form input:user-invalid, form select:user-invalid { border-color: var(--err); bo
 .holding input[name=ticker]::placeholder { text-transform: none; font-size: 13px; }
 .holding .ticker-note { grid-column: 2 / -2; grid-row: 2; margin: 2px 0 4px 12px; font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--muted); }
 .holding .ticker-note:empty { display: none; }
-.holding:not(:has(select[name=asset_class] option[value="INDIVIDUAL_STOCK"]:checked)) .ticker-note { display: none; }   /* fund hints repeat the placeholder */
+.holding:not(:has(select[name=asset_class] option[value="INDIVIDUAL_STOCK"]:checked)):not(:has(select[name=asset_class] option[value="REIT"]:checked)) .ticker-note { display: none; }   /* fund hints repeat the placeholder; stocks and REITs keep theirs */
 .holding .field:has([name=current_market_value]), .holding .field:has([name=proposed_value]) { grid-column: 4; grid-row: 1; }
 .holding .field:has([name=advisory_fee]) { grid-column: 5; grid-row: 1; }
 .holding input[name=advisory_fee] { padding-right: 30px; background-position: right 12px center; text-align: right; }

@@ -22,6 +22,7 @@ from .engine import (
     sortino_ratio, window_performance, years_ago,
 )
 from .units import check_rate_units
+from .providers.benchmarks.reit_index import fund_kind
 from .annuity_terms import ANNUITY_REQUIRED, PAYOUTS_PER_YEAR, missing_annuity_terms  # noqa: F401  (re-exported)
 from .registry import BACKTEST_DIR, Registry
 from .projection import DEFAULT_EVAL_AGES, Projection, project_retirement
@@ -150,6 +151,8 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     check_rate_units(row, f"{where}: " if where else "")  # a percent typed as a decimal is refused here
     asset_class = _text(row, "asset_class", default.asset_class if default else "UNSPECIFIED").upper()
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
+    if asset_class == "REIT":  # a REIT fund (VNQ, VGSLX) is replayed as the fund it is; a listed REIT on the index
+        asset_class = fund_kind(ticker) or "REIT"
     industry = _text(row, "industry") or None
     if default and asset_class == default.asset_class and (ticker is None or ticker == default.ticker):
         base = default
@@ -384,6 +387,8 @@ def _result(client: Client, strategy: str, portfolio: Portfolio, baseline: Portf
         **{f"implied_withdrawal_rate_age_{age}": _withdrawal_rate(projection, age) if projection else None
            for age in DEFAULT_EVAL_AGES},
         "survival_prob_age_90": projection.survival_prob_age_90 if projection else None,
+        # the age during which a withdrawal could not be paid in full (wealth is 0 from the next age on), or blank
+        "money_runs_out_age": projection.first_unfunded_age if projection else None,
         "composite_utility_score": utility, "recommendation_verdict": "NOT_SELECTED",
         "unpriced_costs": " ".join(dict.fromkeys(cost.unpriced_costs)),
         "real_ending_value": real_metrics.get("ending_value"),
@@ -656,7 +661,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             windows.extend(client_windows)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         _write_csv(args.output_dir / "results.csv", RESULT_FIELDS,
-                   [{key: value for key, value in row.items() if key != "unpriced_costs"} for row in results])
+                   # page-only keys (unpriced_costs, money_runs_out_age) stay out of the fixed CSV layout
+                   [{key: value for key, value in row.items() if key in RESULT_FIELDS} for row in results])
         _write_csv(args.output_dir / "sleeve_decisions.csv", DECISION_FIELDS, decisions)
         _write_csv(args.output_dir / "backtest_windows.csv", WINDOW_FIELDS, windows)
         cost_notes = dict.fromkeys(f'{row["persona_id"]} — {row["unpriced_costs"]}'

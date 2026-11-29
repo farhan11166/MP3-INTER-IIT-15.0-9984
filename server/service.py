@@ -289,7 +289,8 @@ def _sp500_history(path=None):
 # The page and the backtest name these kinds SP500_INDEX, ETF and MUTUAL_FUND; the projection models use older names.
 _PROJECTION_TYPE = {"SP500_INDEX": "EQUITY_ETF", "ETF": "EQUITY_ETF", "MUTUAL_FUND": "EQUITY_MUTUAL_FUND",
                     "LISTED_EQUITY": "INDIVIDUAL_STOCK", "DJIA_INDEX": "EQUITY_ETF", "NASDAQ_INDEX": "EQUITY_ETF",
-                    "RUSSELL2000_INDEX": "EQUITY_ETF"}  # the other indexes use the S&P-shaped equity model
+                    "RUSSELL2000_INDEX": "EQUITY_ETF",  # the other indexes use the S&P-shaped equity model
+                    "REIT": "REAL_ESTATE"}  # REITs: the FTSE Nareit history in data/history/REAL_ESTATE.csv
 
 
 def _projection_type(asset_type: str) -> str:

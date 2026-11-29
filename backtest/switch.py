@@ -39,6 +39,7 @@ from backtest.contracts import AssetRequest, HistoryUnavailable, month_end  # no
 from backtest.engine import INDEX_IDENTIFIERS, cagr, max_drawdown  # noqa: E402
 from backtest.providers.funds.provider import FundProvider  # noqa: E402
 from backtest.providers.rates.tbill import TBillProvider  # noqa: E402
+from backtest.providers.benchmarks.reit_index import fund_kind  # noqa: E402
 from backtest.registry import DATA_DIR, Registry, sec_data_dir  # noqa: E402
 from projection import build_portfolio, run as project  # noqa: E402
 
@@ -51,8 +52,10 @@ NOT_FUNDS = {"SP500"}  # intake index proxies that are not share classes
 TBILL_CSV = ROOT / "data" / "TBill.csv"
 TBILL_TYPES = {"TREASURY_BOND", "MONEY_MARKET"}
 INDEX_KINDS = {"SP500": "SP500_INDEX", "DJIA": "DJIA_INDEX", "NASDAQ": "NASDAQ_INDEX",
-               "RUSSELL2000": "RUSSELL2000_INDEX"}
-INDEX_NAMES = {"SP500": "S&P 500", "DJIA": "Dow Jones", "NASDAQ": "Nasdaq Composite", "RUSSELL2000": "Russell 2000"}
+               "RUSSELL2000": "RUSSELL2000_INDEX", "NAREIT": "REIT_INDEX"}
+INDEX_NAMES = {"SP500": "S&P 500 price index", "DJIA": "Dow Jones price index", "NASDAQ": "Nasdaq Composite price index",
+               "RUSSELL2000": "Russell 2000 price index", "NAREIT": "FTSE Nareit REIT total return index"}
+REIT = "REAL_ESTATE"  # the projection type of a REIT holding (server/compare_intake.ASSET_MAP)
 DEFAULT_START, DEFAULT_END = date(2015, 12, 31), date(2025, 12, 31)
 MONTHLY_FROM = date(2019, 12, 31)  # N-PORT monthly returns start in late 2019
 
@@ -153,6 +156,8 @@ class Rates:
     def source(self, p):
         """What the holding grows with: a fund ticker or a history label, None for the scenario rate."""
         ticker = self.tickers.get(p.spec["id"])
+        if p.kind == REIT and fund_kind(ticker):  # a REIT fund replays its own SEC returns
+            return ticker.upper()
         if p.kind in FUNDS:
             if not ticker or ticker.upper() in NOT_FUNDS:
                 raise MissingTicker(p.spec["id"], f"{p.spec['id']} ({p.spec.get('name') or p.kind}) needs a fund "
@@ -164,7 +169,8 @@ class Rates:
         ticker = self.source(p)
         if ticker:
             fee = p.spec["advisory_fee"] / (1 if frequency == "annual" else 12)  # fund expenses are in the NAV
-            return {d: f * (1 - fee) for d, f in self.fund(ticker, p.kind, start, end, frequency).items()}
+            kind = p.kind if p.kind in FUNDS else fund_kind(ticker)
+            return {d: f * (1 - fee) for d, f in self.fund(ticker, kind, start, end, frequency).items()}
         unit = Position(dict(p.spec), 1.0, 1.0, p.contract_year)
         grow(unit, scenario_rate(p.spec, self.scenario), gross=False)  # the projection's own yearly formula
         return defaultdict(lambda: unit.value if frequency == "annual" else unit.value ** (1 / 12))
@@ -210,15 +216,18 @@ class TBillRates(Rates):
 
 class IndexRates(Rates):
     """A holding whose ticker is SP500, DJIA, NASDAQ or RUSSELL2000 grows with that index's month-end PRICE
-    levels (no dividends, so the return is understated by the index's yield)."""
+    levels (no dividends, so the return is understated by the index's yield). A REIT that is not a fund (a listed
+    REIT, or no ticker) grows with the FTSE Nareit All Equity REITs TOTAL return index."""
 
     def index(self, p):
         ticker = (self.tickers.get(p.spec["id"]) or "").upper()
-        return ticker if ticker in INDEX_KINDS else None
+        if ticker in INDEX_KINDS:
+            return ticker
+        return "NAREIT" if p.kind == REIT and not fund_kind(ticker) else None
 
     def source(self, p):
         name = self.index(p)
-        return f"{INDEX_NAMES[name]} price index" if name else super().source(p)
+        return INDEX_NAMES[name] if name else super().source(p)
 
     def factors(self, p, start, end, frequency):
         name = self.index(p)

@@ -39,7 +39,7 @@ const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID'
 // and fixed index (FIA) only.
 const SUPPORTED_ASSETS = [
   ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
-  ['MONEY_MARKET', 'Money market / cash'],
+  ['MONEY_MARKET', 'Money market / cash'], ['REIT', 'REIT (listed REIT or REIT fund)'],
   ['FIXED_ANNUITY', 'Fixed annuity (FA)'], ['INDEXED_ANNUITY', 'Fixed index annuity (FIA)']
 ];
 const LATER_ASSETS = [['CORPORATE_BOND', 'Corporate bond'], ['OTHER', 'Other']];
@@ -48,14 +48,15 @@ const ASSET_TYPES = [...SUPPORTED_ASSETS, ...LATER_ASSETS.map(([code, text]) => 
 const REMOVED_ASSETS = [
   ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
   ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['BOND_FUND', 'Bond mutual fund / ETF'],
-  ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'], ['REAL_ESTATE', 'Real estate / REIT fund'],
+  ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'],
   ['CRYPTO', 'Crypto'], ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity']
 ].map(([code, text]) => [code, text + ' (no longer offered)']);
 const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
 // older sessions and files; a US Treasury / T-bill holding opens as money market / cash (both grow with the T-bill rate)
-const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', TREASURY: 'MONEY_MARKET' };
+const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', TREASURY: 'MONEY_MARKET',
+  REAL_ESTATE: 'REIT' };
 const assetCode = code => LEGACY_ASSETS[code] || code;
-const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF']);
+const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF', 'REIT']);
 const selectChoices = {
   assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
@@ -83,7 +84,8 @@ const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_statu
   'free_withdrawal_pct', 'payout_rate', 'payout_amount', 'payout_frequency', 'payout_start_date'];
 const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON];
 const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON];
-const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
+// A REIT takes the fund terms: a REIT fund has an expense ratio and maybe a CDSC; for a listed REIT leave them blank.
+const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
 const OPTIONAL_TERMS = new Set(['payout_amount', 'cost_basis', 'purchase_date']); // payout: the rate OR the amount is required
 const contractFields = [
@@ -412,8 +414,11 @@ function renderStrategies(payload, analysis) {
         index === 0 ? '—' : (row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs'),
         pct(row.backtest_window_net_cagr),
         pct(row.backtest_window_max_drawdown),
-        ...ages.map(age => [money(row['net_wealth_age_' + age + '_nominal']), money(row['net_wealth_age_' + age + '_real']) + ' real']),
-        row.survival_prob_age_90 == null ? '—' : row.survival_prob_age_90 >= 1 ? 'Yes' : 'No',
+        ...ages.map(age => (row.money_runs_out_age != null && age > row.money_runs_out_age
+          ? ['Ran out at ' + row.money_runs_out_age, '$0 from age ' + (row.money_runs_out_age + 1)]  // a bare $0 hid when
+          : [money(row['net_wealth_age_' + age + '_nominal']), money(row['net_wealth_age_' + age + '_real']) + ' real'])),
+        row.survival_prob_age_90 == null ? '—' : row.survival_prob_age_90 >= 1 ? 'Yes'
+          : 'No' + (row.money_runs_out_age != null ? ', runs out at ' + row.money_runs_out_age : ''),
         verdict[row.recommendation_verdict] || row.recommendation_verdict
       ]
     }))
@@ -703,7 +708,7 @@ function fanSeries(projection, basis, extra) {
 
 function withProjectionInputs(request, holding) {
   if (holding.advisory_fee != null) request.advisory_fee = holding.advisory_fee;
-  if (['MUTUAL_FUND', 'ETF'].includes(holding.asset_class)) {
+  if (['MUTUAL_FUND', 'ETF', 'REIT'].includes(holding.asset_class)) {
     if (holding.expense_ratio != null) request.expense_ratio = holding.expense_ratio;
     if (holding.exit_surrender_pct != null) request.exit_charge = holding.exit_surrender_pct;  // CDSC: one-time
   }
@@ -973,7 +978,8 @@ const ISSUE_TEXT = {
   insufficient_history: 'Not enough history', history_gap: 'The history has a gap',
   stock_tax_inputs_required: 'Selling this stock needs its cost basis and purchase date', invalid_units: 'A rate looks like a percent, not a decimal'
 };
-const KIND_LABEL = { LISTED_EQUITY: 'Individual stock', FF49_INDUSTRY: 'Industry (stock stand-in)', SP500_TR: 'S&P 500 total return' };
+const KIND_LABEL = { LISTED_EQUITY: 'Individual stock', FF49_INDUSTRY: 'Industry (stock stand-in)', SP500_TR: 'S&P 500 total return',
+  REIT_INDEX: 'REIT (FTSE Nareit index)' };
 
 function renderIncomplete(analysis) {
   const block = document.createElement('div');
@@ -1598,7 +1604,8 @@ function syncTicker(fields) {
   if (kind !== 'INDIVIDUAL_STOCK') {
     industry.value = size.value = '';
     if (!TICKER_KINDS.has(kind)) input.value = '';
-    note.textContent = TICKER_KINDS.has(kind) ? 'The fund ticker, for example ' + (kind === 'ETF' ? 'VTI.' : 'VFIAX.') : '';
+    note.textContent = kind === 'REIT' ? 'A REIT fund (VNQ, VGSLX) replays its own returns; a listed REIT (O, PLD) or a blank ticker follows the FTSE Nareit REIT index.'
+      : TICKER_KINDS.has(kind) ? 'The fund ticker, for example ' + (kind === 'ETF' ? 'VTI.' : 'VFIAX.') : '';
     return;
   }
   const ticker = input.value.trim();

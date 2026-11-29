@@ -80,11 +80,17 @@ ASSET_MODELS: dict[str, AssetModel] = {
                                   note="S&P annual return, floored and capped; cap/floor illustrative"),
     "MONEY_MARKET": AssetModel("short_rate", 0.04, note="T-bill rate model; 4% fixed only if its data file is missing"),
     "CD": AssetModel("fixed", 0.042, note="Stated CD rate; " + _PLACEHOLDER),
-    "REAL_ESTATE": AssetModel("assumption", 0.055, 0.17, 0.70, note=_PLACEHOLDER),
+    # REITs: shape from FTSE Nareit All Equity REITs history (data/history/REAL_ESTATE.csv); the level follows the
+    # S&P scenario (see FOLLOWS_SCENARIO). 5.5% / 17% / 0.70 are used only if that file is missing.
+    "REAL_ESTATE": AssetModel("assumption", 0.055, 0.17, 0.70,
+                              note="FTSE Nareit REIT history; level follows the S&P scenario (5.5% placeholder if no file)"),
     "GOLD_COMMODITIES": AssetModel("assumption", 0.03, 0.15, 0.0, note=_PLACEHOLDER),
     "CRYPTO": AssetModel("assumption", 0.0, 0.60, 0.30, note=_PLACEHOLDER + " (history too short)"),
     "OTHER": AssetModel("equity", note="S&P 500 history as proxy; " + _PLACEHOLDER),
 }
+# History-driven types whose median level follows the S&P scenario (low / base) rather than a fixed assumption:
+# over 1972-2026 the Nareit All Equity REITs total return (10.9% a year) matched the S&P 500's.
+FOLLOWS_SCENARIO = {"REAL_ESTATE"}
 _OVERRIDABLE = {"median_cagr", "vol", "corr_equity", "contract_fee", "floor", "cap", "participation"}
 # Types a history file can drive. Fixed-rate types stay on their contract or cash rate.
 HISTORY_KINDS = ("equity", "variable", "indexed", "assumption")
@@ -204,7 +210,8 @@ def _monthly_target(key: str, j: int, scenario: str, targets: dict | None, mean:
         annual = None  # every asset keeps its own historical drift
     else:  # shape from history, level from the assumption table (equity-like types follow the S&P scenario)
         model = ASSET_MODELS[key]
-        annual = model.median_cagr if model.kind == "assumption" else SCENARIOS[scenario]
+        annual = (model.median_cagr if model.kind == "assumption" and key not in FOLLOWS_SCENARIO
+                  else SCENARIOS[scenario])
     return float(np.log1p(annual) / 12) if annual is not None else float(mean)
 
 
@@ -631,7 +638,7 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     if proxy is not None:
         basis = f"industry proxy: {proxy.resolution.industry_tag} (Fama-French 49)"
     elif own is not None:
-        basis = "own history file"
+        basis = "FTSE Nareit REIT history (total return)" if key == "REAL_ESTATE" else "own history file"
     elif model.kind in ("equity", "variable", "indexed"):
         basis = "S&P 500 history (proxy)"
     elif model.kind == "fixed":

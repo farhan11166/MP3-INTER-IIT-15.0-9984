@@ -174,5 +174,19 @@
       "observed"
     ],
     "frequency": "monthly"
+  },
+  "REIT_INDEX": {
+    "label": "FTSE Nareit All Equity REITs total return index",
+    "module": "backtest.providers.benchmarks.reit_index",
+    "modes": [
+      "observed"
+    ],
+    "frequency": "monthly",
+    "identifiers": [
+      "NAREIT"
+    ],
+    "files": [
+      "history/REAL_ESTATE.csv"
+    ]
   }
 }

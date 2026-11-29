@@ -134,3 +134,19 @@ def test_selling_a_page_stock_takes_the_stock_tax_rules():
     out = run([priced], [{**priced, "ticker": "MSFT"}])
     pi = next(r for r in out["results"] if r["strategy_type"] == "PI")
     assert out["status"] == "ok" and pi["day1_cap_gains_tax"] > 0  # long term, at the client's own rates
+
+
+def test_a_reit_runs_as_a_fund_or_on_the_nareit_index():
+    """A REIT fund ticker replays its own SEC returns; a listed REIT (or no ticker) follows the FTSE Nareit index;
+    selling a listed REIT at a gain takes the stock tax rules; the projection uses the Nareit history."""
+    from backtest.providers.benchmarks.reit_index import fund_kind
+    if fund_kind("VNQ") is None:
+        pytest.skip("SEC fund archive not installed")
+    kinds = lambda out: {(a["asset"]["kind"], a["asset"]["identifier"]) for a in out["asset_backtests"]}
+    listed = run([{"asset_class": "REIT", "ticker": "O"}])
+    assert listed["status"] == "ok" and kinds(listed) == {("REIT_INDEX", "NAREIT")}
+    funds = run([{"asset_class": "REIT", "ticker": "VNQ"}], [{"asset_class": "REIT", "ticker": "VGSLX"}])
+    assert funds["status"] == "ok" and kinds(funds) == {("ETF", "VNQ"), ("MUTUAL_FUND", "VGSLX")}
+    assert issue_codes(run([{"asset_class": "REIT", "ticker": "PLD"}], [{"asset_class": "REIT", "ticker": "VNQ"}])) \
+        == {"stock_tax_inputs_required"}
+    assert service.project({"asset_type": "REIT", "amount": 10000, "years": 10})["basis"].startswith("FTSE Nareit")

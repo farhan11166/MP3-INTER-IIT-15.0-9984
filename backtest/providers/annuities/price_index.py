@@ -27,12 +27,13 @@ def monthly_from_daily(daily: dict[date, float]) -> dict[date, float]:
 
 class PriceIndex:
     def __init__(self, label: str, identifiers: tuple[str, ...], source: str,
-                 monthly: dict[date, float], daily: dict[date, float] | None = None):
+                 monthly: dict[date, float], daily: dict[date, float] | None = None, basis: str = "price_return"):
         if len(monthly) < 2:
             raise ValueError(f"The {label} source must contain at least two month-end levels")
         if any(level <= 0 for level in monthly.values()) or (daily and any(v <= 0 for v in daily.values())):
             raise ValueError(f"The {label} source has a level that is not positive")
         self.label, self.identifiers, self.source = label, identifiers, source
+        self.basis = basis  # price_return, or total_return for an index with its dividends reinvested (Nareit)
         self.monthly = dict(sorted(monthly.items()))
         self.daily = dict(sorted(daily.items())) if daily else None
 
@@ -65,4 +66,4 @@ class PriceIndex:
         if frequency == "daily" and any((after - before) > tolerance
                                         for (before, _), (after, _) in zip(points, points[1:])):
             raise HistoryUnavailable("history_gap", f"{self.label} daily levels have a gap longer than a week.")
-        return HistoricalSeries(request, frequency, "price_return", self.source, points)
+        return HistoricalSeries(request, frequency, self.basis, self.source, points)

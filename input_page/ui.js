@@ -62,7 +62,7 @@
     { key: 'bd', name: 'Bonds', types: ['BOND_FUND', 'TREASURY', 'CORPORATE_BOND', 'MUNICIPAL_BOND'] },
     { key: 'an', name: 'Annuities', types: ['FIXED_ANNUITY', 'VARIABLE_ANNUITY', 'INDEXED_ANNUITY'] },
     { key: 'cs', name: 'Cash & CDs', types: ['MONEY_MARKET', 'CD'] },
-    { key: 're', name: 'Real estate', types: ['REAL_ESTATE'] },
+    { key: 're', name: 'Real estate', types: ['REIT', 'REAL_ESTATE'] },
     { key: 'al', name: 'Alternatives', types: ['CRYPTO', 'GOLD_COMMODITIES'] },
     { key: 'ot', name: 'Other', types: ['OTHER', ''] }
   ];
