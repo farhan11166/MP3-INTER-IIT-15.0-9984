@@ -17,7 +17,7 @@ from backtest.runner import clients_from_data, evaluate_client
 from backtest.units import check_rate_units
 from backtest.workflow import asset_from_data, historical_replay
 from backtest.annuity_terms import prepare_rows as prepare_annuities
-from server.tax_rates import client_tax_rates, total_gain
+from server.tax_rates import client_tax_rates, switch_sales, total_gain
 from core.inflation import CPI_FILE, DEFAULT_INFLATION
 
 MAX_PROJECTION_YEARS = 50
@@ -171,7 +171,21 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     stock_defaults = {"stock_short_term_rate": rates.get("stock_short_term", rates["ordinary"]),
                       "stock_long_term_rate": rates.get("stock_long_term", rates["gain"]),
                       "stock_effective_niit": rates.get("stock_niit", 0.0)}
-    stock_rates = StockTaxRates(*(_rate(options, key, default) for key, default in stock_defaults.items()))
+    stock_rates = StockTaxRates(*(_rate(options, key, default) for key, default in stock_defaults.items()),
+                                None if set_by_you else rates.get("ordinary_gain"))
+    # Unless the request sets the rates, each option's rates are measured on what that option really sells (the sale
+    # the projection engine charges on day one), so a large sale is taxed through the brackets it fills.
+    sales = {} if set_by_you or form is None else switch_sales(data)
+
+    def rates_for(proposal):
+        sale = sales.get(proposal.option_id or "")
+        if sale is None:
+            return None
+        measured = client_tax_rates(form, gain=sale["gain"], ordinary=sale["ordinary"])
+        return (measured["gain"], measured["ordinary"],
+                StockTaxRates(measured.get("stock_short_term", measured["ordinary"]),
+                              measured.get("stock_long_term", measured["gain"]), measured.get("stock_niit", 0.0),
+                              measured.get("ordinary_gain")))
     results: list[dict] = []
     decisions: list[dict] = []
     value_series: list[dict] = []
@@ -186,7 +200,8 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             client_results, client_decisions = evaluate_client(
                 client, market, start, end, gain_tax_rate=gain, conversion_tax_rate=conversion,
                 row_offset=len(results), series=value_series, stock_rates=stock_rates, planning_age=planning_age,
-                decision_date=date.today(), rolling_years=rolling_years, rolling_step_months=rolling_step)
+                decision_date=date.today(), rolling_years=rolling_years, rolling_step_months=rolling_step,
+                rates_for=rates_for if sales else None)
         except IncompleteHistory as error:
             return _clean({"status": "incomplete", "results": [], "decisions": [], "series": [],
                            "asset_backtests": asset_backtests,
@@ -195,7 +210,12 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             raise ValueError(f"{client.persona_id}: {error}") from error
         results.extend(client_results)
         decisions.extend(client_decisions)
-    notes = ["The tax rates were set in the request options." if set_by_you else rates["note"], *annuity_notes,
+    notes = ["The tax rates were set in the request options." if set_by_you else rates["note"],
+             *([] if not sales else ["The day-one tax of each option is charged at the client's rate on what that option "
+                                     "sells (a flat rate for the sale's size, from the same tax rules as the after-tax "
+                                     "comparison): a taxable annuity's gain at the ordinary rate, other gains at the "
+                                     "capital-gains rate. The backtest taxes only that sale; growth after it is not taxed."]),
+             *annuity_notes,
              f"A switch is approved only if its cost is paid back by age {planning_age} (the planning horizon), "
              "or by the client's own planning age when one is given."]
     for first, last in sorted({(row["dates"][0], row["dates"][-1]) for row in value_series

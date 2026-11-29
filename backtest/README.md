@@ -54,3 +54,21 @@ and averages the results:
 - Windows overlap when the step is shorter than the period, so they are not independent observations: the result says how many do
   not overlap (`independent`). If the history is shorter than the period, the result says so instead of failing.
 - Python: `run_backtest(..., rolling_years=3, rolling_step_months=12)` returns it in `Backtest.rolling`.
+
+## How the day-one tax is worked out
+
+The backtest taxes only the sale a switch makes on day one. Growth after it is not taxed, apart from a yearly
+`turnover_tax` drag if you supply one. That sale is charged at the client's own rate, not a flat 15% / 24%:
+
+- `projections/new/taxes.py` (the same rules as the after-tax comparison) works out the rate from the client's income,
+  filing status and state, **on the dollars each option really sells**, so a large sale is taxed through the brackets it
+  fills (`server/tax_rates.py`: `switch_sales`, `client_tax_rates`).
+- Each option gets its own rate. A taxable annuity's gain is taxed at the ordinary rate (plus the 3.8% investment-income
+  tax), stock and fund gains at the capital-gains rate by holding term.
+- The gain is what is received after the exit or surrender charge, less the cost basis, as in the projection engine.
+- The rate is **one flat rate for the size of the sale**, not a full year-by-year tax calculation. The projection engine
+  also stacks the year's other investment income, so the two day-one figures agree to within a few percent
+  (`tests/test_tax_consistency.py`), not to the dollar.
+- Rates given in the request (`gain_tax_rate`, `conversion_tax_rate`, the stock rates) still override all of this.
+- Not applied: the 10% early-withdrawal penalty on an annuity gain before age 60 unless the sleeve gives an
+  `early_penalty_rate`; the projection engine does charge it.

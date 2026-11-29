@@ -479,8 +479,12 @@ def evaluate_client(
     window_rows: list[Record] | None = None, series: list[Record] | None = None,
     stock_rates: StockTaxRates = StockTaxRates(), planning_age: int = DEFAULT_PLANNING_AGE,
     decision_date: date | None = None, rolling_years: int | None = None, rolling_step_months: int = 12,
+    rates_for=None,
 ) -> tuple[list[Record], list[Record]]:
-    """Evaluate all proposals on a common date window and starting budget."""
+    """Evaluate all proposals on a common date window and starting budget.
+
+    `rates_for(proposal)` may return (gain rate, ordinary rate, StockTaxRates) measured on what that proposal really
+    sells; None (or no answer) keeps the flat rates given above."""
     budget = max(
         max(sum(s.current.value for s in p.sleeves),
             sum((s.current if s.action == RETAIN else s.proposed).value for s in p.sleeves))
@@ -494,12 +498,14 @@ def evaluate_client(
     decisions: list[Record] = []
     winner = evaluated = reviewed = 0
     for proposal in client.proposals:
+        gain_now, ordinary_now, stock_now = (rates_for(proposal) if rates_for else None) or (
+            gain_tax_rate, conversion_tax_rate, stock_rates)
         test = run_backtest(
             proposal.sleeves, market, start, end, current_age=client.current_age,
             retirement_age=client.retirement_age, min_liquidity_buffer=client.liquidity,
-            gain_tax_rate=gain_tax_rate, conversion_tax_rate=conversion_tax_rate,
+            gain_tax_rate=gain_now, conversion_tax_rate=ordinary_now,
             funding_budget=budget, comparison_holdings=all_proposed,
-            max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
+            max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate, stock_rates=stock_now,
             include_windows=series is not None, planning_age=client.planning_age or planning_age,
             decision_date=decision_date, rolling_years=rolling_years, rolling_step_months=rolling_step_months,
         )

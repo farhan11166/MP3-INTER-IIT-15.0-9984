@@ -15,7 +15,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-FLAT_GAIN, FLAT_ORDINARY = 0.15, 0.24  # what the backtest used for everyone before; still the fallback
+FLAT_GAIN, FLAT_ORDINARY, FLAT_COLLECTIBLES = 0.15, 0.24, 0.28  # what everyone got before; still the fallback
 SLICE = 10_000.0  # the smallest slice measured, when the gain is not known
 
 
@@ -49,7 +49,7 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
         raw = (form.get("other_retire_income", form.get("pension")) if retired
                else form.get("current_earned_income", form.get("earned_income")))
         if raw is None:  # no income on the form: a rate worked out from zero income would be 0%, so do not guess
-            return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "federal_source": None,
+            return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "collectibles": FLAT_COLLECTIBLES, "ordinary_gain": FLAT_ORDINARY, "federal_source": None,
                     "note": f"Tax rates are the flat {FLAT_GAIN:.0%} on gains and {FLAT_ORDINARY:.0%} on ordinary income "
                             "because the form gives no income to work the client's own rates from."}
         income = float(raw)
@@ -64,8 +64,11 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
         long_only = taxes.total_tax(base + taxes.Income(ltcg=gain_slice), context) - cost
         short_only = taxes.total_tax(base + taxes.Income(ordinary=gain_slice), context) - cost
         niit = gain_tax - long_only
+        collectibles_tax = taxes.total_tax(base + taxes.Income(collectibles=gain_slice, nii=gain_slice), context) - cost
+        # a gain taxed as ordinary income that also counts as investment income (a non-qualified annuity's gain)
+        ordinary_gain_tax = taxes.total_tax(base + taxes.Income(ordinary=ordinary_slice, nii=ordinary_slice), context) - cost
     except Exception as error:  # a missing openpyxl or workbook, or an unknown state: fall back, and say so
-        return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "federal_source": None,
+        return {"gain": FLAT_GAIN, "ordinary": FLAT_ORDINARY, "collectibles": FLAT_COLLECTIBLES, "ordinary_gain": FLAT_ORDINARY, "federal_source": None,
                 "note": f"Tax rates are the flat {FLAT_GAIN:.0%} on gains and {FLAT_ORDINARY:.0%} on ordinary income "
                         f"because the federal and state tax data could not be used ({error})."}
     where = f"{state} state tax" if state else "no state tax"
@@ -75,10 +78,32 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
             + (f" Assumed: {' and '.join(assumed)} (not on the form)." if assumed else ""))
     return {"gain": gain_tax / gain_slice, "ordinary": ordinary_tax / ordinary_slice, "note": note,
             "stock_long_term": long_only / gain_slice, "stock_short_term": short_only / gain_slice,
-            "stock_niit": max(0.0, niit) / gain_slice, "federal_source": taxes.FEDERAL_SOURCE}
+            "stock_niit": max(0.0, niit) / gain_slice, "collectibles": collectibles_tax / gain_slice,
+            "ordinary_gain": ordinary_gain_tax / ordinary_slice, "federal_source": taxes.FEDERAL_SOURCE}
 
 
 def total_gain(rows: list[dict]) -> float:
     """The unrealised gain on the current holdings that give both a value and a cost basis."""
     return sum(max(0.0, float(r["current_market_value"]) - float(r["cost_basis"])) for r in rows
                if r.get("current_market_value") is not None and r.get("cost_basis") is not None)
+
+
+def switch_sales(data: dict) -> dict[str, dict]:
+    """{option_id: {"gain": dollars, "ordinary": dollars}}: what each proposed option sells on day one, taxed by the
+    projection engine's own day-one rules (the same sale, the same account moves). `gain` is the long-term and gold
+    gain realised, `ordinary` the gain taxed as ordinary income (annuities, short-term, an IRA distribution).
+    Empty when the form cannot be run through the engine; the caller then keeps its flat rates."""
+    try:
+        from server import compare_intake as intake
+        _taxes()
+        from projection import build_portfolio
+        client, current, options = intake.convert(data)
+        out = {}
+        for raw, plan in zip(data.get("proposed_options") or [], options.values()):
+            _, day1 = build_portfolio(current, plan, client["current_age"], gross=False)
+            items = day1.taxable_items
+            out[raw.get("option_id") or ""] = {"gain": max(0.0, items.ltcg + items.collectibles),
+                                              "ordinary": max(0.0, items.ordinary)}
+        return out
+    except Exception:  # an unsupported holding or missing input: no per-option rates
+        return {}

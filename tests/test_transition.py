@@ -14,13 +14,13 @@ def test_worked_example_sell_a_buy_b():
     a, b = result["lines"]
     assert a["action"] == "sell" and a["amount_sold"] == 10000
     assert a["surrender_charge"] == pytest.approx(100)
-    assert a["realised_gain"] == pytest.approx(6000)
-    assert a["capital_gains_tax"] == pytest.approx(900)
+    assert a["realised_gain"] == pytest.approx(5900)  # 10,000 sold less the 100 charge, less 4,000 of basis
+    assert a["capital_gains_tax"] == pytest.approx(885)  # 15% of 5,900
     assert b["action"] == "buy" and b["capital_gains_tax"] == 0
     assert b["buy_charge"] == pytest.approx(50)
-    assert result["total_cost"] == pytest.approx(1050)
-    # proceeds 10,000 - 1,000 sell costs = 9,000 vs 10,050 needed for B
-    assert result["funding_gap"] == pytest.approx(1050)
+    assert result["total_cost"] == pytest.approx(1035)  # 100 + 885 + 50
+    # proceeds 10,000 - 985 sell costs = 9,015 vs 10,050 needed for B
+    assert result["funding_gap"] == pytest.approx(1035)
 
 
 def test_unchanged_holding_costs_nothing():

@@ -9,6 +9,7 @@ import statistics
 
 from . import config as C
 from .asset_score import score_asset
+from .rates import client_rates
 from assets import ASSET_TYPES, normalise, scenario_rate
 from projection import build_portfolio, check_client, run
 from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, NORMAL_YEAR_SD, CI_NAME, _base_rate, _check_range,
@@ -25,13 +26,14 @@ def resolve(current: list[dict], plan: list[dict] | None, age: int) -> list[dict
             for p in positions]
 
 
-def score_assets(specs: list[dict], scenario: dict, annual_need: float = 0.0) -> tuple[list[dict], float]:
+def score_assets(specs: list[dict], scenario: dict, annual_need: float = 0.0,
+                 rates: dict | None = None) -> tuple[list[dict], float]:
     """(per-holding scores, their value-weighted average). Holdings with no money in them are left out. Each score
     uses the holding's own amount, share of the portfolio, account and cost basis."""
     held = [s for s in specs if s["value"] > 0]
     total = sum(s["value"] for s in held)
     rows = [score_asset(s, ASSET_TYPES[s["asset_type"]], scenario_rate(s, scenario), share=s["value"] / total,
-                        annual_need=annual_need) for s in held]
+                        annual_need=annual_need, rates=rates) for s in held]
     return rows, sum(r["points_contributed"] for r in rows)
 
 
@@ -135,8 +137,9 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
     out = {"current": {}, "options": {}}
     ranking = []
     age0 = client["current_age"]
+    rates = client_rates(client, resolve(current, None, age0))  # the client's own tax rates, the same for every portfolio
     for label, specs in ((CI_NAME, resolve(current, None, age0)), *((n, resolve(current, options[n], age0)) for n in names)):
-        rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]))
+        rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]), rates)
         t = track[label]
         batch_scores = [_combine(asset_part, _simulation_part(c, m), sum(x == 1.0 for x in c) / len(c))
                         for c, m in zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES))]
@@ -166,6 +169,7 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
         entry.pop("_batches", None)
     out["ranking"] = [n for n, _ in sorted(ranking, key=lambda r: (-r[1]["score"], -r[1]["uncapped_score"]))]
     out["draws"] = n_draws
+    out["tax_rates"] = {k: rates[k] for k in ("qualified", "ordinary", "collectibles", "note")}
     out["settings"] = {k: getattr(C, k) for k in ("ASSET_SHARE", "SIMULATION_SHARE", "LASTING_SHARE", "LIQUIDITY_SHARE",
                                                    "WITHDRAWAL_RATE", "WINDOW_YEARS")}
     return out

@@ -9,7 +9,7 @@ whatever applies to the direction of the change:
   triggers no tax; tax belongs to the sale).
 
 Simplifications (document these in the report):
-* Gains are realised in proportion to the share sold (average-cost basis).
+* Gains are realised in proportion to the share sold (average-cost basis), after the exit or surrender charge.
 * Losses are not harvested: a holding sold below basis realises no gain.
 * One flat gain-tax rate is applied to all taxable holdings. Holdings in
   tax-advantaged wrappers (IRA, Roth, annuity) are marked taxable=False, and
@@ -64,7 +64,8 @@ def evaluate(positions: list[Position], gain_tax_rate: float = 0.15) -> dict:
         surrender = sold * p.sell_charge_pct
         gain = 0.0
         if p.taxable and p.cost_basis is not None and p.before > 0:
-            gain = sold * max(0.0, 1 - p.cost_basis / p.before)
+            # the gain is what is received (after the exit or surrender charge) less the basis of what was sold
+            gain = max(0.0, sold * (1 - p.sell_charge_pct) - sold * p.cost_basis / p.before)
         gain_tax = gain * gain_tax_rate
         buy_charge = bought * p.buy_charge_pct
 

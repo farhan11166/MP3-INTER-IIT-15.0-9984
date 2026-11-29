@@ -12,7 +12,7 @@ TRANSITION_ZERO = 0.10                         # cost of leaving (or entering) a
 CONCENTRATION_FULL, CONCENTRATION_ZERO = 0.10, 0.50  # share of the portfolio that earns all / no concentration points
 # Holdings that are not a diversified pool. Only these are marked down for being a large share of the portfolio.
 UNDIVERSIFIED = {"STOCK", "CRYPTO", "GOLD", "REAL_ESTATE", "CORPORATE_BOND", "OTHER"}
-QUALIFIED_TAX, ORDINARY_TAX = 0.15, 0.24       # flat rates on a holding's yearly income (the page's fallback rates)
+QUALIFIED_TAX, ORDINARY_TAX, COLLECTIBLES_TAX = 0.15, 0.24, 0.28  # fallback flat rates, used only when the client's own cannot be worked out
 
 # Measuring history
 WINDOW_YEARS = 10

@@ -104,11 +104,11 @@ def test_same_benchmark_fee_and_upfront_friction_path():
                           start, end, current_age=50, retirement_age=60)
     current, proposed = result.portfolios["CI"], result.portfolios["PI"]
     growth = 6845.50 / 5881.63
-    assert proposed.friction.capital_gains == pytest.approx(1200)
+    assert proposed.friction.capital_gains == pytest.approx(0.15 * (50_000 * 0.99 - 42_000))  # the gain is after the 1% exit charge
     assert proposed.friction.exit_cost == pytest.approx(500)
-    assert proposed.values[0] == pytest.approx(48_300)
-    assert proposed.before_drag_values[-1] == pytest.approx(48_300 * growth)
-    assert proposed.values[-1] == pytest.approx(48_300 * growth * (1 - 0.0025) ** (365 / 365.25))
+    assert proposed.values[0] == pytest.approx(48_375)
+    assert proposed.before_drag_values[-1] == pytest.approx(48_375 * growth)
+    assert proposed.values[-1] == pytest.approx(48_375 * growth * (1 - 0.0025) ** (365 / 365.25))
     assert current.values[-1] == pytest.approx(50_000 * growth)
     assert result.portfolios["RI"] == current
     assert result.decisions[0].first_breakeven_date is None
@@ -280,7 +280,7 @@ def test_sample_csv_cli_end_to_end(tmp_path):
     rows, decisions = _run(ROOT / "data" / "sample_clients.csv", tmp_path / "out")
     benchmark = [row for row in rows if row["persona_id"] == "P202"]
     assert [row["strategy_type"] for row in benchmark] == ["CI", "PI", "RI"]
-    assert float(benchmark[1]["day1_cap_gains_tax"]) == pytest.approx(6000)
+    assert float(benchmark[1]["day1_cap_gains_tax"]) == pytest.approx(6000 - 0.15 * 500)  # the gain is after the $500 exit charge
     assert float(benchmark[1]["day1_exit_surrender_cost"]) == pytest.approx(500)
     assert float(benchmark[0]["net_invested_principal_day1"]) == 50_000
     assert float(benchmark[2]["net_invested_principal_day1"]) == pytest.approx(

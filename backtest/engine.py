@@ -435,15 +435,19 @@ def empirical_breakeven(
     return first, sustained
 
 
+ANNUITY_CLASSES = {"FIXED_ANNUITY", "INDEXED_ANNUITY"}
+
+
 @dataclass(frozen=True)
 class StockTaxRates:
     short_term: float | None = None
     long_term: float | None = None
     effective_niit: float | None = None
+    ordinary_gain: float | None = None  # rate on a gain taxed as ordinary income, i.e. an annuity's (None: the gain rate)
 
     def __post_init__(self) -> None:
         if any(rate is not None and not 0 <= rate <= 1
-               for rate in (self.short_term, self.long_term, self.effective_niit)):
+               for rate in (self.short_term, self.long_term, self.effective_niit, self.ordinary_gain)):
             raise ValueError("Stock tax inputs must be decimal rates between 0 and 1")
 
 
@@ -501,6 +505,8 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
             unpriced.append(f"{old.ticker} capital gains tax is unavailable. {missing_tax}")
             sale = replace(sale, taxable=False)
     positions = [sale, Position("purchase", 0, new.value, buy_charge_pct=slip_rate)] if full_trade else [sale]
+    if old.asset_class in ANNUITY_CLASSES and stock_rates.ordinary_gain is not None:
+        gain_tax_rate = stock_rates.ordinary_gain  # an annuity's gain comes out as ordinary income, not as a capital gain
     costs = evaluate(positions, gain_tax_rate)
     entry, exit_cost = 0.0, 0.0
     for holding, buying, amount in ((old, False, costs["total_sold"]), (new, True, costs["total_bought"])):

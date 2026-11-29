@@ -24,13 +24,18 @@ def yearly_cost(spec: dict) -> float:
     return spec["expense_ratio"] + spec["advisory_fee"] + spec["contract_fee"]
 
 
-def tax_drag(spec: dict, asset_class: str) -> float:
-    """Yearly tax on the holding's income, as a share of its value (flat rates, see config)."""
+def _rates(rates: dict | None) -> dict:
+    return rates or {"qualified": C.QUALIFIED_TAX, "ordinary": C.ORDINARY_TAX, "collectibles": C.COLLECTIBLES_TAX}
+
+
+def tax_drag(spec: dict, asset_class: str, rates: dict | None = None) -> float:
+    """Yearly tax on the holding's income, as a share of its value, at the client's rates (scoring/rates.py)."""
+    rates = _rates(rates)
     if spec["account"] in ("TRAD_IRA", "ROTH_IRA") or (spec["asset_type"] == "MUNICIPAL_BOND" and spec["muni_in_state"]):
         return 0.0
     if asset_class in ("CASH", "CD", "BOND") or not spec["qualified_dividends"]:
-        return spec["income_yield"] * C.ORDINARY_TAX
-    return spec["income_yield"] * C.QUALIFIED_TAX
+        return spec["income_yield"] * rates["ordinary"]
+    return spec["income_yield"] * rates["qualified"]
 
 
 def lock(spec: dict) -> tuple[float, float]:
@@ -59,28 +64,32 @@ def gain_share(spec: dict) -> float:
     return max(0.0, 1 - spec["cost_basis"] / original)
 
 
-def transition(spec: dict, charge: float) -> tuple[float, str]:
+def transition(spec: dict, charge: float, rates: dict | None = None) -> tuple[float, str]:
     """(cost as a share of the holding's value, what it is). A new purchase pays to get in; any other holding is
     measured by what it would cost to leave."""
     if spec.get("_new"):
         pct, flat = spec["purchase_fee_pct"], spec["transaction_fee"]
         paid = (spec["value"] + flat) / (1 - pct) if pct < 1 else spec["value"]   # value is what is left after the fee
         return (paid - spec["value"]) / paid if paid > 0 else 0.0, "cost to buy (front load and flat fee)"
+    rates = _rates(rates)
     ordinary = spec["asset_type"] in CONTRACT_TYPES or spec["short_term_gain"]
-    return charge + gain_share(spec) * (C.ORDINARY_TAX if ordinary else C.QUALIFIED_TAX), "cost to sell (charges and tax on the gain)"
+    rate = rates["ordinary"] if ordinary else rates["collectibles"] if spec["asset_type"] == "GOLD" else rates["qualified"]
+    return charge + gain_share(spec) * rate, "cost to sell (charges and tax on the gain)"
 
 
-def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0, annual_need: float = 0.0) -> dict:
+def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0, annual_need: float = 0.0,
+                rates: dict | None = None) -> dict:
     """`spec` is a normalised holding, `rate` the scenario's yearly rate for it (used when it has no history),
-    `share` its fraction of the portfolio, `annual_need` the client's yearly spending need in dollars."""
+    `share` its fraction of the portfolio, `annual_need` the client's yearly spending need in dollars, `rates` the
+    client's tax rates (scoring/rates.py; the flat fallback when not given)."""
     value = spec["value"]
     income = 0.0 if asset_class in ("CASH", "CD") else spec["income_yield"]
     risk = asset_risk(spec["name"], spec["asset_type"], rate)
     cost = yearly_cost(spec)
     net_return = risk["price_return"] + income - cost
-    drag = cost + tax_drag(spec, asset_class)
+    drag = cost + tax_drag(spec, asset_class, rates)
     years, charge = lock(spec)
-    leave, leave_what = transition(spec, charge)
+    leave, leave_what = transition(spec, charge, rates)
     pooled = spec["asset_type"] not in C.UNDIVERSIFIED
     half = C.RISK_POINTS / 2
     parts = {
