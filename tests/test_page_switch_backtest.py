@@ -87,6 +87,29 @@ HARNESS = r"""
     result.error = box.textContent;
     renderSwitchBacktest(box, { options: [] }, {});
     result.empty = box.textContent;
+    const sample = await (await fetch('cases/proposal.json')).json();
+    applyDraft(draftFromGroup(groupsFromJson(sample)[0], { risk: false, untyped: 0 }));
+    document.getElementById('cmpDraws').value = 20;
+    await runAnalysis();
+    await waitFor(() => !generateProposalButton.disabled);
+    proposalOption.value = '1';
+    const download = new Promise(resolve => {
+      document.addEventListener('click', async event => {
+        const link = event.target.closest('a[download]');
+        if (!link) return;
+        event.preventDefault();
+        const pdf = await fetch(link.href);
+        resolve({ filename: link.download, type: pdf.headers.get('content-type'),
+          header: (await pdf.text()).slice(0, 5) });
+      });
+    });
+    generateProposalButton.click();
+    result.download = await download;
+    const label = document.querySelector('[name="persona_name"]');
+    label.value += ' (edited)';
+    label.dispatchEvent(new Event('input', { bubbles: true }));
+    result.staleBlocked = generateProposalButton.disabled;
+
     done(result);
   })().catch(error => done({ failed: String(error && error.stack || error) }));
 })();
@@ -115,6 +138,7 @@ def page_server(tmp_path, monkeypatch):
     (web / "harness.html").write_text(html.replace("</body>", HARNESS + "</body>"), encoding="utf-8")
     (web / "cases").mkdir()
     shutil.copy(ROOT / "backtest" / "Annuities" / "annuity_case.json", web / "cases" / "annuity.json")
+    shutil.copy(ROOT / "data" / "sample_inputs" / "p102_mid_career.json", web / "cases" / "proposal.json")
     (web / "cases" / "tbill.json").write_text(json.dumps(INTAKE_TBILL), encoding="utf-8")
     monkeypatch.setattr(server_app, "WEB_DIR", web)
     server = server_app.make_server("127.0.0.1", 0)
@@ -159,3 +183,5 @@ def test_the_page_draws_the_switch_backtest_panel(page_server):
 
     assert "could not run: h1 (MUTUAL_FUND) needs a fund ticker" in result["error"]
     assert "Add a proposal" in result["empty"]
+    assert result["download"] == {"filename": "client-proposal-P102.pdf", "type": "application/pdf", "header": "%PDF-"}
+    assert result["staleBlocked"]

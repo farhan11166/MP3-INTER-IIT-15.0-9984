@@ -654,6 +654,17 @@ def switch_backtest(payload: dict, assets: str = "all") -> dict:
     return _clean(out)
 
 
+def client_proposal(payload: dict) -> bytes:
+    """Format the completed dashboard result without rerunning its calculations."""
+    try:
+        from server.proposal_pdf import build_proposal
+    except ModuleNotFoundError as error:
+        if error.name != "reportlab":
+            raise
+        raise RuntimeError("PDF generation needs ReportLab. Install the project requirements.") from error
+    return build_proposal(payload)
+
+
 def project_portfolios(payload: dict) -> dict:
     """Project several named portfolios (for example the current one and each proposal) together.
 

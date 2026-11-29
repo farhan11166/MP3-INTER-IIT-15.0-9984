@@ -344,6 +344,132 @@ function handleImport(fileName, text) {
 // --- analysis start (calls the Python backend: python -m server)
 const BACKEND_HINT = 'Could not reach the backend. Start it with "python -m server" and open http://127.0.0.1:8000 in your browser.';
 const resultsSection = document.getElementById('resultsSection');
+const generateProposalButton = document.getElementById('generateProposal');
+const proposalOption = document.getElementById('proposalOption');
+let proposalRun = null;
+
+const runSignature = (payload, compare) => JSON.stringify([payload, compare]);
+
+function updateProposalDownload() {
+  if (!proposalRun || resultsSection.hidden) {
+    generateProposalButton.disabled = true;
+    return;
+  }
+  const stale = proposalRun.signature !== runSignature(collectInputs(), compareSettings());
+  document.getElementById('resultsStale').hidden = !stale;
+  generateProposalButton.disabled = stale || !proposalRun.ready || proposalRun.downloading;
+  if (stale) setText('proposalStatus', 'Run analysis again before generating a proposal.');
+  else if (!proposalRun.ready) setText('proposalStatus', 'Waiting for the switch backtest.');
+  else if (!proposalRun.downloading) setText('proposalStatus', '');
+}
+
+function proposalDocument(run, index) {
+  const { payload, analysis, comparison, switchResult } = run;
+  const option = payload.proposed_options[index] || null;
+  const names = comparison?.options?.length === payload.proposed_options.length ? comparison.options : [];
+  const name = names[index];
+  const other = names.find((_, position) => position !== index);
+  const series = (analysis.series || []).find(item => item.option_id === (option?.option_id || ''));
+  const switchOption = switchResult?.options?.length === payload.proposed_options.length
+    ? switchResult.options[index] : undefined;
+  const otherSwitch = switchResult?.options?.length === names.length
+    ? switchResult.options[names.indexOf(other)] : undefined;
+  return {
+    client: payload.client,
+    current_holdings: payload.current_holdings,
+    option,
+    alternatives: payload.proposed_options.map((item, position) => {
+      const optionName = names[position];
+      const blocks = comparison?.plain?.[optionName]?.scenarios || [];
+      const base = blocks.find(block => block.name === 'Base') || blocks[0];
+      return {
+        name: item.option_name,
+        selected: position === index,
+        charges: base?.strategies?.PI?.day1_charges,
+        checkpoints: Object.fromEntries(Object.entries(base?.comparison || {}).map(([age, result]) =>
+          [age, { difference_after_tax: result.difference_after_tax }])),
+        outcomes: blocks.map(({ name: scenario, rates, comparison: checkpoints }) => ({
+          scenario, rate: rates?.EQUITY, checkpoints
+        })),
+        base_verdict: comparison?.verdicts?.[base?.name]?.[optionName],
+        verdict: comparison?.overall?.[optionName]?.verdict
+      };
+    }),
+    historical: {
+      series, notes: analysis.notes, issues: analysis.holdings,
+      error: series ? null : 'Common-window portfolio backtest unavailable.'
+    },
+    comparison: name ? {
+      plain: comparison.plain[name],
+      other: other ? {
+        name: other,
+        scenarios: comparison.plain[other]?.scenarios.map(({ name: scenario, strategies, break_even_age }) =>
+          ({ name: scenario, strategy: strategies.PI, break_even_age,
+            prob_lasts: comparison.verdicts[scenario][other].prob_lasts })),
+        stress: comparison.early_bad_years[other]?.scenarios.map(({ name: scenario, strategies }) =>
+          ({ name: scenario, strategy: { ages: strategies.PI.ages, first_shortfall_age: strategies.PI.first_shortfall_age } })),
+        replay_summary: otherSwitch?.yearly?.summary
+      } : undefined,
+      stress: comparison.early_bad_years[name]?.scenarios.map(scenario => ({
+        name: scenario.name, strategies: Object.fromEntries(Object.entries(scenario.strategies).map(([key, result]) =>
+          [key, { ages: result.ages, first_shortfall_age: result.first_shortfall_age }]))
+      })),
+      overall: comparison.overall[name],
+      scenarios: Object.fromEntries(Object.entries(comparison.monte_carlo).map(([scenario, result]) =>
+        [scenario, { draws: result.draws, settings: result.settings, current: result.CI.prob_money_lasts,
+          ...comparison.verdicts[scenario][name] }]))
+    } : { error: comparison?.error || 'No after-tax proposal comparison was returned.' },
+    switch_replay: {
+      start: switchResult?.start, end: switchResult?.end, notes: switchResult?.notes,
+      yearly: switchOption?.yearly, later_switch: switchOption?.later_switch,
+      current: switchOption?.current, proposed: switchOption?.proposed, error: switchResult?.error
+    }
+  };
+}
+
+async function downloadProposal() {
+  updateProposalDownload();
+  if (generateProposalButton.disabled) return;
+  const run = proposalRun;
+  run.downloading = true;
+  generateProposalButton.disabled = true;
+  setText('proposalStatus', 'Generating the PDF…');
+  try {
+    const response = await fetch('/api/client_proposal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(proposalDocument(run, Number(proposalOption.value)))
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => null);
+      throw new Error(problem?.error || 'PDF generation failed (' + response.status + ').');
+    }
+    if (!response.headers.get('content-type')?.startsWith('application/pdf')) {
+      throw new Error('The server did not return a PDF.');
+    }
+    const file = await response.blob();
+    if (proposalRun !== run || run.signature !== runSignature(collectInputs(), compareSettings())) return;
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    const ref = String(run.payload.client.persona_id || '').replace(/[^a-z0-9_-]/gi, '-').slice(0, 60);
+    link.download = 'client-proposal' + (ref ? '-' + ref : '') + '.pdf';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    setText('proposalStatus', 'Proposal PDF downloaded.');
+  } catch (error) {
+    if (proposalRun === run) setText('proposalStatus', error.message);
+  } finally {
+    run.downloading = false;
+    if (proposalRun === run) {
+      if (run.signature === runSignature(collectInputs(), compareSettings())) generateProposalButton.disabled = false;
+      else updateProposalDownload();
+    }
+  }
+}
+
+generateProposalButton.addEventListener('click', downloadProposal);
 
 async function postJson(url, body) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -1395,6 +1521,8 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
 }
 
 function hideResults() {
+  proposalRun = null;
+  updateProposalDownload();
   resultsSection.hidden = true;
   document.getElementById('resultsBody').replaceChildren();
 }
@@ -1403,6 +1531,9 @@ async function runAnalysis() {
   if (!validate()) return;
   const button = document.getElementById('run');
   button.disabled = true;
+  proposalRun = null;
+  updateProposalDownload();
+  setText('proposalStatus', '');
   setText('status', 'Running analysis…');
   const payload = collectInputs();
   const years = projectionYears(payload.client);
@@ -1412,6 +1543,7 @@ async function runAnalysis() {
     ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     : null;
   const recommendRun = postJson('/api/recommend_intake', { ...payload, recommend: {} }).catch(error => ({ error: error.message }));
+  const signature = runSignature(payload, compare);
   const switchRun = payload.proposed_options.length
     ? postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }))
     : { options: [] };
@@ -1425,7 +1557,23 @@ async function runAnalysis() {
         bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
       }, holding)))
     ]);
-    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, await scoreRun, await recommendRun);
+    const [score, recommendation] = await Promise.all([scoreRun, recommendRun]);
+    if (signature !== runSignature(collectInputs(), compareSettings())) {
+      setText('status', 'Inputs changed during analysis. Run it again to refresh.');
+      return;
+    }
+    const run = { payload, analysis, comparison, signature, ready: false };
+    proposalRun = run;
+    proposalOption.replaceChildren(...payload.proposed_options.map((option, index) => new Option(option.option_name, String(index))));
+    document.getElementById('proposalPicker').hidden = payload.proposed_options.length < 2;
+    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, score, recommendation);
+    updateProposalDownload();
+    Promise.resolve(switchRun).then(result => {
+      if (proposalRun !== run) return;
+      run.switchResult = result;
+      run.ready = true;
+      updateProposalDownload();
+    });
     setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
@@ -1569,6 +1717,7 @@ function changed() {
   syncProposed();
   updateSummary();
   saveDraft();
+  updateProposalDownload();
 }
 
 function nextHoldingId() {
