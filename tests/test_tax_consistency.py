@@ -81,3 +81,27 @@ def test_a_taxable_annuity_gain_is_taxed_as_ordinary_income_like_the_engine():
     backtest = next(r for r in service.analyze(data)["results"] if r["strategy_type"] == "PI")["day1_cap_gains_tax"]
     assert backtest == pytest.approx(day1["tax_distribution_tax"], rel=0.06)   # ordinary rate on the $40,000 gain, not 24% capital gains
     assert backtest > 40000 * client_tax_rates(data["client"], gain=40000)["gain"]
+
+
+def test_early_penalty_on_an_annuity_gain_matches_the_engine_and_stops_at_60():
+    import taxes
+    from backtest import engine as backtest_engine
+    assert (backtest_engine.EARLY_PENALTY, backtest_engine.PENALTY_FREE_AGE) == (taxes.EARLY_PENALTY, taxes.PENALTY_FREE_AGE)
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_price_indexes import FA, _annuity_case
+
+    def both(age):
+        data = _annuity_case("FIXED_ANNUITY", **{**FA, "cost_basis": 60000})
+        data["client"].update(current_age=age, retirement_age=max(65, age + 3))
+        client, current, options = intake.convert(data)
+        day1 = run(client, current, next(iter(options.values())), [intake.DEFAULT_SCENARIOS[1]])["scenarios"][0]["strategies"]["PI"]["day1_charges"]
+        row = next(r for r in service.analyze(data)["results"] if r["strategy_type"] == "PI")
+        return row["day1_early_penalty_tax"], day1["tax_early_withdrawal_penalty"]
+    backtest, engine = both(50)
+    assert backtest > 0 and backtest == pytest.approx(engine, rel=0.06)
+    assert both(60) == (0.0, 0.0) and both(62) == (0.0, 0.0)
+
+
+def test_a_penalty_rate_on_the_sleeve_replaces_the_automatic_one():
+    from backtest.engine import Holding, Sleeve
+    assert Sleeve("a", Holding("SP500_INDEX", 1), Holding("SP500_INDEX", 1), "LIQUIDATE_AND_REBUY").early_penalty_rate == 0.0

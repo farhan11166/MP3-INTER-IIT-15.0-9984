@@ -70,5 +70,6 @@ The backtest taxes only the sale a switch makes on day one. Growth after it is n
   also stacks the year's other investment income, so the two day-one figures agree to within a few percent
   (`tests/test_tax_consistency.py`), not to the dollar.
 - Rates given in the request (`gain_tax_rate`, `conversion_tax_rate`, the stock rates) still override all of this.
-- Not applied: the 10% early-withdrawal penalty on an annuity gain before age 60 unless the sleeve gives an
-  `early_penalty_rate`; the projection engine does charge it.
+- A non-qualified annuity's gain sold before age 60 also pays the 10% early-withdrawal penalty (59 1/2 rounded up, as in
+  the projection engine). A sleeve's own `early_penalty_rate` replaces it. The penalty is not charged for other holdings,
+  for an IRA, or for a 1035 exchange (which is not a sale).

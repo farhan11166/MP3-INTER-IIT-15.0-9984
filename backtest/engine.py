@@ -436,6 +436,9 @@ def empirical_breakeven(
 
 
 ANNUITY_CLASSES = {"FIXED_ANNUITY", "INDEXED_ANNUITY"}
+# The 10% tax on an early distribution of a non-qualified annuity's gain. The same numbers as projections/new/taxes.py
+# (EARLY_PENALTY, PENALTY_FREE_AGE: 59 1/2 rounded up); tests/test_tax_consistency.py checks they stay equal.
+EARLY_PENALTY, PENALTY_FREE_AGE = 0.10, 60
 
 
 @dataclass(frozen=True)
@@ -457,7 +460,8 @@ STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK")
 
 
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
-              stock_rates: StockTaxRates, market=None, day=None, histories=None, decision_date=None) -> Friction:
+              stock_rates: StockTaxRates, market=None, day=None, histories=None, decision_date=None,
+              current_age: int | None = None) -> Friction:
     """The day-one cost of a switch. `day` is the first date of the replay (history, and the fees in force then);
     `decision_date` is the date of the real switch (today), which is when a holding's age decides short or long term
     and the CDSC step, so a holding bought after the replay's start date is not an error."""
@@ -508,6 +512,10 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     if old.asset_class in ANNUITY_CLASSES and stock_rates.ordinary_gain is not None:
         gain_tax_rate = stock_rates.ordinary_gain  # an annuity's gain comes out as ordinary income, not as a capital gain
     costs = evaluate(positions, gain_tax_rate)
+    # a non-qualified annuity's gain taken out before 59 1/2 also pays the 10% penalty (unless the sleeve gives its own rate)
+    annuity_penalty = (EARLY_PENALTY * costs["lines"][0]["realised_gain"]
+                       if old.asset_class in ANNUITY_CLASSES and sale.taxable and current_age is not None
+                       and current_age < PENALTY_FREE_AGE else 0.0)
     entry, exit_cost = 0.0, 0.0
     for holding, buying, amount in ((old, False, costs["total_sold"]), (new, True, costs["total_bought"])):
         if holding.asset_class in ("MUTUAL_FUND", "ETF") and amount:
@@ -528,7 +536,8 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     return Friction(
         capital_gains=costs["total_capital_gains_tax"],
         conversion_tax=taxable_conversion * conversion_tax_rate if sleeve.action == "ROTH_CONVERSION" else 0.0,
-        early_penalty=costs["total_sold"] * sleeve.early_penalty_rate,
+        early_penalty=(costs["total_sold"] * sleeve.early_penalty_rate if sleeve.early_penalty_rate
+                       else annuity_penalty),
         exit_cost=costs["total_surrender_charges"] + exit_cost,
         transaction_cost=costs["total_buy_charges"] + sleeve.tx_flat_fee + entry,
         unpriced_costs=tuple(unpriced),
@@ -823,7 +832,8 @@ def _run_backtest_window(
     pi_raw = [_growth(levels.get(h.asset) if h.value else None, dates) for h in proposed]
     ci_growth = [_net_growth(h, levels, dates) for h in current]
     pi_growth = [_net_growth(h, levels, dates) for h in proposed]
-    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates, market, dates[0], histories, decision_date)
+    costs = [_friction(s, gain_tax_rate, conversion_tax_rate, stock_rates, market, dates[0], histories, decision_date,
+                       current_age)
              for s in sleeves]
     no_costs = [Friction() for _ in sleeves]
     keep = _portfolio(current, ci_growth, ci_raw, no_costs, budget, dates, set(), risk_free_rate, periods_per_year)
