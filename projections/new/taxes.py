@@ -1,7 +1,7 @@
 """US federal and state income tax for one year: 2026 rules, indexed by inflation after 2026."""
 from __future__ import annotations
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -74,7 +74,12 @@ except (ImportError, OSError, ValueError, KeyError):
 NIIT_RATE, NIIT_THRESHOLD = 0.038, {"SINGLE": 200000, "HOH": 200000, "MFJ": 250000, "MFS": 125000}  # not indexed
 COLLECTIBLES_MAX = 0.28  # gold and other collectibles
 EARLY_PENALTY, PENALTY_FREE_AGE = 0.10, 60  # 59 1/2 rounded up to whole ages
-SS_TAXABLE_SHARE = 0.85  # simplified: 85% of Social Security is taxable
+SS_TAXABLE_SHARE = 0.85  # the most of a Social Security benefit that can be taxed
+# Provisional-income thresholds (IRC section 86; not indexed): half the benefit plus other income above the first
+# makes up to 50% of the benefit taxable, above the second up to 85%. Head of household uses the single amounts;
+# married filing separately (living with a spouse) has no threshold.
+SS_THRESHOLDS = {"SINGLE": (25000, 34000), "HOH": (25000, 34000), "MFJ": (32000, 44000), "MFS": (0, 0)}
+CAPITAL_LOSS_LIMIT = {"SINGLE": 3000, "HOH": 3000, "MFJ": 3000, "MFS": 1500}  # a net loss offsets this much ordinary income a year
 SS_TAXING_STATES = {"CO", "CT", "MN", "MT", "NM", "RI", "UT", "VT"}  # tax some benefits (exemptions ignored)
 # RMDs (SECURE 2.0): age 73 if born 1951-1959, 75 if born 1960 or later. IRS Uniform Lifetime Table divisors.
 RMD_DIVISOR = {72: 27.4, 73: 26.5, 74: 25.5, 75: 24.6, 76: 23.7, 77: 22.9, 78: 22.0, 79: 21.1, 80: 20.2,
@@ -141,6 +146,33 @@ def _bracket_tax(income: float, brackets, factor: float) -> float:
             tax += (min(income, upper) - lower) * rate
     return tax
 
+def taxable_social_security(benefit: float, other_income: float, status: str) -> float:
+    """The part of a Social Security benefit that is federally taxable (the IRS provisional-income worksheet).
+    `other_income` is adjusted gross income without the benefit (tax-exempt interest is not tracked here)."""
+    if benefit <= 0:
+        return 0.0
+    first, second = SS_THRESHOLDS[status]
+    provisional = other_income + 0.5 * benefit
+    if provisional <= first:
+        return 0.0
+    if provisional <= second:
+        return min(0.5 * (provisional - first), 0.5 * benefit)
+    return min(SS_TAXABLE_SHARE * benefit, SS_TAXABLE_SHARE * (provisional - second) + min(0.5 * benefit, 0.5 * (second - first)))
+
+
+def net_capital(ltcg: float, collectibles: float) -> tuple[float, float, float]:
+    """(long-term gain, gold gain, net loss) for the year after losses are set against gains. A loss in one group
+    first cancels a gain in the other; what is left over is the net capital loss. (A short-term loss is entered as a
+    long-term one, so it cancels long-term gains; a short-term gain stays in ordinary income.)"""
+    if ltcg < 0 < collectibles:
+        used = min(-ltcg, collectibles)
+        ltcg, collectibles = ltcg + used, collectibles - used
+    elif collectibles < 0 < ltcg:
+        used = min(-collectibles, ltcg)
+        ltcg, collectibles = ltcg - used, collectibles + used
+    return max(ltcg, 0.0), max(collectibles, 0.0), -(min(ltcg, 0.0) + min(collectibles, 0.0))
+
+
 def _overlap(lo: float, hi: float, a: float, b: float) -> float:
     return max(0.0, min(hi, b) - max(lo, a))
 
@@ -172,22 +204,29 @@ class TaxContext:
     index: float  # (1 + inflation) ** years since 2026
 
 def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
-    """Federal income tax, NIIT, 10% penalty and state tax for one year."""
+    """Federal income tax, NIIT, 10% penalty and state tax for one year.
+
+    A net capital loss offsets up to $3,000 ($1,500 if married filing separately) of ordinary income, and only as
+    much as there is taxable ordinary income to use it against; the rest is `loss_carryforward`, for the caller to
+    bring into next year as a negative `ltcg`."""
     f, status = ctx.index, ctx.status
     people = 2 if status == "MFJ" else 1
-    ss = SS_TAXABLE_SHARE * inc.social_security
+    ltcg, coll, loss = net_capital(inc.ltcg, inc.collectibles)
+    pref = max(0.0, inc.qualified_div + ltcg)
+    other = max(0.0, inc.ordinary) + pref + coll  # income without Social Security
+    ss = taxable_social_security(inc.social_security, other, status)
     ordinary = max(0.0, inc.ordinary + ss)
-    pref = max(0.0, inc.qualified_div + inc.ltcg)
-    coll = max(0.0, inc.collectibles)
     agi = ordinary + pref + coll
     deduction = STD_DEDUCTION[status] * f
     if ctx.age >= 65:
         deduction += EXTRA_DEDUCTION_65[status] * f * people
         if 2025 <= ctx.year <= 2028 and status != "MFS":
             deduction += max(0.0, SENIOR_DEDUCTION * people - 0.06 * max(0.0, agi - SENIOR_PHASEOUT[status]))
+    offset = min(loss, CAPITAL_LOSS_LIMIT[status], max(0.0, ordinary - deduction))
+    agi -= offset
     # The deduction is used against ordinary income first, then gold gains, then gains taxed at 0/15/20%.
-    taxable_ord = max(0.0, ordinary - deduction)
-    left = max(0.0, deduction - ordinary)
+    taxable_ord = max(0.0, ordinary - offset - deduction)
+    left = max(0.0, deduction - (ordinary - offset))
     coll_t = max(0.0, coll - left)
     left = max(0.0, left - coll)
     pref_t = max(0.0, pref - left)
@@ -200,9 +239,9 @@ def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
     federal += 0.20 * _overlap(base, base + pref_t, fifteen_top, float("inf"))
     niit = NIIT_RATE * max(0.0, min(inc.nii, agi - NIIT_THRESHOLD[status]))
     penalty = EARLY_PENALTY * max(0.0, inc.penalty_base)
-    state = _state_tax(inc, ctx, ss)
+    state = _state_tax(replace(inc, ordinary=inc.ordinary - offset, ltcg=ltcg, collectibles=coll), ctx, ss)
     return {"federal": federal, "niit": niit, "penalty": penalty, "state": state,
-            "total": federal + niit + penalty + state}
+            "total": federal + niit + penalty + state, "loss_carryforward": loss - offset, "taxable_social_security": ss}
 
 def _state_tax(inc: Income, ctx: TaxContext, ss_taxable: float) -> float:
     if not ctx.state:

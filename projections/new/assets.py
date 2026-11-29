@@ -231,6 +231,12 @@ def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool
                 else:
                     income.ltcg = gain
                 income.nii = gain
+            elif gain < 0:  # a capital loss: set against the year's gains, then $3,000 of ordinary income, then carried
+                if p.kind == "GOLD":
+                    income.collectibles = gain
+                else:
+                    income.ltcg = gain
+                income.nii = gain
         elif not inside_pool:
             if p.pool == "TRAD_IRA":
                 income.ordinary = amount

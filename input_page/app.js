@@ -27,6 +27,8 @@ const clientFields = [
 const incomeFields = [
   ['current_earned_income', 'Current earned income / year ($)', 'money'],
   ['other_retire_income', 'Other retirement income / year ($)', 'money'],
+  ['social_security_income', 'Social Security benefit / year ($, today\'s dollars)', 'money'],
+  ['social_security_start_age', 'Age Social Security starts (blank = 67)', 'age'],
   ['annual_income_need', 'Retirement income needed / year ($)', 'money'],
   ['min_liquidity_buffer', 'Minimum liquidity reserve ($)', 'money'],
   ['withdrawal_rate_rule', 'Planned withdrawal rate (% of portfolio / year)', 'percent'],
@@ -2068,6 +2070,8 @@ function updateSummary() {
     ['Filing status', client.filing_status],
     ['Annual income need', client.annual_income_need, true],
     ['Other retirement income', client.other_retire_income, true],
+    ['Social Security benefit', client.social_security_income, true],
+    ['Social Security starts at', client.social_security_start_age],
     ['Minimum liquidity', client.min_liquidity_buffer, true],
     ['Withdrawal rate', client.withdrawal_rate_rule === null ? null : (client.withdrawal_rate_rule * 100).toFixed(2) + '%'],
     ['Inflation', client.inflation_assumption === null ? null : (client.inflation_assumption * 100).toFixed(2) + '%']

@@ -16,7 +16,7 @@ from pathlib import Path
 from assets import (ASSET_TYPES, HOLDING_DEFAULTS, POOLS, Position, grow, new_position, normalise, pool_of,
                     scenario_rate, surrender_rate, take, withdrawal_order)
 from taxes import (EARLY_PENALTY, FED_BRACKETS, PENALTY_FREE_AGE, RMD_DIVISOR, TAX_YEAR, Income, TaxContext,
-                   state_tax_table, total_tax)
+                   state_tax_table, tax_breakdown, total_tax)
 
 HERE = Path(__file__).resolve().parent
 CLIENT_DEFAULTS = {
@@ -40,7 +40,10 @@ ASSUMPTIONS = [
     "(59 1/2 rounded up). Brackets and deductions rise with inflation; NIIT thresholds do not.",
     "State tax: 2026 brackets, standard deduction and personal exemption from the Tax Foundation workbook "
     "(credits, local taxes and retirement-income exclusions ignored; Washington taxes capital gains only).",
-    "85% of Social Security is federally taxable; only CO, CT, MN, MT, NM, RI, UT, VT tax it at state level.",
+    "Social Security: the taxable part follows the IRS provisional-income formula (0%, up to 50%, up to 85% of the "
+    "benefit); only CO, CT, MN, MT, NM, RI, UT, VT tax it at state level.",
+    "A sale below its cost basis is a capital loss: it cancels the year's gains, then offsets up to $3,000 of "
+    "ordinary income a year, and the rest is carried forward. Wash sales are not modelled.",
     "Withdrawals: required minimum distributions first (age 73, or 75 if born 1960+), then taxable "
     "accounts (cash, CDs, bonds, equity, other, real estate), annuities, traditional IRA, Roth IRA, "
     "life-insurance cash value last. Withdrawals are grossed up to pay their own tax.",
@@ -237,6 +240,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                                      if p.kind == "WHOLE_LIFE" or (p.kind == "TERM_LIFE" and p.term_left > 0))}
 
     guaranteed_now = 0.0
+    loss_carry = 0.0  # net capital loss not yet used, carried to the next year
     for t, age in enumerate(range(age0, end_age)):
         if age in client["eval_ages"]:
             snapshots[age] = snapshot(age, guaranteed_now)
@@ -248,6 +252,9 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
         # Income that does not come from selling investments.
         earned = 0.0 if retired else float(client["earned_income"]) * index
         base = Income(ordinary=earned)
+        if loss_carry > 0:  # a capital loss from an earlier year, set against this year's gains
+            base.ltcg -= loss_carry
+            base.nii -= loss_carry
         cash_in = 0.0
         if age >= client["social_security_start_age"]:
             ss = float(client["social_security"]) * index
@@ -308,6 +315,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                 shortfall = deficit
                 break
             cash_in += got
+        loss_carry = tax_breakdown(income, ctx)["loss_carryforward"] if ctx else 0.0
         surplus = cash_in - need - tax
         if surplus > 0.01:  # e.g. RMDs above spending: reinvested in taxable cash
             _reinvest(positions, surplus)
@@ -317,7 +325,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
         if shortfall > 0.01:
             cum["shortfall_years"] += 1
             first_short = age if first_short is None else first_short
-        cum["taxes"] += max(0.0, tax)
+        cum["taxes"] += tax  # negative in a year a capital loss saves tax
         if not gross:
             cum["fees_and_charges"] += sum(p.year_start_value * (p.spec["expense_ratio"] + p.spec["advisory_fee"]
                                                                  + p.spec["contract_fee"]) for p in positions if p.liquid)
@@ -345,12 +353,13 @@ def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int
             continue
         gain = max(0.0, p.value - p.basis)
         if p.pool == "TAXABLE":
+            net = p.value - p.basis  # a holding worth less than its basis is a loss, set against the others' gains
             if p.kind == "GOLD":
-                pending += Income(collectibles=gain, nii=gain)
-            elif p.spec["short_term_gain"]:
-                pending += Income(ordinary=gain, nii=gain)
+                pending += Income(collectibles=net, nii=net)
+            elif p.spec["short_term_gain"] and net > 0:
+                pending += Income(ordinary=net, nii=net)
             else:
-                pending += Income(ltcg=gain, nii=gain)
+                pending += Income(ltcg=net, nii=net)
         elif p.pool == "TRAD_IRA":
             pending += Income(ordinary=p.value)
         elif p.pool == "CONTRACT":

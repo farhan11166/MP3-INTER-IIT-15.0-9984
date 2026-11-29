@@ -54,7 +54,8 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
                             "because the form gives no income to work the client's own rates from."}
         income = float(raw)
         context = taxes.TaxContext(status, state, age, taxes.TAX_YEAR, 1.0)
-        base = taxes.Income(ordinary=income)
+        benefit = float(form.get("social_security_income") or 0) if retired else 0.0
+        base = taxes.Income(ordinary=income, social_security=benefit)
         cost = taxes.total_tax(base, context)
         gain_slice, ordinary_slice = max(gain, SLICE), max(ordinary, SLICE)
         gain_tax = taxes.total_tax(base + taxes.Income(ltcg=gain_slice, nii=gain_slice), context) - cost

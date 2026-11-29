@@ -102,6 +102,9 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
               "earned_income": form.get("current_earned_income") or 0.0}
     if form.get("inflation_assumption") is not None:
         client["inflation"] = form["inflation_assumption"]
+    if form.get("social_security_income"):  # yearly benefit in today's dollars; the engine taxes it by the IRS formula
+        client.update(social_security=form["social_security_income"],
+                      social_security_start_age=form.get("social_security_start_age") or 67)
     if form.get("other_retire_income"):  # treated as a taxable pension that starts at retirement
         client.update(pension=form["other_retire_income"], pension_start_age=form["retirement_age"])
     rows = payload.get("current_holdings") or []

@@ -290,7 +290,8 @@ The **gross** run repeats all of this with no fees, no taxes and no transition c
 | Gold (collectibles) | ordinary rates, at most 28% |
 | NIIT | 3.8% on investment income above $200k / $250k MFJ / $125k MFS (not indexed) |
 | Early-withdrawal penalty | 10% before age 60 (59½ rounded up) |
-| Social Security | 85% taxable federally; state-taxed only in CO, CT, MN, MT, NM, RI, UT, VT |
+| Social Security | the IRS provisional-income formula: nothing taxable below $25k ($32k MFJ) of half the benefit plus other income, up to 50% above that, up to 85% above $34k ($44k MFJ); state-taxed only in CO, CT, MN, MT, NM, RI, UT, VT |
+| Capital losses | a sale below its cost basis is a loss: it cancels the year's gains (long-term, gold), then offsets up to $3,000 ($1,500 MFS) of ordinary income, and the rest is carried to later years. Short-term losses are treated as long-term. Wash-sale rules and losses on annuities are not modelled |
 | State | brackets, standard deduction and personal exemption from the workbook's `2026` sheet; MFJ uses the couple columns, every other status uses single. Washington taxes capital gains only (7% on gains above the $278k deduction, 9% above $1M) |
 
 `tax_breakdown(income, ctx)` returns federal tax, NIIT, penalty, state tax and the total for one year.
@@ -376,7 +377,8 @@ converted) costs about $3.1k, and the PI then wins at every age.
 - For `MFJ`, both spouses are assumed to be the client's age. Survivor rules aren't modelled.
 - State tax ignores credits, local taxes and retirement-income exclusions (for example, Illinois and
   Pennsylvania exempt IRA withdrawals).
-- Social Security is a flat 85% taxable, not the provisional-income formula.
+- Tax-exempt interest is not counted in the Social Security provisional income.
+- A loss only offsets ordinary income up to the amount that is taxable after the deduction, as on the IRS carryover worksheet.
 - Income-annuity exclusion period defaults to `85 − start age` years (at least 5) when `exclusion_years`
   is empty.
 - Federal 2026 figures should be checked against IRS Rev. Proc. 2025-32 before they are quoted in the report.

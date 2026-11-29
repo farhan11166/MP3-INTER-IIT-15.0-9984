@@ -47,16 +47,16 @@
           "ages": {
             "60": {
               "age": 60,
-              "wealth": 884460.1630177725,
-              "after_tax_wealth": 834618.271029505,
-              "tax_owed_on_exit": 49841.89198826751,
-              "annualised_return_before_costs": 0.03301219020248314,
-              "annualised_return_after_costs": 0.02366539841113391,
+              "wealth": 884760.6915727676,
+              "after_tax_wealth": 828903.8502750855,
+              "tax_owed_on_exit": 55856.841297682055,
+              "annualised_return_before_costs": 0.03301225139331865,
+              "annualised_return_after_costs": 0.023666637064682305,
               "cumulative_income_need": 0.0,
               "cumulative_income_funded": 0.0,
               "funded_ratio": null,
               "guaranteed_income_this_year": 0.0,
-              "cumulative_taxes": 37174.55848505815,
+              "cumulative_taxes": 36904.538827447235,
               "cumulative_fees_and_charges": 35468.77436071845,
               "shortfall_years": 0,
               "money_lasts": true,
@@ -70,14 +70,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.03366867506486959,
-              "annualised_return_after_costs": 0.027961631981210155,
+              "annualised_return_before_costs": 0.033668918709676365,
+              "annualised_return_after_costs": 0.027961577084604228,
               "cumulative_income_need": 1232519.6142007788,
-              "cumulative_income_funded": 1178841.8977170207,
-              "funded_ratio": 0.9564487932968393,
+              "cumulative_income_funded": 1181144.0775281982,
+              "funded_ratio": 0.9583166579414684,
               "guaranteed_income_this_year": 63126.21791077566,
-              "cumulative_taxes": 72014.81789226754,
-              "cumulative_fees_and_charges": 52304.848300247824,
+              "cumulative_taxes": 69899.72192170199,
+              "cumulative_fees_and_charges": 52321.29198141326,
               "shortfall_years": 1,
               "money_lasts": false,
               "first_shortfall_age": 69,
@@ -90,14 +90,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.03366867506486959,
-              "annualised_return_after_costs": 0.027961631981210155,
+              "annualised_return_before_costs": 0.033668918709676365,
+              "annualised_return_after_costs": 0.027961577084604228,
               "cumulative_income_need": 2888922.911588104,
-              "cumulative_income_funded": 1924223.3815413166,
-              "funded_ratio": 0.6660694800206798,
+              "cumulative_income_funded": 1926525.5613524942,
+              "funded_ratio": 0.6668663790317066,
               "guaranteed_income_this_year": 84836.35821633771,
-              "cumulative_taxes": 72014.81789226754,
-              "cumulative_fees_and_charges": 52304.848300247824,
+              "cumulative_taxes": 69899.72192170199,
+              "cumulative_fees_and_charges": 52321.29198141326,
               "shortfall_years": 11,
               "money_lasts": false,
               "first_shortfall_age": 69,
@@ -110,14 +110,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.03366867506486959,
-              "annualised_return_after_costs": 0.027961631981210155,
+              "annualised_return_before_costs": 0.033668918709676365,
+              "annualised_return_after_costs": 0.027961577084604228,
               "cumulative_income_need": 5114990.433746544,
-              "cumulative_income_funded": 2925953.766512614,
-              "funded_ratio": 0.5720350417878416,
+              "cumulative_income_funded": 2928255.9463237915,
+              "funded_ratio": 0.5724851266591618,
               "guaranteed_income_this_year": 114012.97137084155,
-              "cumulative_taxes": 72014.81789226754,
-              "cumulative_fees_and_charges": 52304.848300247824,
+              "cumulative_taxes": 69899.72192170199,
+              "cumulative_fees_and_charges": 52321.29198141326,
               "shortfall_years": 21,
               "money_lasts": false,
               "first_shortfall_age": 69,
@@ -131,180 +131,180 @@
               "age": 50,
               "wealth_start": 700000.0,
               "spending": 0.0,
-              "taxes": 3375.236000000001,
+              "taxes": 3370.1569189038382,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 714969.764
+              "wealth_end": 714974.8430810961
             },
             {
               "age": 51,
-              "wealth_start": 714969.764,
+              "wealth_start": 714974.8430810961,
               "spending": 0.0,
-              "taxes": 3447.569855939997,
+              "taxes": 3437.440525574246,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 730739.8852040599
+              "wealth_end": 730755.1951971437
             },
             {
               "age": 52,
-              "wealth_start": 730739.8852040599,
+              "wealth_start": 730755.1951971437,
               "spending": 0.0,
-              "taxes": 3521.2660196941797,
+              "taxes": 3506.1536516380766,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 747294.5150278781
+              "wealth_end": 747325.3465662331
             },
             {
               "age": 53,
-              "wealth_start": 747294.5150278781,
+              "wealth_start": 747325.3465662331,
               "spending": 0.0,
-              "taxes": 3596.342295150491,
+              "taxes": 3576.3137536167415,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 764621.2092542826
+              "wealth_end": 764672.9976257356
             },
             {
               "age": 54,
-              "wealth_start": 764621.2092542826,
+              "wealth_start": 764672.9976257356,
               "spending": 0.0,
-              "taxes": 3672.816345402447,
+              "taxes": 3647.93830776661,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 782710.6396857235
+              "wealth_end": 782788.9707599854
             },
             {
               "age": 55,
-              "wealth_start": 782710.6396857235,
+              "wealth_start": 782788.9707599854,
               "spending": 0.0,
-              "taxes": 3750.705668270326,
+              "taxes": 3721.044782837307,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 801556.3361349782
+              "wealth_end": 801666.9523718619
             },
             {
               "age": 56,
-              "wealth_start": 801556.3361349782,
+              "wealth_start": 801666.9523718619,
               "spending": 0.0,
-              "taxes": 3830.027570464619,
+              "taxes": 3795.650611938938,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 821154.4557639468
+              "wealth_end": 821303.2623079164
             },
             {
               "age": 57,
-              "wealth_start": 821154.4557639468,
+              "wealth_start": 821303.2623079164,
               "spending": 0.0,
-              "taxes": 3910.799140331481,
+              "taxes": 3871.773163429447,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 841503.5770807
+              "wealth_end": 841696.6479469957
             },
             {
               "age": 58,
-              "wealth_start": 841503.5770807,
+              "wealth_start": 841696.6479469957,
               "spending": 0.0,
-              "taxes": 3993.037219117323,
+              "taxes": 3949.4297107339917,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 862604.5161752442
+              "wealth_end": 862848.100532629
             },
             {
               "age": 59,
-              "wealth_start": 862604.5161752442,
+              "wealth_start": 862848.100532629,
               "spending": 0.0,
-              "taxes": 4076.7583706872792,
+              "taxes": 4028.63740100804,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 884460.1630177725
+              "wealth_end": 884760.6915727676
             },
             {
               "age": 60,
-              "wealth_start": 884460.1630177725,
+              "wealth_start": 884760.6915727676,
               "spending": 107513.31034752978,
-              "taxes": 773.8569694619691,
+              "taxes": 645.297144612531,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 802290.5755609856
+              "wealth_end": 802730.6611918989
             },
             {
               "age": 61,
-              "wealth_start": 802290.5755609856,
+              "wealth_start": 802730.6611918989,
               "spending": 110738.70965795567,
-              "taxes": 155.8099437753475,
+              "taxes": 156.90561790219184,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 717724.5084440003
+              "wealth_end": 718166.1389164891
             },
             {
               "age": 62,
-              "wealth_start": 717724.5084440003,
+              "wealth_start": 718166.1389164891,
               "spending": 114060.87094769435,
-              "taxes": 86.31164048277752,
+              "taxes": 86.4664090671764,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 627308.0226634678
+              "wealth_end": 627764.955434162
             },
             {
               "age": 63,
-              "wealth_start": 627308.0226634678,
+              "wealth_start": 627764.955434162,
               "spending": 117482.69707612519,
-              "taxes": 44.30158699024378,
+              "taxes": 44.461711303454905,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 530303.6265905403
+              "wealth_end": 530776.3918841399
             },
             {
               "age": 64,
-              "wealth_start": 530303.6265905403,
+              "wealth_start": 530776.3918841399,
               "spending": 121007.17798840895,
-              "taxes": 1604.9235683440863,
+              "taxes": 1540.6508438835913,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 423947.6644101386
+              "wealth_end": 424509.5527589008
             },
             {
               "age": 65,
-              "wealth_start": 423947.6644101386,
+              "wealth_start": 424509.5527589008,
               "spending": 124637.39332806121,
-              "taxes": 292.23180017660127,
+              "taxes": 292.31819295332554,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 311053.40069533576
+              "wealth_end": 311623.52883650124
             },
             {
               "age": 66,
-              "wealth_start": 311053.40069533576,
+              "wealth_start": 311623.52883650124,
               "spending": 128376.51512790305,
               "taxes": 12090.04851782925,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 180758.2876141557
+              "wealth_end": 181347.05894553728
             },
             {
               "age": 67,
-              "wealth_start": 180758.2876141557,
+              "wealth_start": 181347.05894553728,
               "spending": 132227.81058174014,
               "taxes": 8903.888881021554,
               "guaranteed_income": 59502.514761783066,
               "shortfall": 0.0,
-              "wealth_end": 105039.90699003622
+              "wealth_end": 105647.93114395399
             },
             {
               "age": 68,
-              "wealth_start": 105039.90699003622,
+              "wealth_start": 105647.93114395399,
               "spending": 136194.64489919235,
               "taxes": 9171.005547452201,
               "guaranteed_income": 61287.590204636566,
               "shortfall": 0.0,
-              "wealth_end": 24396.66002063497
+              "wealth_end": 25024.566564385837
             },
             {
               "age": 69,
-              "wealth_start": 24396.66002063497,
+              "wealth_start": 25024.566564385837,
               "spending": 140280.48424616814,
-              "taxes": 1717.8809516753477,
+              "taxes": 64.14022822946968,
               "guaranteed_income": 63126.21791077566,
-              "shortfall": 53677.71648375811,
+              "shortfall": 51375.53667258068,
               "wealth_end": 0.0
             },
             {
@@ -494,12 +494,12 @@
           "day1_charges": {
             "exit_and_surrender": 2000.0,
             "purchase_fees": 0.0,
-            "tax_capital_gains_tax": 9719.999999999996,
-            "tax_roth_conversion_tax": 66899.69820515745,
+            "tax_capital_gains_tax": 9720.0,
+            "tax_roth_conversion_tax": 66892.05634749806,
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
-            "tax_total": 76619.69820515745,
-            "total": 78619.69820515745
+            "tax_total": 76612.05634749806,
+            "total": 78612.05634749806
           },
           "notes": [
             "TAXABLE: sale proceeds after costs cover 99.0% of the proposed purchases; each purchase is scaled down",
@@ -508,17 +508,17 @@
           "ages": {
             "60": {
               "age": 60,
-              "wealth": 793055.0333559358,
-              "after_tax_wealth": 782764.009603151,
-              "tax_owed_on_exit": 10291.023752784831,
-              "annualised_return_before_costs": 0.03366369693363169,
-              "annualised_return_after_costs": 0.024431326214283233,
+              "wealth": 793853.9769474932,
+              "after_tax_wealth": 777403.3263861964,
+              "tax_owed_on_exit": 16450.650561296723,
+              "annualised_return_before_costs": 0.033654141901704016,
+              "annualised_return_after_costs": 0.024426728867250613,
               "cumulative_income_need": 0.0,
               "cumulative_income_funded": 0.0,
               "funded_ratio": null,
               "guaranteed_income_this_year": 0.0,
-              "cumulative_taxes": 109247.02413579045,
-              "cumulative_fees_and_charges": 34102.92902278052,
+              "cumulative_taxes": 108418.46463024172,
+              "cumulative_fees_and_charges": 34105.89642016422,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -531,14 +531,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.03408935560428228,
-              "annualised_return_after_costs": 0.028409123535114267,
+              "annualised_return_before_costs": 0.03408471017653247,
+              "annualised_return_after_costs": 0.028406331395528284,
               "cumulative_income_need": 1232519.6142007788,
-              "cumulative_income_funded": 1099173.6232016538,
-              "funded_ratio": 0.8918102483216119,
+              "cumulative_income_funded": 1100224.1110780116,
+              "funded_ratio": 0.8926625575784013,
               "guaranteed_income_this_year": 63126.21791077566,
-              "cumulative_taxes": 110171.59532349934,
-              "cumulative_fees_and_charges": 43875.94177813773,
+              "cumulative_taxes": 109339.582741153,
+              "cumulative_fees_and_charges": 43908.0448463218,
               "shortfall_years": 2,
               "money_lasts": false,
               "first_shortfall_age": 68,
@@ -551,14 +551,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.03408935560428228,
-              "annualised_return_after_costs": 0.028409123535114267,
+              "annualised_return_before_costs": 0.03408471017653247,
+              "annualised_return_after_costs": 0.028406331395528284,
               "cumulative_income_need": 2888922.911588104,
-              "cumulative_income_funded": 1844555.1070259498,
-              "funded_ratio": 0.6384923251593299,
+              "cumulative_income_funded": 1845605.5949023075,
+              "funded_ratio": 0.638855951295612,
               "guaranteed_income_this_year": 84836.35821633771,
-              "cumulative_taxes": 110171.59532349934,
-              "cumulative_fees_and_charges": 43875.94177813773,
+              "cumulative_taxes": 109339.582741153,
+              "cumulative_fees_and_charges": 43908.0448463218,
               "shortfall_years": 12,
               "money_lasts": false,
               "first_shortfall_age": 68,
@@ -571,14 +571,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.03408935560428228,
-              "annualised_return_after_costs": 0.028409123535114267,
+              "annualised_return_before_costs": 0.03408471017653247,
+              "annualised_return_after_costs": 0.028406331395528284,
               "cumulative_income_need": 5114990.433746544,
-              "cumulative_income_funded": 2846285.4919972476,
-              "funded_ratio": 0.5564595924204784,
+              "cumulative_income_funded": 2847335.979873605,
+              "funded_ratio": 0.5566649667784491,
               "guaranteed_income_this_year": 114012.97137084155,
-              "cumulative_taxes": 110171.59532349934,
-              "cumulative_fees_and_charges": 43875.94177813773,
+              "cumulative_taxes": 109339.582741153,
+              "cumulative_fees_and_charges": 43908.0448463218,
               "shortfall_years": 22,
               "money_lasts": false,
               "first_shortfall_age": 68,
@@ -592,171 +592,171 @@
               "age": 50,
               "wealth_start": 698000.0,
               "spending": 0.0,
-              "taxes": 80091.48325392739,
+              "taxes": 80034.97372755148,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 636466.773037455
+              "wealth_end": 636523.280877611
             },
             {
               "age": 51,
-              "wealth_start": 636466.773037455,
+              "wealth_start": 636523.280877611,
               "spending": 0.0,
-              "taxes": 2791.231375171923,
+              "taxes": 2791.3145415108374,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 650591.7061491157
+              "wealth_end": 650649.6000268442
             },
             {
               "age": 52,
-              "wealth_start": 650591.7061491157,
+              "wealth_start": 650649.6000268442,
               "spending": 0.0,
-              "taxes": 2898.259418450074,
+              "taxes": 2898.3450135081875,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 665461.6847021492
+              "wealth_end": 665520.998225865
             },
             {
               "age": 53,
-              "wealth_start": 665461.6847021492,
+              "wealth_start": 665520.998225865,
               "spending": 0.0,
-              "taxes": 3009.1220972270057,
+              "taxes": 3009.2101829610037,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 681063.2215689899
+              "wealth_end": 681123.9891585978
             },
             {
               "age": 54,
-              "wealth_start": 681063.2215689899,
+              "wealth_start": 681123.9891585978,
               "spending": 0.0,
-              "taxes": 3123.9506995446864,
+              "taxes": 3124.0413393430426,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 697385.9408003435
+              "wealth_end": 697448.1977075057
             },
             {
               "age": 55,
-              "wealth_start": 697385.9408003435,
+              "wealth_start": 697448.1977075057,
               "spending": 0.0,
-              "taxes": 3219.6660117029496,
+              "taxes": 3220.555486970279,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 714445.5055070814
+              "wealth_end": 714508.4916209015
             },
             {
               "age": 56,
-              "wealth_start": 714445.5055070814,
+              "wealth_start": 714508.4916209015,
               "spending": 0.0,
-              "taxes": 3265.2909709334017,
+              "taxes": 3218.915276013562,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 732523.3018598839
+              "wealth_end": 732626.3650572419
             },
             {
               "age": 57,
-              "wealth_start": 732523.3018598839,
+              "wealth_start": 732626.3650572419,
               "spending": 0.0,
-              "taxes": 3380.082815186528,
+              "taxes": 3211.8582135257493,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 751716.9321614149
+              "wealth_end": 751983.478724088
             },
             {
               "age": 58,
-              "wealth_start": 751716.9321614149,
+              "wealth_start": 751983.478724088,
               "spending": 0.0,
-              "taxes": 3498.907573796645,
+              "taxes": 3197.2610204540397,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 772012.8448606704
+              "wealth_end": 772574.6051100403
             },
             {
               "age": 59,
-              "wealth_start": 772012.8448606704,
+              "wealth_start": 772574.6051100403,
               "spending": 0.0,
-              "taxes": 3969.0299198498287,
+              "taxes": 3711.98982840353,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 793055.0333559358
+              "wealth_end": 793853.9769474932
             },
             {
               "age": 60,
-              "wealth_start": 793055.0333559358,
+              "wealth_start": 793853.9769474932,
               "spending": 107513.31034752978,
-              "taxes": 191.41701354833614,
+              "taxes": 193.33897520260146,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 711296.3862831967
+              "wealth_end": 712098.201578251
             },
             {
               "age": 61,
-              "wealth_start": 711296.3862831967,
+              "wealth_start": 712098.201578251,
               "spending": 110738.70965795567,
-              "taxes": 93.53604218036043,
+              "taxes": 93.81704946483401,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 624354.0838700673
+              "wealth_end": 625183.6816936556
             },
             {
               "age": 62,
-              "wealth_start": 624354.0838700673,
+              "wealth_start": 625183.6816936556,
               "spending": 114060.87094769435,
-              "taxes": 52.88686142705454,
+              "taxes": 53.177592453954894,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 531054.4811281974
+              "wealth_end": 531912.8241450592
             },
             {
               "age": 63,
-              "wealth_start": 531054.4811281974,
+              "wealth_start": 531912.8241450592,
               "spending": 117482.69707612519,
-              "taxes": 347.04139738275285,
+              "taxes": 331.7643111273643,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 430739.5361707416
+              "wealth_end": 431643.1981070262
             },
             {
               "age": 64,
-              "wealth_start": 430739.5361707416,
+              "wealth_start": 431643.1981070262,
               "spending": 121007.17798840895,
-              "taxes": 239.68987317038585,
+              "taxes": 249.02018266252475,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 323554.46547967556
+              "wealth_end": 324478.1661193973
             },
             {
               "age": 65,
-              "wealth_start": 323554.46547967556,
+              "wealth_start": 324478.1661193973,
               "spending": 124637.39332806121,
               "taxes": 0.0,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 209497.3031727997
+              "wealth_end": 210451.1277605911
             },
             {
               "age": 66,
-              "wealth_start": 209497.3031727997,
+              "wealth_start": 210451.1277605911,
               "spending": 128376.51512790305,
               "taxes": 0.0,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 87971.34985864718
+              "wealth_end": 88956.36451045936
             },
             {
               "age": 67,
-              "wealth_start": 87971.34985864718,
+              "wealth_start": 88956.36451045936,
               "spending": 132227.81058174014,
               "taxes": 0.0,
               "guaranteed_income": 59502.514761783066,
               "shortfall": 0.0,
-              "wealth_end": 18122.71717906787
+              "wealth_end": 19139.9418099943
             },
             {
               "age": 68,
-              "wealth_start": 18122.71717906787,
+              "wealth_start": 19139.9418099943,
               "spending": 136194.64489919235,
               "taxes": 0.0,
               "guaranteed_income": 61287.590204636566,
-              "shortfall": 56191.7246637324,
+              "shortfall": 55141.23678737467,
               "wealth_end": 0.0
             },
             {
@@ -956,8 +956,8 @@
         "60": {
           "winner": "CI",
           "pi_beats_ci": false,
-          "difference_after_tax": -51854.26142635394,
-          "difference_net": -91405.12966183666,
+          "difference_after_tax": -51500.52388888912,
+          "difference_net": -90906.71462527441,
           "difference_gross": 5333.318530668388
         },
         "70": {
@@ -1012,8 +1012,8 @@
             "60": {
               "age": 60,
               "wealth": 1132536.829629454,
-              "after_tax_wealth": 1064082.0630621128,
-              "tax_owed_on_exit": 68454.76656734127,
+              "after_tax_wealth": 1052885.589398375,
+              "tax_owed_on_exit": 79651.24023107906,
               "annualised_return_before_costs": 0.058423693117843234,
               "annualised_return_after_costs": 0.04928974740398773,
               "cumulative_income_need": 0.0,
@@ -1031,17 +1031,17 @@
             },
             "70": {
               "age": 70,
-              "wealth": 662594.0376168361,
-              "after_tax_wealth": 569430.988062628,
-              "tax_owed_on_exit": 93163.04955420815,
-              "annualised_return_before_costs": 0.06004987738891199,
-              "annualised_return_after_costs": 0.054143830610282606,
+              "wealth": 662658.5503573086,
+              "after_tax_wealth": 569485.1787646249,
+              "tax_owed_on_exit": 93173.37159268376,
+              "annualised_return_before_costs": 0.06004960585111996,
+              "annualised_return_after_costs": 0.05414356264524178,
               "cumulative_income_need": 1147302.0675009242,
               "cumulative_income_funded": 1147302.0675009242,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 57551.40668336995,
-              "cumulative_taxes": 59410.67285148768,
-              "cumulative_fees_and_charges": 68367.88417033698,
+              "cumulative_taxes": 59349.4249239217,
+              "cumulative_fees_and_charges": 68367.93268228881,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -1051,17 +1051,17 @@
             },
             "80": {
               "age": 80,
-              "wealth": 52893.007180280285,
-              "after_tax_wealth": 45487.98617504109,
-              "tax_owed_on_exit": 7405.021005239196,
-              "annualised_return_before_costs": 0.06269332083224088,
-              "annualised_return_after_costs": 0.058643320864162796,
+              "wealth": 53017.21434402828,
+              "after_tax_wealth": 45594.80433586433,
+              "tax_owed_on_exit": 7422.410008163952,
+              "annualised_return_before_costs": 0.06269313935561649,
+              "annualised_return_after_costs": 0.05864314145827643,
               "cumulative_income_need": 2615945.711633383,
               "cumulative_income_funded": 2615945.711633383,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 73670.66619214078,
-              "cumulative_taxes": 158305.44992645096,
-              "cumulative_fees_and_charges": 69683.75269173676,
+              "cumulative_taxes": 158244.20171590603,
+              "cumulative_fees_and_charges": 69684.06571950244,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -1074,14 +1074,14 @@
               "wealth": 0.0,
               "after_tax_wealth": 0.0,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.06286409175711616,
-              "annualised_return_after_costs": 0.05893426918578393,
+              "annualised_return_before_costs": 0.062863916106354,
+              "annualised_return_after_costs": 0.05893409551946771,
               "cumulative_income_need": 4495933.7414195575,
-              "cumulative_income_funded": 3513462.2823907565,
-              "funded_ratio": 0.7814755475647662,
+              "cumulative_income_funded": 3515118.038237539,
+              "funded_ratio": 0.781843826089765,
               "guaranteed_income_this_year": 94304.68115320847,
-              "cumulative_taxes": 163257.356339241,
-              "cumulative_fees_and_charges": 69699.62059389085,
+              "cumulative_taxes": 161672.96827064676,
+              "cumulative_fees_and_charges": 69699.97088380565,
               "shortfall_years": 10,
               "money_lasts": false,
               "first_shortfall_age": 80,
@@ -1248,126 +1248,126 @@
               "age": 67,
               "wealth_start": 747225.6242492435,
               "spending": 121729.46089416608,
-              "taxes": 6610.565673354426,
+              "taxes": 6557.996127473366,
               "guaranteed_income": 54778.25740237474,
               "shortfall": 0.0,
-              "wealth_end": 717924.0174997067
+              "wealth_end": 717977.3764439112
             },
             {
               "age": 68,
-              "wealth_start": 717924.0174997067,
+              "wealth_start": 717977.3764439112,
               "spending": 124772.69741652023,
               "taxes": 0.0,
               "guaranteed_income": 56147.7138374341,
               "shortfall": 0.0,
-              "wealth_end": 694266.1000168836
+              "wealth_end": 694321.089489731
             },
             {
               "age": 69,
-              "wealth_start": 694266.1000168836,
+              "wealth_start": 694321.089489731,
               "spending": 127892.01485193323,
-              "taxes": 8195.025011865007,
+              "taxes": 8186.346630180084,
               "guaranteed_income": 57551.40668336995,
               "shortfall": 0.0,
-              "wealth_end": 662594.0376168361
+              "wealth_end": 662658.5503573086
             },
             {
               "age": 70,
-              "wealth_start": 662594.0376168361,
+              "wealth_start": 662658.5503573086,
               "spending": 131089.31522323153,
               "taxes": 8827.225461131886,
               "guaranteed_income": 58990.19185045419,
               "shortfall": 0.0,
-              "wealth_end": 626525.3131319633
+              "wealth_end": 626594.1933849656
             },
             {
               "age": 71,
-              "wealth_start": 626525.3131319633,
+              "wealth_start": 626594.1933849656,
               "spending": 134366.54810381233,
               "taxes": 9047.906097660187,
               "guaranteed_income": 60464.94664671555,
               "shortfall": 0.0,
-              "wealth_end": 585991.5774786762
+              "wealth_end": 586065.1209248068
             },
             {
               "age": 72,
-              "wealth_start": 585991.5774786762,
+              "wealth_start": 586065.1209248068,
               "spending": 137725.7118064076,
               "taxes": 9274.103750101687,
               "guaranteed_income": 61976.57031288343,
               "shortfall": 0.0,
-              "wealth_end": 540639.9704378536
+              "wealth_end": 540718.492775287
             },
             {
               "age": 73,
-              "wealth_start": 540639.9704378536,
+              "wealth_start": 540718.492775287,
               "spending": 141168.85460156781,
               "taxes": 9505.956343854232,
               "guaranteed_income": 63525.984570705514,
               "shortfall": 0.0,
-              "wealth_end": 490092.47867946397
+              "wealth_end": 490176.3169791417
             },
             {
               "age": 74,
-              "wealth_start": 490092.47867946397,
+              "wealth_start": 490176.3169791417,
               "spending": 144698.07596660696,
               "taxes": 9743.605252450585,
               "guaranteed_income": 65114.13418497314,
               "shortfall": 0.0,
-              "wealth_end": 433944.20128510566
+              "wealth_end": 434033.7154376715
             },
             {
               "age": 75,
-              "wealth_start": 433944.20128510566,
+              "wealth_start": 434033.7154376715,
               "spending": 148315.52786577214,
-              "taxes": 9987.195510025667,
+              "taxes": 9987.195383761848,
               "guaranteed_income": 66741.98753959747,
               "shortfall": 0.0,
-              "wealth_end": 371761.4961542409
+              "wealth_end": 371857.0713168198
             },
             {
               "age": 76,
-              "wealth_start": 371761.4961542409,
+              "wealth_start": 371857.0713168198,
               "spending": 152023.41606241642,
-              "taxes": 10236.87536243309,
+              "taxes": 10236.875268355892,
               "guaranteed_income": 68410.53722808739,
               "shortfall": 0.0,
-              "wealth_end": 303080.0039495216
+              "wealth_end": 303182.0502225871
             },
             {
               "age": 77,
-              "wealth_start": 303080.0039495216,
+              "wealth_start": 303182.0502225871,
               "spending": 155824.00146397683,
-              "taxes": 10492.797204531953,
+              "taxes": 10492.797150064791,
               "guaranteed_income": 70120.80065878958,
               "shortfall": 0.0,
-              "wealth_end": 227402.53138491197
+              "wealth_end": 227511.48657971522
             },
             {
               "age": 78,
-              "wealth_start": 227402.53138491197,
+              "wealth_start": 227511.48657971522,
               "spending": 159719.60150057625,
-              "taxes": 10755.117086987164,
+              "taxes": 10755.117078816409,
               "guaranteed_income": 71873.82067525931,
               "shortfall": 0.0,
-              "wealth_end": 144196.79454729342
+              "wealth_end": 144313.12606714733
             },
             {
               "age": 79,
-              "wealth_start": 144196.79454729342,
+              "wealth_start": 144313.12606714733,
               "spending": 163712.59153809064,
               "taxes": 11023.995005786817,
               "guaranteed_income": 73670.66619214078,
               "shortfall": 0.0,
-              "wealth_end": 52893.007180280285
+              "wealth_end": 53017.21434402828
             },
             {
               "age": 80,
-              "wealth_start": 52893.007180280285,
+              "wealth_start": 53017.21434402828,
               "spending": 167805.40632654287,
-              "taxes": 4951.90641279004,
+              "taxes": 3428.7665547407346,
               "guaranteed_income": 75512.43284694428,
-              "shortfall": 40771.01612600335,
+              "shortfall": 39115.260279220325,
               "wealth_end": 0.0
             },
             {
@@ -1473,8 +1473,8 @@
             "60": {
               "age": 60,
               "wealth": 1011034.8117963928,
-              "after_tax_wealth": 998005.8350455377,
-              "tax_owed_on_exit": 13028.9767508551,
+              "after_tax_wealth": 986809.3613817999,
+              "tax_owed_on_exit": 24225.450414592895,
               "annualised_return_before_costs": 0.05870297303401473,
               "annualised_return_after_costs": 0.04967636749504423,
               "cumulative_income_need": 0.0,
@@ -1927,15 +1927,15 @@
         "70": {
           "winner": "CI",
           "pi_beats_ci": false,
-          "difference_after_tax": -86929.21264440048,
-          "difference_net": -180092.26219860866,
+          "difference_after_tax": -86983.40334639739,
+          "difference_net": -180156.7749390811,
           "difference_gross": 14882.85373254621
         },
         "80": {
           "winner": "CI",
           "pi_beats_ci": false,
-          "difference_after_tax": -45487.98617504109,
-          "difference_net": -52893.007180280285,
+          "difference_after_tax": -45594.80433586433,
+          "difference_net": -53017.21434402828,
           "difference_gross": 27057.44490943232
         },
         "90": {
@@ -1976,8 +1976,8 @@
             "60": {
               "age": 60,
               "wealth": 1407360.0711920797,
-              "after_tax_wealth": 1313933.816151239,
-              "tax_owed_on_exit": 93426.25504084068,
+              "after_tax_wealth": 1297877.012206022,
+              "tax_owed_on_exit": 109483.0589860578,
               "annualised_return_before_costs": 0.08141366116005178,
               "annualised_return_after_costs": 0.07235944968566321,
               "cumulative_income_need": 0.0,
@@ -1995,17 +1995,17 @@
             },
             "70": {
               "age": 70,
-              "wealth": 1705474.3875368037,
-              "after_tax_wealth": 1490067.0580912428,
-              "tax_owed_on_exit": 215407.32944556102,
-              "annualised_return_before_costs": 0.0837871422309715,
-              "annualised_return_after_costs": 0.07728656444143711,
+              "wealth": 1706821.6437169649,
+              "after_tax_wealth": 1491377.5453100111,
+              "tax_owed_on_exit": 215444.09840695382,
+              "annualised_return_before_costs": 0.08378698364890891,
+              "annualised_return_after_costs": 0.07732540669615595,
               "cumulative_income_need": 1067811.9039343891,
               "cumulative_income_funded": 1067811.9039343891,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 52445.20221100076,
-              "cumulative_taxes": 55339.05693198288,
-              "cumulative_fees_and_charges": 96297.13097995812,
+              "cumulative_taxes": 54109.18638527362,
+              "cumulative_fees_and_charges": 96312.78241088304,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -2015,17 +2015,17 @@
             },
             "80": {
               "age": 80,
-              "wealth": 2912851.891433284,
-              "after_tax_wealth": 2239469.6308204955,
-              "tax_owed_on_exit": 673382.2606127886,
-              "annualised_return_before_costs": 0.08644157188826385,
-              "annualised_return_after_costs": 0.08187564826691984,
+              "wealth": 2915644.7118617147,
+              "after_tax_wealth": 2241286.6861824244,
+              "tax_owed_on_exit": 674358.0256792903,
+              "annualised_return_before_costs": 0.08643001510883774,
+              "annualised_return_after_costs": 0.08189061465393688,
               "cumulative_income_need": 2369468.656434387,
               "cumulative_income_funded": 2369468.656434387,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 63930.40885070663,
-              "cumulative_taxes": 121628.12585268909,
-              "cumulative_fees_and_charges": 109489.21883281534,
+              "cumulative_taxes": 120001.98925405943,
+              "cumulative_fees_and_charges": 109551.85450879246,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -2035,17 +2035,17 @@
             },
             "90": {
               "age": 90,
-              "wealth": 5057585.168458322,
-              "after_tax_wealth": 3318020.870574261,
-              "tax_owed_on_exit": 1739564.297884061,
-              "annualised_return_before_costs": 0.08697027881042119,
-              "annualised_return_after_costs": 0.0832432958676319,
+              "wealth": 5061370.729293051,
+              "after_tax_wealth": 3319782.1913536023,
+              "tax_owed_on_exit": 1741588.537939449,
+              "annualised_return_before_costs": 0.08694934292133905,
+              "annualised_return_after_costs": 0.08324252778397878,
               "cumulative_income_need": 3956180.974480381,
               "cumulative_income_funded": 3956180.974480381,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 77930.81165699483,
-              "cumulative_taxes": 449518.29210917663,
-              "cumulative_fees_and_charges": 119163.72536748757,
+              "cumulative_taxes": 447902.75963607896,
+              "cumulative_fees_and_charges": 119226.52784498381,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -2212,208 +2212,208 @@
               "age": 67,
               "wealth_start": 1494613.8107284454,
               "spending": 112019.31353539399,
-              "taxes": 797.0079682329733,
+              "taxes": 242.4665701900364,
               "guaranteed_income": 50408.69109092729,
               "shortfall": 0.0,
-              "wealth_end": 1559009.5319773653
+              "wealth_end": 1559564.0733275244
             },
             {
               "age": 68,
-              "wealth_start": 1559009.5319773653,
+              "wealth_start": 1559564.0733275244,
               "spending": 114259.69980610187,
-              "taxes": 650.8898967878371,
+              "taxes": 236.42007242735482,
               "guaranteed_income": 51416.86491274584,
               "shortfall": 0.0,
-              "wealth_end": 1629089.282266214
+              "wealth_end": 1630099.8840085473
             },
             {
               "age": 69,
-              "wealth_start": 1629089.282266214,
+              "wealth_start": 1630099.8840085473,
               "spending": 116544.8938022239,
-              "taxes": 489.7913782027274,
+              "taxes": 228.9320538968807,
               "guaranteed_income": 52445.20221100076,
               "shortfall": 0.0,
-              "wealth_end": 1705474.3875368037
+              "wealth_end": 1706821.6437169649
             },
             {
               "age": 70,
-              "wealth_start": 1705474.3875368037,
+              "wealth_start": 1706821.6437169649,
               "spending": 118875.79167826839,
-              "taxes": 312.5824506663578,
+              "taxes": 219.90098533423136,
               "guaranteed_income": 53494.10625522077,
               "shortfall": 0.0,
-              "wealth_end": 1788853.8614156984
+              "wealth_end": 1790394.8432756506
             },
             {
               "age": 71,
-              "wealth_start": 1788853.8614156984,
+              "wealth_start": 1790394.8432756506,
               "spending": 121253.30751183374,
-              "taxes": 208.67470089582042,
+              "taxes": 209.21656649627118,
               "guaranteed_income": 54563.98838032519,
               "shortfall": 0.0,
-              "wealth_end": 1879900.9420677759
+              "wealth_end": 1881556.9557133075
             },
             {
               "age": 72,
-              "wealth_start": 1879900.9420677759,
+              "wealth_start": 1881556.9557133075,
               "spending": 123678.37366207043,
-              "taxes": 196.17677085034907,
+              "taxes": 196.75911355060344,
               "guaranteed_income": 55655.268147931696,
               "shortfall": 0.0,
-              "wealth_end": 1979345.4105423335
+              "wealth_end": 1981125.0428813924
             },
             {
               "age": 73,
-              "wealth_start": 1979345.4105423335,
+              "wealth_start": 1981125.0428813924,
               "spending": 126151.94113531185,
-              "taxes": 181.77305701368806,
+              "taxes": 182.3988983470971,
               "guaranteed_income": 56768.373510890335,
               "shortfall": 0.0,
-              "wealth_end": 2088091.6702922918
+              "wealth_end": 2090004.149229475
             },
             {
               "age": 74,
-              "wealth_start": 2088091.6702922918,
+              "wealth_start": 2090004.149229475,
               "spending": 128674.9799580181,
-              "taxes": 7034.250112852133,
+              "taxes": 6727.5800936824835,
               "guaranteed_income": 57903.74098110814,
               "shortfall": 0.0,
-              "wealth_end": 2199288.82225189
+              "wealth_end": 2201686.8466175823
             },
             {
               "age": 75,
-              "wealth_start": 2199288.82225189,
+              "wealth_start": 2201686.8466175823,
               "spending": 131248.47955717845,
-              "taxes": 9192.36863767079,
+              "taxes": 9192.570324688386,
               "guaranteed_income": 59061.81580073031,
               "shortfall": 0.0,
-              "wealth_end": 2323044.6365974797
+              "wealth_end": 2325516.799247075
             },
             {
               "age": 76,
-              "wealth_start": 2323044.6365974797,
+              "wealth_start": 2325516.799247075,
               "spending": 133873.44914832202,
-              "taxes": 10289.851099370104,
+              "taxes": 10290.07845927284,
               "guaranteed_income": 60243.052116744904,
               "shortfall": 0.0,
-              "wealth_end": 2455921.5991407405
+              "wealth_end": 2458470.241620206
             },
             {
               "age": 77,
-              "wealth_start": 2455921.5991407405,
+              "wealth_start": 2458470.241620206,
               "spending": 136550.91813128846,
-              "taxes": 11462.792340039025,
+              "taxes": 11463.046986048104,
               "guaranteed_income": 61447.913159079806,
               "shortfall": 0.0,
-              "wealth_end": 2598343.1272517405
+              "wealth_end": 2600970.6644224604
             },
             {
               "age": 78,
-              "wealth_start": 2598343.1272517405,
+              "wealth_start": 2600970.6644224604,
               "spending": 139281.93649391425,
-              "taxes": 12841.025813322205,
+              "taxes": 12841.311608740134,
               "guaranteed_income": 62676.87142226141,
               "shortfall": 0.0,
-              "wealth_end": 2750615.630478794
+              "wealth_end": 2753324.5504904916
             },
             {
               "age": 79,
-              "wealth_start": 2750615.630478794,
+              "wealth_start": 2753324.5504904916,
               "spending": 142067.57522379252,
-              "taxes": 14569.573938025736,
+              "taxes": 14569.939832625652,
               "guaranteed_income": 63930.40885070663,
               "shortfall": 0.0,
-              "wealth_end": 2912851.891433284
+              "wealth_end": 2915644.7118617147
             },
             {
               "age": 80,
-              "wealth_start": 2912851.891433284,
+              "wealth_start": 2915644.7118617147,
               "spending": 144908.9267282684,
-              "taxes": 16507.792914687576,
+              "taxes": 16508.20185745375,
               "guaranteed_income": 65209.01702772077,
               "shortfall": 0.0,
-              "wealth_end": 3085264.1198120355
+              "wealth_end": 3088143.4735833406
             },
             {
               "age": 81,
-              "wealth_start": 3085264.1198120355,
+              "wealth_start": 3088143.4735833406,
               "spending": 147807.10526283376,
-              "taxes": 18557.343604010686,
+              "taxes": 18557.797922765454,
               "guaranteed_income": 66513.19736827518,
               "shortfall": 0.0,
-              "wealth_end": 3268115.068277119
+              "wealth_end": 3271083.6670365287
             },
             {
               "age": 82,
-              "wealth_start": 3268115.068277119,
+              "wealth_start": 3271083.6670365287,
               "spending": 150763.2473680904,
-              "taxes": 20966.57335755522,
+              "taxes": 20967.079676471523,
               "guaranteed_income": 67843.46131564068,
               "shortfall": 0.0,
-              "wealth_end": 3461408.424951143
+              "wealth_end": 3464469.0568306316
             },
             {
               "age": 83,
-              "wealth_start": 3461408.424951143,
+              "wealth_start": 3464469.0568306316,
               "spending": 153778.51231545224,
-              "taxes": 23498.719857359814,
+              "taxes": 23499.280733493877,
               "guaranteed_income": 69200.3305419535,
               "shortfall": 0.0,
-              "wealth_end": 3665266.8649731376
+              "wealth_end": 3668422.3989443807
             },
             {
               "age": 84,
-              "wealth_start": 3665266.8649731376,
+              "wealth_start": 3668422.3989443807,
               "spending": 156854.0825617613,
-              "taxes": 27158.904016013053,
+              "taxes": 27159.753640858704,
               "guaranteed_income": 70584.33715279258,
               "shortfall": 0.0,
-              "wealth_end": 3878779.730722722
+              "wealth_end": 3882032.8868623814
             },
             {
               "age": 85,
-              "wealth_start": 3878779.730722722,
+              "wealth_start": 3882032.8868623814,
               "spending": 159991.16421299652,
-              "taxes": 31575.441966527567,
+              "taxes": 31576.67350942613,
               "guaranteed_income": 71996.02389584844,
               "shortfall": 0.0,
-              "wealth_end": 4101215.258732553
+              "wealth_end": 4104568.7408782598
             },
             {
               "age": 86,
-              "wealth_start": 4101215.258732553,
+              "wealth_start": 4104568.7408782598,
               "spending": 163190.98749725643,
-              "taxes": 37268.825401487455,
+              "taxes": 37270.18050696687,
               "guaranteed_income": 73435.9443737654,
               "shortfall": 0.0,
-              "wealth_end": 4331247.727282293
+              "wealth_end": 4334704.5727720745
             },
             {
               "age": 87,
-              "wealth_start": 4331247.727282293,
+              "wealth_start": 4334704.5727720745,
               "spending": 166454.8072472016,
-              "taxes": 43619.658859117495,
+              "taxes": 43621.252224296404,
               "guaranteed_income": 74904.66326124071,
               "shortfall": 0.0,
-              "wealth_end": 4568000.637299869
+              "wealth_end": 4571563.85305424
             },
             {
               "age": 88,
-              "wealth_start": 4568000.637299869,
+              "wealth_start": 4571563.85305424,
               "spending": 169783.90339214558,
-              "taxes": 50370.39570524772,
+              "taxes": 50372.1340648568,
               "guaranteed_income": 76402.75652646551,
               "shortfall": 0.0,
-              "wealth_end": 4810681.89059642
+              "wealth_end": 4814354.657143767
             },
             {
               "age": 89,
-              "wealth_start": 4810681.89059642,
+              "wealth_start": 4814354.657143767,
               "spending": 173179.58145998852,
-              "taxes": 58366.51057448098,
+              "taxes": 58368.41624543004,
               "guaranteed_income": 77930.81165699483,
               "shortfall": 0.0,
-              "wealth_end": 5057585.168458322
+              "wealth_end": 5061370.729293051
             }
           ],
           "first_shortfall_age": null
@@ -2437,8 +2437,8 @@
             "60": {
               "age": 60,
               "wealth": 1256864.1171037098,
-              "after_tax_wealth": 1241173.3321822404,
-              "tax_owed_on_exit": 15690.784921469285,
+              "after_tax_wealth": 1225116.5282370234,
+              "tax_owed_on_exit": 31747.588866686412,
               "annualised_return_before_costs": 0.08161694518343121,
               "annualised_return_after_costs": 0.07266829570011724,
               "cumulative_income_need": 0.0,
@@ -2456,16 +2456,16 @@
             },
             "70": {
               "age": 70,
-              "wealth": 1396744.2856908257,
-              "after_tax_wealth": 1393047.3193864743,
-              "tax_owed_on_exit": 3696.9663043512264,
-              "annualised_return_before_costs": 0.08410229959357829,
-              "annualised_return_after_costs": 0.07821554023094923,
+              "wealth": 1397048.86855042,
+              "after_tax_wealth": 1393309.2606457255,
+              "tax_owed_on_exit": 3739.6079046944396,
+              "annualised_return_before_costs": 0.08410167811766289,
+              "annualised_return_after_costs": 0.07822178958794668,
               "cumulative_income_need": 1067811.9039343891,
               "cumulative_income_funded": 1067811.9039343891,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 52445.20221100076,
-              "cumulative_taxes": 134730.05917041583,
+              "cumulative_taxes": 134435.05695663477,
               "cumulative_fees_and_charges": 73578.32764411496,
               "shortfall_years": 0,
               "money_lasts": true,
@@ -2476,17 +2476,17 @@
             },
             "80": {
               "age": 80,
-              "wealth": 2408788.030023879,
-              "after_tax_wealth": 2408788.030023879,
+              "wealth": 2414381.068190514,
+              "after_tax_wealth": 2414381.068190514,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.08848740357458529,
-              "annualised_return_after_costs": 0.0844456443654702,
+              "annualised_return_before_costs": 0.08848284615866309,
+              "annualised_return_after_costs": 0.08444572642239523,
               "cumulative_income_need": 2369468.656434387,
               "cumulative_income_funded": 2369468.656434387,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 63930.40885070663,
-              "cumulative_taxes": 137122.46588931698,
-              "cumulative_fees_and_charges": 78876.7550197235,
+              "cumulative_taxes": 134572.2100681316,
+              "cumulative_fees_and_charges": 78885.78199932189,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -2496,17 +2496,17 @@
             },
             "90": {
               "age": 90,
-              "wealth": 4763338.497397343,
-              "after_tax_wealth": 4763338.497397343,
+              "wealth": 4777544.910035819,
+              "after_tax_wealth": 4777544.910035819,
               "tax_owed_on_exit": 0.0,
-              "annualised_return_before_costs": 0.0908577984338117,
-              "annualised_return_after_costs": 0.08774415334714147,
+              "annualised_return_before_costs": 0.09085437292657672,
+              "annualised_return_after_costs": 0.08774421507702623,
               "cumulative_income_need": 3956180.974480381,
               "cumulative_income_funded": 3956180.974480381,
               "funded_ratio": 1.0,
               "guaranteed_income_this_year": 77930.81165699483,
-              "cumulative_taxes": 137122.46588931698,
-              "cumulative_fees_and_charges": 88786.40366547198,
+              "cumulative_taxes": 134572.2100681316,
+              "cumulative_fees_and_charges": 88821.87908254791,
               "shortfall_years": 0,
               "money_lasts": true,
               "first_shortfall_age": null,
@@ -2682,199 +2682,199 @@
               "age": 68,
               "wealth_start": 1297387.7586919535,
               "spending": 114259.69980610187,
-              "taxes": 480.8361689197735,
+              "taxes": 185.8339551387384,
               "guaranteed_income": 51416.86491274584,
               "shortfall": 0.0,
-              "wealth_end": 1348232.1969755532
+              "wealth_end": 1348527.1924812137
             },
             {
               "age": 69,
-              "wealth_start": 1348232.1969755532,
+              "wealth_start": 1348527.1924812137,
               "spending": 116544.8938022239,
               "taxes": 7847.840628231348,
               "guaranteed_income": 52445.20221100076,
               "shortfall": 0.0,
-              "wealth_end": 1396744.2856908257
+              "wealth_end": 1397048.86855042
             },
             {
               "age": 70,
-              "wealth_start": 1396744.2856908257,
+              "wealth_start": 1397048.86855042,
               "spending": 118875.79167826839,
-              "taxes": 2392.406718901163,
+              "taxes": 137.15311149681585,
               "guaranteed_income": 53494.10625522077,
               "shortfall": 0.0,
-              "wealth_end": 1458494.3802391298
+              "wealth_end": 1461064.1156490652
             },
             {
               "age": 71,
-              "wealth_start": 1458494.3802391298,
+              "wealth_start": 1461064.1156490652,
               "spending": 121253.30751183374,
               "taxes": 0.0,
               "guaranteed_income": 54563.98838032519,
               "shortfall": 0.0,
-              "wealth_end": 1531555.6266171916
+              "wealth_end": 1534208.8784279502
             },
             {
               "age": 72,
-              "wealth_start": 1531555.6266171916,
+              "wealth_start": 1534208.8784279502,
               "spending": 123678.37366207043,
               "taxes": 0.0,
               "guaranteed_income": 55655.268147931696,
               "shortfall": 0.0,
-              "wealth_end": 1613165.5058235524
+              "wealth_end": 1616077.980336222
             },
             {
               "age": 73,
-              "wealth_start": 1613165.5058235524,
+              "wealth_start": 1616077.980336222,
               "spending": 126151.94113531185,
               "taxes": 0.0,
               "guaranteed_income": 56768.373510890335,
               "shortfall": 0.0,
-              "wealth_end": 1701388.2081180918
+              "wealth_end": 1704585.2313906492
             },
             {
               "age": 74,
-              "wealth_start": 1701388.2081180918,
+              "wealth_start": 1704585.2313906492,
               "spending": 128674.9799580181,
               "taxes": 0.0,
               "guaranteed_income": 57903.74098110814,
               "shortfall": 0.0,
-              "wealth_end": 1796842.5970743191
+              "wealth_end": 1800351.9695206054
             },
             {
               "age": 75,
-              "wealth_start": 1796842.5970743191,
+              "wealth_start": 1800351.9695206054,
               "spending": 131248.47955717845,
               "taxes": 0.0,
               "guaranteed_income": 59061.81580073031,
               "shortfall": 0.0,
-              "wealth_end": 1900207.455052032
+              "wealth_end": 1904059.6931863204
             },
             {
               "age": 76,
-              "wealth_start": 1900207.455052032,
+              "wealth_start": 1904059.6931863204,
               "spending": 133873.44914832202,
               "taxes": 0.0,
               "guaranteed_income": 60243.052116744904,
               "shortfall": 0.0,
-              "wealth_end": 2012227.3263790382
+              "wealth_end": 2016455.9281790466
             },
             {
               "age": 77,
-              "wealth_start": 2012227.3263790382,
+              "wealth_start": 2016455.9281790466,
               "spending": 136550.91813128846,
               "taxes": 0.0,
               "guaranteed_income": 61447.913159079806,
               "shortfall": 0.0,
-              "wealth_end": 2133718.9311940614
+              "wealth_end": 2138360.6673899307
             },
             {
               "age": 78,
-              "wealth_start": 2133718.9311940614,
+              "wealth_start": 2138360.6673899307,
               "spending": 139281.93649391425,
               "taxes": 0.0,
               "guaranteed_income": 62676.87142226141,
               "shortfall": 0.0,
-              "wealth_end": 2265578.2057000683
+              "wealth_end": 2270673.439522274
             },
             {
               "age": 79,
-              "wealth_start": 2265578.2057000683,
+              "wealth_start": 2270673.439522274,
               "spending": 142067.57522379252,
               "taxes": 0.0,
               "guaranteed_income": 63930.40885070663,
               "shortfall": 0.0,
-              "wealth_end": 2408788.030023879
+              "wealth_end": 2414381.068190514
             },
             {
               "age": 80,
-              "wealth_start": 2408788.030023879,
+              "wealth_start": 2414381.068190514,
               "spending": 144908.9267282684,
               "taxes": 0.0,
               "guaranteed_income": 65209.01702772077,
               "shortfall": 0.0,
-              "wealth_end": 2564426.710856664
+              "wealth_end": 2570566.1888521793
             },
             {
               "age": 81,
-              "wealth_start": 2564426.710856664,
+              "wealth_start": 2570566.1888521793,
               "spending": 147807.10526283376,
               "taxes": 0.0,
               "guaranteed_income": 66513.19736827518,
               "shortfall": 0.0,
-              "wealth_end": 2733677.292612801
+              "wealth_end": 2740416.5976084783
             },
             {
               "age": 82,
-              "wealth_start": 2733677.292612801,
+              "wealth_start": 2740416.5976084783,
               "spending": 150763.2473680904,
               "taxes": 0.0,
               "guaranteed_income": 67843.46131564068,
               "shortfall": 0.0,
-              "wealth_end": 2917837.7780486215
+              "wealth_end": 2925235.5131423767
             },
             {
               "age": 83,
-              "wealth_start": 2917837.7780486215,
+              "wealth_start": 2925235.5131423767,
               "spending": 153778.51231545224,
               "taxes": 0.0,
               "guaranteed_income": 69200.3305419535,
               "shortfall": 0.0,
-              "wealth_end": 3118332.3471904728
+              "wealth_end": 3126452.841002888
             },
             {
               "age": 84,
-              "wealth_start": 3118332.3471904728,
+              "wealth_start": 3126452.841002888,
               "spending": 156854.0825617613,
               "taxes": 0.0,
               "guaranteed_income": 70584.33715279258,
               "shortfall": 0.0,
-              "wealth_end": 3336723.672102013
+              "wealth_end": 3345637.5381599013
             },
             {
               "age": 85,
-              "wealth_start": 3336723.672102013,
+              "wealth_start": 3345637.5381599013,
               "spending": 159991.16421299652,
               "taxes": 0.0,
               "guaranteed_income": 71996.02389584844,
               "shortfall": 0.0,
-              "wealth_end": 3574726.4345492315
+              "wealth_end": 3584511.1853209753
             },
             {
               "age": 86,
-              "wealth_start": 3574726.4345492315,
+              "wealth_start": 3584511.1853209753,
               "spending": 163190.98749725643,
               "taxes": 0.0,
               "guaranteed_income": 73435.9443737654,
               "shortfall": 0.0,
-              "wealth_end": 3834222.1640812
+              "wealth_end": 3844962.885003343
             },
             {
               "age": 87,
-              "wealth_start": 3834222.1640812,
+              "wealth_start": 3844962.885003343,
               "spending": 166454.8072472016,
               "taxes": 0.0,
               "guaranteed_income": 74904.66326124071,
               "shortfall": 0.0,
-              "wealth_end": 4117275.525525972
+              "wealth_end": 4129065.614882208
             },
             {
               "age": 88,
-              "wealth_start": 4117275.525525972,
+              "wealth_start": 4129065.614882208,
               "spending": 169783.90339214558,
               "taxes": 0.0,
               "guaranteed_income": 76402.75652646551,
               "shortfall": 0.0,
-              "wealth_end": 4426152.197504179
+              "wealth_end": 4439094.178590519
             },
             {
               "age": 89,
-              "wealth_start": 4426152.197504179,
+              "wealth_start": 4439094.178590519,
               "spending": 173179.58145998852,
               "taxes": 0.0,
               "guaranteed_income": 77930.81165699483,
               "shortfall": 0.0,
-              "wealth_end": 4763338.497397343
+              "wealth_end": 4777544.910035819
             }
           ],
           "first_shortfall_age": null
@@ -2891,22 +2891,22 @@
         "70": {
           "winner": "CI",
           "pi_beats_ci": false,
-          "difference_after_tax": -97019.73870476848,
-          "difference_net": -308730.10184597806,
+          "difference_after_tax": -98068.2846642856,
+          "difference_net": -309772.77516654483,
           "difference_gross": 19016.163830237463
         },
         "80": {
           "winner": "PI",
           "pi_beats_ci": true,
-          "difference_after_tax": 169318.39920338336,
-          "difference_net": -504063.86140940525,
+          "difference_after_tax": 173094.38200808968,
+          "difference_net": -501263.6436712006,
           "difference_gross": 41018.77240196336
         },
         "90": {
           "winner": "PI",
           "pi_beats_ci": true,
-          "difference_after_tax": 1445317.6268230816,
-          "difference_net": -294246.67106097937,
+          "difference_after_tax": 1457762.7186822165,
+          "difference_net": -283825.81925723236,
           "difference_gross": 77905.20723019633
         }
       },
@@ -2920,7 +2920,8 @@
     "PI beats CI at an age when its after-tax wealth is higher; if both have run out, the one that lasted longer wins.",
     "Federal tax: 2026 brackets, standard deduction (+65 extras, 2025-2028 senior deduction), 0/15/20% on long-term gains and qualified dividends, 28% cap on gold, 3.8% NIIT, 10% penalty before age 60 (59 1/2 rounded up). Brackets and deductions rise with inflation; NIIT thresholds do not.",
     "State tax: 2026 brackets, standard deduction and personal exemption from the Tax Foundation workbook (credits, local taxes and retirement-income exclusions ignored; Washington taxes capital gains only).",
-    "85% of Social Security is federally taxable; only CO, CT, MN, MT, NM, RI, UT, VT tax it at state level.",
+    "Social Security: the taxable part follows the IRS provisional-income formula (0%, up to 50%, up to 85% of the benefit); only CO, CT, MN, MT, NM, RI, UT, VT tax it at state level.",
+    "A sale below its cost basis is a capital loss: it cancels the year's gains, then offsets up to $3,000 of ordinary income a year, and the rest is carried forward. Wash sales are not modelled.",
     "Withdrawals: required minimum distributions first (age 73, or 75 if born 1960+), then taxable accounts (cash, CDs, bonds, equity, other, real estate), annuities, traditional IRA, Roth IRA, life-insurance cash value last. Withdrawals are grossed up to pay their own tax.",
     "Before retirement, salary pays living costs and its own tax; the portfolio pays the tax it causes.",
     "Day-1 tax is paid from the portfolio in year 0, following the same withdrawal order.",
