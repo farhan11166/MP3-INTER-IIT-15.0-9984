@@ -153,6 +153,8 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     ticker = (_text(row, "ticker") or _text(row, "ticker_proxy")).upper() or None
     if asset_class == "REIT":  # a REIT fund (VNQ, VGSLX) is replayed as the fund it is; a listed REIT on the index
         asset_class = fund_kind(ticker) or "REIT"
+    if asset_class == "COMMODITY":
+        ticker = _text(row, "commodity").upper() or None
     industry = _text(row, "industry") or None
     if default and asset_class == default.asset_class and (ticker is None or ticker == default.ticker):
         base = default
@@ -225,6 +227,7 @@ def _csv_holding(row: Record, side: str, value: float, wrapper: str) -> Holding:
     rate_field = "ci_fixed_income_rate" if side == "ci" else "pi_fixed_return_rate"
     fields: Record = {
         "asset_class": asset_class, "ticker": symbol, "mode": row.get(f"{side}_mode"),
+        "commodity": row.get(f"{side}_commodity"),
         "confirmed_us_common_stock": row.get(f"{side}_confirmed_us_common_stock"),
         "gain_term": row.get(f"{side}_gain_term"),
         "purchase_date": row.get(f"{side}_purchase_date"),

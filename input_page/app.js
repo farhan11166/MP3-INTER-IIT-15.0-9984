@@ -39,6 +39,7 @@ const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID'
 // and fixed index (FIA) only.
 const SUPPORTED_ASSETS = [
   ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
+  ['COMMODITY', 'Commodity benchmark'],
   ['MONEY_MARKET', 'Money market / cash'], ['REIT', 'REIT (listed REIT or REIT fund)'],
   ['FIXED_ANNUITY', 'Fixed annuity (FA)'], ['INDEXED_ANNUITY', 'Fixed index annuity (FIA)']
 ];
@@ -57,8 +58,18 @@ const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TA
   REAL_ESTATE: 'REIT' };
 const assetCode = code => LEGACY_ASSETS[code] || code;
 const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF', 'REIT']);
+const COMMODITIES = new Map([
+  ['GOLD', 'Gold'], ['SILVER', 'Silver'], ['PLATINUM', 'Platinum'],
+  ['WTI', 'WTI crude oil'], ['BRENT', 'Brent crude oil'], ['NATURAL_GAS_US', 'US natural gas'],
+  ['COPPER', 'Copper'], ['ALUMINUM', 'Aluminum'], ['NICKEL', 'Nickel'], ['ZINC', 'Zinc'],
+  ['CORN', 'Corn'], ['WHEAT_US_HRW', 'US hard red winter wheat'], ['SOYBEANS', 'Soybeans'],
+  ['COFFEE_ARABICA', 'Arabica coffee'], ['SUGAR_WORLD', 'World sugar'], ['COCOA', 'Cocoa'], ['COTTON', 'Cotton']
+]);
+const commodityLabel = code => COMMODITIES.get(code) || code;
+const COMMODITY_TAX_NOTE = 'The after-tax comparison requires an investable product with tax and cost terms for the commodity exposure.';
 const selectChoices = {
   assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
+  commodity: [['', 'Select commodity'], ...COMMODITIES],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
@@ -112,6 +123,7 @@ const contractFields = [
 const holdingFields = [
   ['asset_class', 'Investment type', 'assetclass', true],
   ['ticker', 'Ticker', 'ticker'],
+  ['commodity', 'Commodity', 'commodity'],
   ['industry', 'Industry (ticker not found)', 'industry'],
   ['stock_size', 'Company size', 'stocksize'],
   ['current_market_value', 'Current amount ($)', 'money', true],
@@ -122,6 +134,7 @@ const holdingFields = [
 const proposedFields = [
   ['asset_class', 'Proposed investment type', 'assetclass', true],
   ['ticker', 'Ticker', 'ticker'],
+  ['commodity', 'Commodity', 'commodity'],
   ['industry', 'Industry (ticker not found)', 'industry'],
   ['stock_size', 'Company size', 'stocksize'],
   ['proposed_value', 'Proposed amount ($)', 'money', true],
@@ -259,6 +272,7 @@ function draftFromGroup(group, notes) {
       holding_id: String(entry.holding_id ?? '').trim(),
       asset_class: known ? asset : '',
       ticker: known && TICKER_KINDS.has(asset) ? String(entry.ticker ?? '').trim() : '',
+      commodity: asset === 'COMMODITY' ? String(entry.commodity ?? '').trim().toUpperCase() : '',
       industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
       stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
       advisory_fee: importedValue('percent', entry.advisory_fee, notes),
@@ -275,6 +289,7 @@ function draftFromGroup(group, notes) {
         replaces: String(entry.replaces ?? '').trim(),
         asset_class: KNOWN_ASSETS.some(([code]) => code === asset) ? asset : '',
         ticker: TICKER_KINDS.has(asset) ? String(entry.ticker ?? '').trim() : '',
+        commodity: asset === 'COMMODITY' ? String(entry.commodity ?? '').trim().toUpperCase() : '',
         industry: asset === 'INDIVIDUAL_STOCK' ? String(entry.industry ?? '').trim() : '',
         stock_size: asset === 'INDIVIDUAL_STOCK' ? String(entry.stock_size ?? entry.size ?? '').trim().toLowerCase() : '',
         advisory_fee: importedValue('percent', entry.advisory_fee, notes),
@@ -603,6 +618,9 @@ function renderBacktestPanel(panel, analysis, state) {
   dollarsLabel.append(dollars, 'Adjust for historical inflation');
   controls.append(dollarsLabel);
   panel.append(controls);
+  if (proposal.return_basis === 'mixed_price_and_total_return') {
+    panel.append(textBlock('p', 'result-note', 'This comparison combines commodity benchmark price changes with holdings that include dividends or interest.'));
+  }
   if (unavailable.length) panel.append(textBlock('p', 'result-note', unavailable.join(' ')));
   if (row.real?.note) panel.append(textBlock('p', 'result-note', row.real.note));
   if (proposal.rolling) panel.append(renderRolling(proposal.rolling));
@@ -708,6 +726,7 @@ function fanSeries(projection, basis, extra) {
 
 function withProjectionInputs(request, holding) {
   if (holding.advisory_fee != null) request.advisory_fee = holding.advisory_fee;
+  if (holding.asset_class === 'COMMODITY') request.commodity = holding.commodity;
   if (['MUTUAL_FUND', 'ETF', 'REIT'].includes(holding.asset_class)) {
     if (holding.expense_ratio != null) request.expense_ratio = holding.expense_ratio;
     if (holding.exit_surrender_pct != null) request.exit_charge = holding.exit_surrender_pct;  // CDSC: one-time
@@ -727,6 +746,13 @@ function withProjectionInputs(request, holding) {
   return request;
 }
 
+function proposalProjectionHolding(holding, current) {
+  const sameAsset = current?.asset_class === holding.asset_class
+    && (!holding.ticker || holding.ticker.toUpperCase() === current.ticker?.toUpperCase())
+    && (holding.asset_class !== 'COMMODITY' || holding.commodity === current.commodity);
+  return { ...holding, advisory_fee: holding.advisory_fee ?? (sameAsset ? current.advisory_fee : null) };
+}
+
 function portfolioRequest(payload, years, inflation) {
   const seen = new Set();
   const currentByHoldingId = new Map(payload.current_holdings.map(holding => [holding.holding_id, holding]));
@@ -741,18 +767,23 @@ function portfolioRequest(payload, years, inflation) {
     holdings: payload.current_holdings.map(h => withProjectionInputs({ asset_type: h.asset_class, amount: h.current_market_value }, h))
   }];
   (payload.proposed_options || []).forEach((option, index) => {
-    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0).map(h => {
-      const current = currentByHoldingId.get(h.replaces);
-      const sameAsset = current?.asset_class === h.asset_class
-        && (!h.ticker || h.ticker.toUpperCase() === current.ticker?.toUpperCase());
-      const advisoryFee = h.advisory_fee ?? (sameAsset ? current.advisory_fee : null);
-      return withProjectionInputs({ asset_type: h.asset_class, amount: h.proposed_value }, { ...h, advisory_fee: advisoryFee });
-    });
+    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0).map(h =>
+      withProjectionInputs({ asset_type: h.asset_class, amount: h.proposed_value },
+        proposalProjectionHolding(h, currentByHoldingId.get(h.replaces))));
     if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), option_id: option.option_id, holdings });
   });
   const { current_age, retirement_age, annual_income_need, other_retire_income } = payload.client;
   return { years, inflation, scenario: 'base', portfolios,
     retirement: { current_age, retirement_age, annual_income_need, other_retire_income } };
+}
+
+function projectionHoldings(payload) {
+  const currentByHoldingId = new Map(payload.current_holdings.map(holding => [holding.holding_id, holding]));
+  return [...payload.current_holdings, ...payload.proposed_options.flatMap(option =>
+    option.holdings.filter(h => h.asset_class === 'COMMODITY' && h.proposed_value > 0).map(h => ({
+      ...proposalProjectionHolding(h, currentByHoldingId.get(h.replaces)),
+      current_market_value: h.proposed_value, projectionOption: option.option_name || option.option_id
+    })))];
 }
 
 function renderPortfolioChart(panel, payload, analysis, run, state) {
@@ -803,8 +834,12 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
     + shown.map(p => p.name + ' ' + (p.prob_below_start * 100).toFixed(0) + '%').join(', ') + '.');
   panel.append(textBlock('p', 'chart-caption', lines.join(' ')));
   const basisByAsset = new Map();
-  run.portfolios.forEach(p => p.holdings.forEach(h => basisByAsset.set(h.asset_type, h.basis)));
-  panel.append(textBlock('p', 'result-note', 'Data basis: ' + Array.from(basisByAsset, ([asset, text]) => assetLabel(asset) + ': ' + text).join('; ') + '.'));
+  run.portfolios.forEach(p => p.holdings.forEach(h =>
+    basisByAsset.set(h.commodity ? commodityLabel(h.commodity) : assetLabel(h.asset_type), h.basis)));
+  panel.append(textBlock('p', 'result-note', 'Data basis: ' + Array.from(basisByAsset, ([label, text]) => label + ': ' + text).join('; ') + '.'));
+  if (run.portfolios.some(p => p.holdings.some(h => h.commodity))) {
+    panel.append(textBlock('p', 'result-note', 'Commodity simulations use the historical growth of the selected benchmarks. Product fees, futures roll and collateral returns are outside the benchmark price series.'));
+  }
   if (Array.from(basisByAsset.values()).includes('own history file')) {
     panel.append(textBlock('p', 'result-note', 'For assets with their own history file, the file sets the shape (volatility, how they move with the S&P 500, the crashes). '
       + 'The growth level is still the scenario rate (S&P-like types) or the asset\'s assumed median growth, unless the historical scenario is used.'));
@@ -830,13 +865,22 @@ function holdingHistoryTable(history) {
   return makeTable(['Holding', 'Historical window', 'Cumulative return', 'Annualized return', 'Annualized volatility',
     'Max drawdown'], history.map(row => {
     const strategy = row.strategy === 'CI' ? 'Current (CI)' : row.option_name || row.option_id;
-    const asset = row.ticker || assetLabel(row.asset_class) || row.asset_class;
+    const asset = (row.asset_class === 'COMMODITY' ? commodityLabel(row.asset.identifier) : row.ticker)
+      || assetLabel(row.asset_class) || row.asset_class;
     const name = strategy + ' · ' + asset;
+    if (row.windows) {
+      const rows = [['Max', row], ...[[1, '1yr'], [3, '3yr'], [5, '5yr'], [10, '10yr']]
+        .map(([years, key]) => [years + 'Y', row.windows[key]])];
+      return rows.map(([label, window]) => ({ cells: window.unavailable
+        ? [name + ' · ' + label, window.unavailable, '—', '—', '—', '—']
+        : [name + ' · ' + label, window.start + ' to ' + window.end, pct(window.total_return),
+          pct(window.annualized_return ?? window.cagr), pct(window.volatility), pct(window.max_drawdown)] }));
+    }
     return { cells: row.status === 'ok'
       ? [name, row.start + ' to ' + row.end, pct(row.total_return), pct(row.annualized_return),
         pct(row.volatility), pct(row.max_drawdown)]
       : [name, row.message, '—', '—', '—', '—'] };
-  }));
+  }).flat());
 }
 
 // The backtest of one holding: what keeping it did, and what each proposal does with it.
@@ -884,17 +928,26 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
 
   const age = payload.client.current_age;
   const basis = state.real ? 'real' : 'nominal';
+  const projected = projectionHoldings(payload);
   projections.forEach((projection, index) => {
-    const holding = payload.current_holdings[index];
+    const holding = projected[index];
     const card = document.createElement('div');
     card.className = 'asset-card';
     assetPanel.append(card);
-    card.append(textBlock('h3', 'asset-title', 'Asset ' + (index + 1) + ' · ' + assetLabel(holding.asset_class)
-      + (holding.ticker ? ' (' + holding.ticker + ')' : '') + ' · ' + money(holding.current_market_value)));
-    card.append(textBlock('h4', 'chart-title', 'Backtest: what it did, and what the proposals do with it'));
-    const history = (analysis.asset_backtests || []).filter(row => row.sleeve_id === holding.holding_id);
-    if (history.length) card.append(holdingHistoryTable(history));
-    card.append(assetBacktest(analysis, holding));
+    const identity = holding.asset_class === 'COMMODITY' ? commodityLabel(holding.commodity) : holding.ticker;
+    const title = holding.projectionOption || 'Asset ' + (index + 1);
+    card.append(textBlock('h3', 'asset-title', title + ' · ' + assetLabel(holding.asset_class)
+      + (identity ? ' (' + identity + ')' : '') + ' · ' + money(holding.current_market_value)));
+    if (!holding.projectionOption) {
+      card.append(textBlock('h4', 'chart-title', 'Backtest: what it did, and what the proposals do with it'));
+      const history = (analysis.asset_backtests || []).filter(row => row.sleeve_id === holding.holding_id);
+      if (history.length) card.append(holdingHistoryTable(history));
+      card.append(assetBacktest(analysis, holding));
+    }
+    if (projection.error) {
+      card.append(textBlock('p', 'result-note', 'Projection unavailable: ' + projection.error));
+      return;
+    }
     card.append(textBlock('h4', 'chart-title', 'Projection: where it could be (' + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
 
     const options = EXTRA_CURVES.filter(([name]) => projection.series[name]);
@@ -919,10 +972,14 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
       xTick: y => (age === null ? 'Year ' : 'Age ') + (age === null ? y : age + y),
       xLabel: y => (age === null ? 'Year ' + y : 'Age ' + (age + y) + ' (year ' + y + ')'),
       tableHeading: age === null ? 'Year' : 'Age', tableStep: projection.years > 20 ? 5 : 2,
-      yFormat: compactMoney, valueFormat: money, label: 'Projected value of ' + assetLabel(holding.asset_class),
+      yFormat: compactMoney, valueFormat: money, label: 'Projected value of ' + (holding.commodity ? identity : assetLabel(holding.asset_class)),
       series: fanSeries(projection, basis, state.extra[index])
     }));
-    const caption = ['Basis: ' + (projection.basis || 'S&P 500 history (proxy)') + '. The shaded band is the 10th to 90th percentile of simulated paths under the base scenario; the line inside is the median.'
+    const pathBasis = holding.asset_class === 'COMMODITY'
+      ? 'Simulated from monthly price returns between ' + projection.sample.start + ' and ' + projection.sample.end + '. '
+      : '';
+    const caption = ['Basis: ' + (projection.basis || 'S&P 500 history (proxy)') + '. ' + pathBasis
+      + 'The shaded band is the 10th to 90th percentile of simulated paths under the base scenario; the line inside is the median.'
       + (state.log ? ' The vertical axis is logarithmic.' : '')];
     if (projection.replay) caption.push('Real history: the worst start (' + projection.replay.worst[0] + ') ended at ' + money(projection.replay.worst[1])
       + ' and the best (' + projection.replay.best[0] + ') at ' + money(projection.replay.best[1]) + ' (nominal).');
@@ -972,6 +1029,7 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
 const ISSUE_TEXT = {
   provider_disabled: 'No history source for this asset type yet', data_missing: 'The source data for this asset is not installed',
   eligibility_unconfirmed: 'Ticker not found', unknown_identifier: 'This asset takes no ticker, or the ticker is not recognised',
+  unknown_commodity: 'Commodity benchmark unavailable',
   unknown_ticker: 'Ticker not found', unsupported_exchange: 'Not listed on NYSE or Nasdaq', unsupported_security: 'Not an ordinary operating-company stock',
   missing_sic: 'No industry code on file', unclassified_sic: 'Industry code could not be classified',
   different_return_basis: 'Cannot be compared on one basis with the other holdings', partial_coverage: 'The history does not cover the requested dates',
@@ -1400,30 +1458,38 @@ function hideResults() {
 }
 
 async function runAnalysis() {
-  if (!validate()) return;
   const button = document.getElementById('run');
+  if (button.disabled || !validate()) return;
   button.disabled = true;
   setText('status', 'Running analysis…');
   const payload = collectInputs();
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   const compare = compareSettings();
-  const scoreRun = payload.proposed_options.length
+  const hasCommodity = payload.current_holdings.some(h => h.asset_class === 'COMMODITY' && h.current_market_value > 0)
+    || payload.proposed_options.some(option => option.holdings.some(h => h.asset_class === 'COMMODITY' && h.proposed_value > 0));
+  const taxUnavailable = { error: COMMODITY_TAX_NOTE };
+  const scoreRun = payload.proposed_options.length && !hasCommodity
     ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     : null;
-  const recommendRun = postJson('/api/recommend_intake', { ...payload, recommend: {} }).catch(error => ({ error: error.message }));
+  const recommendRun = hasCommodity ? null
+    : postJson('/api/recommend_intake', { ...payload, recommend: {} }).catch(error => ({ error: error.message }));
   const switchRun = payload.proposed_options.length
-    ? postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }))
+    ? (hasCommodity ? { error: 'The after-tax switch replay requires an investable product. See the commodity benchmark backtest above.' }
+      : postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message })))
     : { options: [] };
   try {
     const [analysis, portfolioRun, comparison, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
-      postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message })),
-      ...payload.current_holdings.map(holding => postJson('/api/project', withProjectionInputs({
-        asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation,
-        bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
-      }, holding)))
+      hasCommodity ? taxUnavailable : postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message })),
+      ...projectionHoldings(payload).map(holding => {
+        const result = postJson('/api/project', withProjectionInputs({
+          asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation,
+          bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
+        }, holding));
+        return holding.asset_class === 'COMMODITY' ? result.catch(error => ({ error: error.message })) : result;
+      })
     ]);
     renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, await scoreRun, await recommendRun);
     setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
@@ -1560,7 +1626,9 @@ function assetLabel(value) {
 }
 
 function refreshTitle(section) {
-  const label = assetLabel(section.querySelector('[name="asset_class"]').value);
+  const kind = section.querySelector('[name="asset_class"]').value;
+  const selection = section.querySelector('[name="commodity"]').value;
+  const label = kind === 'COMMODITY' && selection ? commodityLabel(selection) : assetLabel(kind);
   section.querySelector('h3').textContent = 'Current holding ' + section.dataset.number + (label ? ' · ' + label : '');
 }
 
@@ -1638,9 +1706,11 @@ postJson('/api/industries', {}).then(data => {
 // The payout needs a rate or an amount, so each stops being required once the other is typed.
 function syncContractRequired(fields) {
   const get = name => fields.querySelector('[name="' + name + '"]');
-  const shown = CONTRACT_KINDS[get('asset_class').value] || [];
+  const kind = get('asset_class').value;
+  const shown = CONTRACT_KINDS[kind] || [];
   const amount = get('proposed_value');
   const kept = !amount || Number(amount.value || 0) > 0;
+  get('commodity').required = kind === 'COMMODITY' && kept;
   CONTRACT_FIELDS.forEach(name => { get(name).required = shown.includes(name) && kept && !OPTIONAL_TERMS.has(name); });
   if (shown.includes('payout_rate')) {
     const hasAmount = get('payout_amount').value.trim() !== '';
@@ -1657,6 +1727,8 @@ function syncTicker(fields) {
   const size = get('stock_size');
   const note = box('ticker').querySelector('.ticker-note');
   const kind = get('asset_class').value;
+  box('commodity').hidden = kind !== 'COMMODITY';
+  if (kind !== 'COMMODITY') get('commodity').value = '';
   box('ticker').hidden = !TICKER_KINDS.has(kind);
   const annuity = CONTRACT_KINDS[kind] || [];  // the contract's terms: shown only for the types that carry them
   const proposedRow = Boolean(get('proposed_value'));  // cost basis and purchase date belong to the current holding
@@ -1843,6 +1915,7 @@ function currentById() {
     const amount = section.querySelector('[name="current_market_value"]').value;
     map.set(id, {
       asset_class: section.querySelector('[name="asset_class"]').value,
+      commodity: section.querySelector('[name="commodity"]').value,
       ticker: section.querySelector('[name="ticker"]').value,
       industry: section.querySelector('[name="industry"]').value,
       stock_size: section.querySelector('[name="stock_size"]').value,
@@ -1856,14 +1929,17 @@ function currentById() {
 
 function refreshProposedTitle(row) {
   const id = row.querySelector('[name="replaces"]').value;
-  const label = assetLabel(row.querySelector('[name="asset_class"]').value);
+  const kind = row.querySelector('[name="asset_class"]').value;
+  const selection = row.querySelector('[name="commodity"]').value;
+  const label = kind === 'COMMODITY' && selection ? commodityLabel(selection) : assetLabel(kind);
   const title = row.querySelector('h3');
   if (!id) {
     title.textContent = 'New purchase' + (label ? ' · ' + label : '');
     return;
   }
   const current = currentById().get(id);
-  const was = current ? assetLabel(current.asset_class) + (current.value !== '' ? ', ' + currency.format(Number(current.value)) : '') : '';
+  const was = current ? (commodityLabel(current.commodity) || assetLabel(current.asset_class))
+    + (current.value !== '' ? ', ' + currency.format(Number(current.value)) : '') : '';
   title.textContent = 'Proposed for ' + id + (was ? ' (currently ' + was + ')' : '');
 }
 
@@ -1983,7 +2059,7 @@ function addProposed(container, values, { focus = false, pristine = false } = {}
   groupTerms(fields);
   row.append(heading, fields);
   container.append(row);
-  ['asset_class', 'ticker', 'industry', 'stock_size', 'advisory_fee', ...CONTRACT_FIELDS, 'proposed_value', 'replaces'].forEach(name => {
+  ['asset_class', 'ticker', 'commodity', 'industry', 'stock_size', 'advisory_fee', ...CONTRACT_FIELDS, 'proposed_value', 'replaces'].forEach(name => {
     if (values[name] !== undefined) setField(fields.querySelector('[name="' + name + '"]'), values[name]);
   });
   wireTicker(fields);
@@ -2008,6 +2084,7 @@ function syncProposed() {
       if (row.dataset.pristine === '1') {
         row.querySelector('[name="asset_class"]').value = current.get(id).asset_class;
         row.querySelector('[name="ticker"]').value = current.get(id).ticker;
+        row.querySelector('[name="commodity"]').value = current.get(id).commodity;
         setField(row.querySelector('[name="industry"]'), current.get(id).industry);
         row.querySelector('[name="stock_size"]').value = current.get(id).stock_size;
         row.querySelector('[name="advisory_fee"]').value = current.get(id).advisory_fee;
@@ -2018,7 +2095,7 @@ function syncProposed() {
     });
     current.forEach((entry, id) => {
       if (!kept.has(id)) addProposed(container, {
-        replaces: id, asset_class: entry.asset_class, ticker: entry.ticker,
+        replaces: id, asset_class: entry.asset_class, ticker: entry.ticker, commodity: entry.commodity,
         industry: entry.industry, stock_size: entry.stock_size, advisory_fee: entry.advisory_fee,
         ...Object.fromEntries(CONTRACT_FIELDS.map(name => [name, entry[name]])), proposed_value: entry.value
       }, { pristine: true });
@@ -2413,8 +2490,8 @@ form.addEventListener('input', event => {
   const section = event.target.closest('.holding');
   if (section && section.classList.contains('proposed')) {
     section.dataset.pristine = '0';
-    if (event.target.name === 'asset_class') refreshProposedTitle(section);
-  } else if (section && event.target.name === 'asset_class') refreshTitle(section);
+    if (['asset_class', 'commodity'].includes(event.target.name)) refreshProposedTitle(section);
+  } else if (section && ['asset_class', 'commodity'].includes(event.target.name)) refreshTitle(section);
   setText('status', '');
   if (!resultsSection.hidden) document.getElementById('resultsStale').hidden = false;
   changed();

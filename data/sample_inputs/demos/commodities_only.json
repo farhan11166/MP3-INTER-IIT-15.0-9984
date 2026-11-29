@@ -1,0 +1,66 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "COMMODITY-DEMO",
+    "persona_name": "Commodity benchmark demo",
+    "current_age": 50,
+    "retirement_age": 60,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "CA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 145000,
+    "other_retire_income": 28000,
+    "annual_income_need": 42000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Synthetic sample. The proposal replaces gold with silver and keeps copper."
+  },
+  "current_holdings": [
+    {
+      "commodity": "GOLD",
+      "asset_class": "COMMODITY",
+      "cost_basis": 60000,
+      "holding_id": "metal",
+      "current_market_value": 60000
+    },
+    {
+      "commodity": "COPPER",
+      "asset_class": "COMMODITY",
+      "cost_basis": 40000,
+      "holding_id": "copper",
+      "current_market_value": 40000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_name": "Swap gold for silver",
+      "option_id": "pi1",
+      "holdings": [
+        {
+          "replaces": "metal",
+          "commodity": "SILVER",
+          "proposed_value": 60000,
+          "asset_class": "COMMODITY"
+        },
+        {
+          "replaces": "copper",
+          "commodity": "COPPER",
+          "proposed_value": 40000,
+          "asset_class": "COMMODITY"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

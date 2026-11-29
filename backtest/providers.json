@@ -1,4 +1,11 @@
 {
+  "COMMODITY": {
+    "label": "Commodity benchmark",
+    "module": "backtest.providers.benchmarks.commodity",
+    "modes": ["observed"],
+    "frequency": "monthly",
+    "files": ["commodities/monthly_prices.csv"]
+  },
   "SP500_INDEX": {
     "label": "S&P 500 price index",
     "module": "backtest.providers.benchmarks.sp500_index",
