@@ -59,6 +59,7 @@ def test_proxy_fee_and_account_tax_once(tmp_path):
     p.policy['fund_overrides']['TESTX'] = {'kind':'MUTUAL_FUND','default_category':'cash_example',
                                         'effective':'2018-01-01','expense':.012,'source':'test prospectus'}
     p.policy['category_defaults']['cash_example'] = {'weights':{'CASH':1.0},'effective':'2018-01-01','source':'test mandate'}
+    p.blocks.folder = tmp_path/'block_returns'   # the fixture goes in the test's own folder, never into the repo
     put(p.blocks.folder/'DGS3MO.csv','observation_date,DGS3MO\n2024-11-29,4.8\n2024-12-31,4.7')
     req = AssetRequest('MUTUAL_FUND','TESTX','holdings_proxy')
     s = p.history(req,date(2024,11,30),date(2024,12,31))

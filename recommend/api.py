@@ -1,0 +1,40 @@
+"""POST /api/recommend_intake: the intake form's JSON in, a recommended portfolio out."""
+from __future__ import annotations
+
+from .intake_format import option_from_moves
+from .select import recommend
+
+NAME = "Recommended portfolio"
+
+
+def recommend_intake(payload: dict) -> dict:
+    """The same body as /api/compare_intake. The advisor's proposed options (if any) compete with generated ones.
+    Optional: payload["recommend"] = {seed, draws_screen, draws_final}; payload["options"] is passed on to the backtest.
+
+    Adds to the result:
+      winner_option  the winning portfolio as an intake-form proposed option (paste it into proposed_options)
+      backtest       the history backtest (/api/analyze) of that option against the current portfolio, or
+                     {"unavailable": reason} when history for it cannot be built"""
+    from server import compare_intake as intake, service
+    client, current, advisor = intake.convert(payload)
+    settings = payload.get("recommend") or {}
+    scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
+    kwargs = {k: int(settings[k]) for k in ("seed", "draws_screen", "draws_final") if k in settings}
+    out = recommend(client, current, advisor, scenario, **kwargs)
+    moves = out.pop("_winner_moves", [])
+    option = None
+    if out["winner"]:
+        if out["winner_is_advisor_option"]:
+            option = payload["proposed_options"][list(advisor).index(out["winner"])]
+        else:
+            option = option_from_moves(payload, moves, f"{NAME}: {out['winner']}")
+    out["winner_option"] = option
+    out["backtest"] = None
+    if option is not None:
+        body = {k: v for k, v in payload.items() if k not in ("recommend", "proposed_options")}
+        body["proposed_options"] = [option]
+        try:
+            out["backtest"] = service.analyze(body)
+        except (ValueError, KeyError) as error:
+            out["backtest"] = {"unavailable": str(error)}
+    return out

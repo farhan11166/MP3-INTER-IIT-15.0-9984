@@ -123,6 +123,14 @@
             <label>Simulations<input type="number" id="cmpDraws" min="20" max="500" step="10" value="100"></label>
           </div>
         </details>
+        <details class="compare-settings" id="backtestSettings">
+          <summary>Backtest period</summary>
+          <p class="hint">Leave the years blank for the standard 1, 3, 5 and 10-year windows ending today. Enter a number of years and the backtest slides a window of that length across all the shared history and averages the windows. A 1-year test on 10 years of history gives 10 yearly windows. A shorter step gives more windows, but they overlap.</p>
+          <div class="compare-grid">
+            <label>Years per window<input type="number" id="btYears" min="1" max="50" step="1" placeholder="standard windows"></label>
+            <label>Slide the window every (months)<input type="number" id="btStep" min="1" max="60" step="1" value="12"></label>
+          </div>
+        </details>
         <div class="go run-row"><button type="button" id="run" class="btn sun huge">Run analysis <span aria-hidden="true">→</span></button><span class="kbd-hint" aria-hidden="true"><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd></span></div>
         <div class="missing" id="missing" role="status" aria-live="polite" hidden></div>
       </div>

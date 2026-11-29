@@ -493,6 +493,44 @@ function breakEvenSentence(name, diff, xs) {
   return text;
 }
 
+// Rolling backtest: a window of N years slid across all the shared history, the windows averaged (options.backtest_years).
+function renderRolling(rolling) {
+  const block = document.createElement('div');
+  block.className = 'result-block rolling-block';
+  if (rolling.unavailable) {
+    block.append(textBlock('h4', 'chart-title', 'Rolling backtest'), textBlock('p', 'result-note', rolling.unavailable));
+    return block;
+  }
+  const step = rolling.step_months;
+  block.append(textBlock('h4', 'chart-title', 'Rolling backtest: every ' + rolling.years + '-year window, averaged'));
+  block.append(textBlock('p', 'chart-caption', rolling.count + ' window' + (rolling.count === 1 ? '' : 's') + (rolling.thinned ? ' (thinned evenly)' : '')
+    + ' from ' + rolling.first_start + ' to ' + rolling.last_end + ', sliding every ' + step + ' month' + (step === 1 ? '' : 's') + '; '
+    + rolling.independent + ' of them do not overlap. Each window is a full comparison with the switch and its day-1 costs at the window start.'));
+  const keys = ['CI', 'PI', 'RI'].filter(key => rolling.strategies[key]);
+  const rows = keys.map(key => {
+    const s = rolling.strategies[key];
+    return { cells: [STRATEGY[key].name, money(s.ending_value.mean), money(s.ending_value.median), money(s.ending_value.min),
+      money(s.ending_value.max), pct(s.cagr.mean), pct(s.max_drawdown.mean)] };
+  });
+  const gap = rolling.pi_minus_ci;
+  if (gap && gap.ending_value) {
+    rows.push({ picked: true, cells: ['PI minus CI', signedMoney(gap.ending_value.mean), signedMoney(gap.ending_value.median),
+      signedMoney(gap.ending_value.min), signedMoney(gap.ending_value.max), pct(gap.cagr.mean), '—'] });
+  }
+  block.append(makeTable(['Portfolio', 'Mean ending value', 'Median', 'Worst window', 'Best window', 'Mean annualized return', 'Mean max drawdown'], rows));
+  block.append(textBlock('p', 'result-note', 'PI beat the current portfolio in ' + percent(rolling.pi_beats_ci_share) + ' of the windows (the recommended mix, RI: '
+    + percent(rolling.ri_beats_ci_share) + '). On average ' + percent(rolling.approved_share) + ' of the changes were approved inside a window. '
+    + 'Averages are of the windows, not a forecast; overlapping windows are not independent observations.'));
+  const details = document.createElement('details');
+  details.className = 'score-details';
+  details.append(textBlock('summary', '', 'Every window'));
+  details.append(makeTable(['Start', 'End', 'CI ending', 'PI ending', 'RI ending', 'PI minus CI'],
+    rolling.windows.map(w => ({ cells: [w.start, w.end, money(w.CI.ending_value), money(w.PI.ending_value), money(w.RI.ending_value),
+      signedMoney(w.PI.ending_value - w.CI.ending_value)] }))));
+  block.append(details);
+  return block;
+}
+
 function renderBacktestPanel(panel, analysis, state) {
   panel.replaceChildren();
   const rows = analysis.series || [];
@@ -560,6 +598,7 @@ function renderBacktestPanel(panel, analysis, state) {
   panel.append(controls);
   if (unavailable.length) panel.append(textBlock('p', 'result-note', unavailable.join(' ')));
   if (row.real?.note) panel.append(textBlock('p', 'result-note', row.real.note));
+  if (proposal.rolling) panel.append(renderRolling(proposal.rolling));
 
   const active = dollars.checked ? row.real : row;
   const xs = active.dates.map(toMs);
@@ -1097,6 +1136,86 @@ function renderScores(scores) {
   return section;
 }
 
+// Recommended portfolio card (POST /api/recommend_intake): the best portfolio by score, the advisor's options and
+// generated moves compared, the winner as a proposed option for the form, and its history backtest.
+const yearsLabel = value => (value === null || value === undefined ? '—' : value >= 99 ? 'never' : oneDecimal(value) + ' years');
+const cagr = value => (value === null || value === undefined ? '—' : (value * 100).toFixed(1) + '%');
+
+function recommendedBacktest(backtest) {
+  const box = document.createElement('div');
+  box.append(textBlock('h4', 'score-sub', 'History check of the recommended portfolio (same backtest as the advisor\'s options)'));
+  if (!backtest) return box;
+  if (backtest.unavailable || backtest.status !== 'ok') {
+    const why = backtest.unavailable || (backtest.holdings || []).map(h => h.message).filter(Boolean).join(' ') || 'history is missing for a holding';
+    box.append(textBlock('p', 'result-note', 'The history backtest could not run: ' + why));
+    return box;
+  }
+  const rows = backtest.decisions.filter(d => d.transition_action !== 'RET_AS_IS');
+  if (!rows.length) { box.append(textBlock('p', 'result-note', 'No holding changes, so there is nothing to replay.')); return box; }
+  box.append(makeTable(['Holding changed', 'Approved on history', 'Why', 'Up-front cost', 'Pays back after', 'Current vs recommended (yearly return, whole replay)', 'Replay'],
+    rows.map(d => ({ cells: [d.sleeve_id, d.approve_sleeve ? 'Yes' : 'No', d.reason.replace(/_/g, ' '), money(d.upfront_friction), yearsLabel(d.breakeven_years),
+      cagr(d.ci_observed_net_cagr) + ' vs ' + cagr(d.pi_observed_net_cagr), d.start_date + ' to ' + d.end_date] }))));
+  const d = rows[0];
+  box.append(makeTable(['Window', 'Current', 'Recommended'], [['1 year', 'cagr_1y'], ['3 years', 'cagr_3y'], ['5 years', 'cagr_5y'], ['10 years', 'cagr_10y']]
+    .map(([label, key]) => ({ cells: [label, cagr(d['ci_' + key]), cagr(d['pi_' + key])] }))));
+  box.append(textBlock('p', 'result-note', 'Yearly return of the first changed holding over each recent window, before the client\'s tax and spending. '
+    + 'A window shows a dash when the shared history is shorter. Past results are evidence, not a guarantee.'));
+  return box;
+}
+
+function renderRecommendation(rec) {
+  if (!rec) return document.createElement('div');
+  const section = document.createElement('section');
+  section.className = 'compare-card score-card recommend-card';
+  section.append(textBlock('h3', 'compare-title', 'Recommended portfolio'));
+  if (rec.error) {
+    section.append(textBlock('p', 'result-note', 'The recommendation could not run: ' + rec.error));
+    return section;
+  }
+  const switching = rec.verdict === 'Switch';
+  const headline = switching
+    ? 'Switch to: ' + rec.winner + (rec.winner_is_advisor_option ? ' (the advisor\'s own proposal)' : ' (built from the current holdings)')
+    : 'Keep the current portfolio';
+  section.append(textBlock('p', 'recommend-headline', headline));
+  const reasons = document.createElement('ul');
+  rec.reasons.forEach(text => reasons.append(textBlock('li', '', text)));
+  section.append(reasons);
+  if (switching && rec.winner_moves.length) {
+    section.append(textBlock('h4', 'score-sub', 'What changes'));
+    const list = document.createElement('ul');
+    rec.winner_moves.forEach(text => list.append(textBlock('li', '', text)));
+    section.append(list);
+  }
+  if (rec.candidates.length) {
+    section.append(textBlock('h4', 'score-sub', 'Everything tried, best first'));
+    section.append(makeTable(['Portfolio', 'From', 'Score', 'Vs. current', 'Money lasts', 'Passes the lasting check'],
+      rec.candidates.map(c => ({
+        picked: switching && c.name === rec.winner,
+        cells: [[c.name, c.moves.join(' · ') || null], c.source === 'advisor' ? 'advisor' : 'generated',
+          [oneDecimal(c.score), c.score < c.uncapped_score ? 'capped from ' + oneDecimal(c.uncapped_score) : null],
+          (c.points_above_current >= 0 ? '+' : '') + oneDecimal(c.points_above_current),
+          percent(c.prob_money_lasts), c.eligible ? 'yes' : 'no']
+      }))));
+  }
+  if (switching && rec.winner_option) {
+    const details = document.createElement('details');
+    details.className = 'score-details';
+    details.append(textBlock('summary', '', 'Proposed holdings in the form\'s format (add to proposed_options)'));
+    const pre = document.createElement('pre');
+    pre.className = 'json-block';
+    pre.textContent = JSON.stringify(rec.winner_option, null, 2);
+    details.append(pre);
+    section.append(details);
+    section.append(recommendedBacktest(rec.backtest));
+  }
+  section.append(textBlock('p', 'result-note', 'Best overall outcome means the highest portfolio score (60% holding scores, 40% simulation of the money '
+    + 'lasting and the income margin) among portfolios whose money lasts at least as often as today\'s. A change is recommended only if it beats the '
+    + 'current portfolio by at least ' + rec.rule.min_points_gain + ' points and is ahead in ' + rec.rule.min_batch_wins + ' of 5 batches of simulations. '
+    + 'Generated portfolios only move money into low-cost index funds (cheaper copy, trim a big holding, bring stocks toward an age-based mix). '
+    + 'The limits are choices (recommend/config.py), not facts.'));
+  return section;
+}
+
 // --- switch backtest start (POST /api/switch_backtest: the CI -> PI switch replayed on real history)
 const SWITCH_SIDES = [['ci', 'CI'], ['pi', 'PI']];
 const signedMoney = value => (value > 0 ? '+' : '') + money(value);
@@ -1231,7 +1350,7 @@ function renderSwitchBacktest(panel, result, state) {
 }
 // --- switch backtest end
 
-function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, scores) {
+function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, scores, recommendation) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
   const incomplete = analysis.status === 'incomplete';
@@ -1257,7 +1376,7 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
 
   const portfolio = document.createElement('section');
   portfolio.className = 'results-part';
-  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison, payload), renderScores(scores), summary, backtest, switchPanel, projection);
+  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison, payload), renderRecommendation(recommendation), renderScores(scores), summary, backtest, switchPanel, projection);
   const each = document.createElement('section');
   each.className = 'results-part';
   each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
@@ -1284,6 +1403,7 @@ async function runAnalysis() {
   const scoreRun = payload.proposed_options.length
     ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     : null;
+  const recommendRun = postJson('/api/recommend_intake', { ...payload, recommend: {} }).catch(error => ({ error: error.message }));
   const switchRun = payload.proposed_options.length
     ? postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }))
     : { options: [] };
@@ -1297,7 +1417,7 @@ async function runAnalysis() {
         bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
       }, holding)))
     ]);
-    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, await scoreRun);
+    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, await scoreRun, await recommendRun);
     setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
@@ -1898,9 +2018,18 @@ function collectInputs() {
     option_name: panelName(panel),
     holdings: panelHoldings(panel)
   }));
+  // the backtest period box adds backtest_years and rolling_step_months; blank years means the standard windows only
+  const options = { ...(analysisOptions || {}) };
+  delete options.backtest_years;
+  delete options.rolling_step_months;
+  const years = Number(document.getElementById('btYears').value), step = Number(document.getElementById('btStep').value);
+  if (Number.isInteger(years) && years >= 1) {
+    options.backtest_years = Math.min(50, years);
+    options.rolling_step_months = Number.isInteger(step) && step >= 1 ? Math.min(60, step) : 12;
+  }
   return {
     schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions,
-    ...(analysisOptions ? { options: analysisOptions } : {})
+    ...(Object.keys(options).length ? { options } : {})
   };
 }
 

@@ -12,6 +12,7 @@
   POST /api/compare_intake  the intake form JSON -> verdict (Switch / Keep / Can't tell yet) per option, ranking, projections
   POST /api/score  {client, current_portfolio, proposed_options, scenario} -> 0-100 score per holding and portfolio (scoring/)
   POST /api/score_intake  the intake form JSON -> the same scores, Base scenario
+  POST /api/recommend_intake  the intake form JSON -> best portfolio (advisor's options vs generated moves, by score; recommend/)
   POST /api/stock_search  {q, limit} -> stocks saved in data/stocks that match (ticker or company name), for the page's dropdown
   POST /api/project_portfolios  {portfolios: [{name, holdings}], years, ...} -> portfolios on shared paths
   POST /api/switch_backtest  intake form or projection input [+ backtest {start, end, scenario, income_tax,
@@ -32,6 +33,7 @@ from pathlib import Path
 
 from . import service
 from scoring import api as scoring_api
+from recommend import api as recommend_api
 from . import stock_search
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "input_page"
@@ -44,6 +46,7 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/project_portfolios": service.project_portfolios, "/api/compare": service.compare,
           "/api/compare_intake": service.compare_intake,
           "/api/score": scoring_api.score, "/api/score_intake": scoring_api.score_intake,
+          "/api/recommend_intake": recommend_api.recommend_intake,
           "/api/stock_search": stock_search.search, "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,
           **{f"/api/switch_backtest/{kind}": (lambda payload, kind=kind: service.switch_backtest(payload, kind))

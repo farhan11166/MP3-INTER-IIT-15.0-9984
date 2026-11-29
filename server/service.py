@@ -50,6 +50,7 @@ def _chart_series(row: dict) -> dict:
     """Shrink one proposal's daily value series to month-ends for the browser."""
     return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
             "starting_liquidity": row["starting_liquidity"],
+            **({"rolling": row["rolling"]} if "rolling" in row else {}),
             **_chart_window(row),
             "windows": {key: window if "unavailable" in window else _chart_window(window)
                         for key, window in row["windows"].items()}}
@@ -127,7 +128,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
 
     The intake keys (client, current_holdings, proposed_options) sit at the top level, exactly as
     the page exports them. Optional "options": start, end (ISO dates), offline (default true),
-    gain_tax_rate, conversion_tax_rate, planning_age (the age a switch must have paid back its cost by, default 90).
+    gain_tax_rate, conversion_tax_rate, planning_age (the age a switch must have paid back its cost by, default 90),
+    backtest_years (a whole number of years: slide a window of that length across all the shared history and average
+    the windows) with rolling_step_months (how far the window moves each time, default 12).
     """
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
@@ -154,6 +157,13 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     gain = _rate(options, "gain_tax_rate", rates["gain"])
     conversion = _rate(options, "conversion_tax_rate", rates["ordinary"])
     set_by_you = "gain_tax_rate" in options or "conversion_tax_rate" in options
+    rolling_years = options.get("backtest_years")  # None: the standard 1, 3, 5 and 10-year windows only
+    rolling_step = options.get("rolling_step_months", 12)
+    if rolling_years is not None and (isinstance(rolling_years, bool) or not isinstance(rolling_years, int)
+                                      or not 1 <= rolling_years <= 50):
+        raise ValueError("backtest_years must be a whole number of years from 1 to 50")
+    if isinstance(rolling_step, bool) or not isinstance(rolling_step, int) or not 1 <= rolling_step <= 60:
+        raise ValueError("rolling_step_months must be a whole number of months from 1 to 60")
     planning_age = options.get("planning_age", DEFAULT_PLANNING_AGE)  # a switch must pay back before this age
     if isinstance(planning_age, bool) or not isinstance(planning_age, int) or not 0 < planning_age <= 120:
         raise ValueError("planning_age must be a whole age between 1 and 120")
@@ -176,7 +186,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             client_results, client_decisions = evaluate_client(
                 client, market, start, end, gain_tax_rate=gain, conversion_tax_rate=conversion,
                 row_offset=len(results), series=value_series, stock_rates=stock_rates, planning_age=planning_age,
-                decision_date=date.today())
+                decision_date=date.today(), rolling_years=rolling_years, rolling_step_months=rolling_step)
         except IncompleteHistory as error:
             return _clean({"status": "incomplete", "results": [], "decisions": [], "series": [],
                            "asset_backtests": asset_backtests,
@@ -192,6 +202,11 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
                                if row["frequency"] == "monthly"}):
         if (first, last) != (start, end):
             notes.append(f"Backtest used the shared monthly range {first} to {last} within the requested dates {start} to {end}.")
+    if rolling_years is not None and any(row.get("rolling") for row in value_series):
+        notes.append(f"Rolling backtest: a {rolling_years}-year window slid across the shared history every {rolling_step} "
+                     "month(s); each window is a complete CI / PI / RI comparison with the switch and its day-1 costs at the "
+                     "window's start, and the table averages them. Windows overlap when the step is shorter than the period, "
+                     "so they are not independent observations.")
     if value_series:
         notes.append("Retirement values assume each holding keeps growing at its own trailing 10-year rate, after fees. "
                      "That is a historical scenario, not a forecast.")

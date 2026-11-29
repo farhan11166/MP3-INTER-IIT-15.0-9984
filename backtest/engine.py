@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 from bisect import bisect_left
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -17,6 +18,7 @@ from .registry import DATA_DIR, Registry
 from .sources.french import shift_month_end
 
 HORIZONS = (1, 3, 5, 10)
+ROLLING_MAX_WINDOWS = 240  # more windows than this are thinned evenly: each one is a full CI / PI / RI evaluation
 TAXABLE = "TAXABLE_BROKERAGE"
 RETAIN = "RET_AS_IS"
 RISK_FREE_RATE = 0.035
@@ -189,6 +191,7 @@ class Backtest:
     return_basis: str
     real: dict
     windows: dict[int, Backtest | str] = field(default_factory=dict)
+    rolling: dict | str | None = None  # the sliding-window summary when rolling_years was asked for (see _rolling)
 
 
 class IncompleteHistory(ValueError):
@@ -620,6 +623,51 @@ def _portfolio(
                      liquid)
 
 
+def _add_months(day: date, months: int) -> date:
+    """The same day `months` later; a day that does not exist (31 Feb) becomes the last day of that month."""
+    year, month = divmod(day.month - 1 + months, 12)
+    year, month = day.year + year, month + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def _all_windows(dates: Sequence[date], years: int, step_months: int) -> list[list[date]]:
+    found, k = [], 0
+    while True:
+        start = _add_months(dates[0], k * step_months)
+        end = _add_months(start, 12 * years)
+        if end > dates[-1] + MARKET_DATE_TOLERANCE:
+            break
+        first = bisect_left(dates, start)
+        last = min(bisect_left(dates, end), len(dates) - 1)
+        window = list(dates[first:last + 1])
+        if covers_window(window, start, end):
+            found.append(window)
+        k += 1
+    return found
+
+
+def _thin(windows: list, cap: int) -> list:
+    if len(windows) <= cap:
+        return windows
+    return [windows[round(i * (len(windows) - 1) / (cap - 1))] for i in range(cap)] if cap > 1 else windows[:1]
+
+
+def rolling_windows(dates: Sequence[date], years: int, step_months: int, max_windows: int | None = None) -> list[list[date]]:
+    """Every `years`-year window of `dates`: the first starts on the first date, each next one `step_months` later,
+    and a window is kept only while the history covers all of its years. More than `max_windows` are thinned evenly."""
+    return _thin(_all_windows(dates, years, step_months), ROLLING_MAX_WINDOWS if max_windows is None else max_windows)
+
+
+def _summary(values: Sequence[float | None]) -> dict | None:
+    """Mean, median, worst and best of the windows' values (windows without a value are left out)."""
+    kept = sorted(v for v in values if v is not None)
+    if not kept:
+        return None
+    middle = len(kept) // 2
+    median = kept[middle] if len(kept) % 2 else (kept[middle - 1] + kept[middle]) / 2
+    return {"mean": mean(kept), "median": median, "min": kept[0], "max": kept[-1]}
+
+
 def run_backtest(
     sleeves: Sequence[Sleeve], market: Registry, start: date, end: date, *,
     current_age: int, retirement_age: int, min_liquidity_buffer: float = 0.0,
@@ -632,8 +680,14 @@ def run_backtest(
     include_windows: bool = False,
     planning_age: int = DEFAULT_PLANNING_AGE,
     decision_date: date | None = None,
+    rolling_years: int | None = None,
+    rolling_step_months: int = 12,
 ) -> Backtest:
     """Build CI, full PI, and the RI that applies only approved and funded changes.
+
+    `rolling_years` (a whole number of years) also slides a window of that length across all the shared history, one start
+    every `rolling_step_months`, runs the whole comparison in each window (the switch and its day-1 costs at the window's
+    start) and summarises them in `Backtest.rolling`: the mean, median, worst and best, and how often PI beat CI.
 
     A change is approved only if its cost is paid back before `planning_age` (default 90): the planning horizon, not the
     retirement age, so a client who is already retired can still approve a switch that pays for itself.
@@ -662,6 +716,11 @@ def run_backtest(
         raise ValueError("Drawdown allowance must be between 0 and 1 and the risk-free rate above -100%")
     if isinstance(planning_age, bool) or not isinstance(planning_age, int) or not 0 < planning_age <= 120:
         raise ValueError("planning_age must be a whole age between 1 and 120")
+    if rolling_years is not None and (isinstance(rolling_years, bool) or not isinstance(rolling_years, int)
+                                      or not 1 <= rolling_years <= 50):
+        raise ValueError("rolling_years must be a whole number of years from 1 to 50")
+    if isinstance(rolling_step_months, bool) or not isinstance(rolling_step_months, int) or not 1 <= rolling_step_months <= 60:
+        raise ValueError("rolling_step_months must be a whole number of months from 1 to 60")
     gross = max(sum(h.value for h in current), sum(h.value for h in proposed))
     budget = gross if funding_budget is None else funding_budget
     if not isfinite(budget) or budget < gross:
@@ -686,6 +745,8 @@ def run_backtest(
         )
 
     result = evaluate_window(dates)
+    if rolling_years is not None:
+        result = replace(result, rolling=_rolling(dates, rolling_years, rolling_step_months, evaluate_window, periods_per_year))
     if not include_windows:
         return result
     windows = {}
@@ -700,6 +761,50 @@ def run_backtest(
         except ValueError as error:
             windows[years] = str(error)
     return replace(result, windows=windows)
+
+
+def _rolling(dates: Sequence[date], years: int, step_months: int, evaluate_window, periods_per_year: int) -> dict | str:
+    """CI, PI and RI in every `years`-year window of the shared history, with the average over the windows."""
+    span = (dates[-1] - dates[0]).days / 365.25
+    every = _all_windows(dates, years, step_months)
+    windows = _thin(every, ROLLING_MAX_WINDOWS)
+    if not windows:
+        return (f"Only {span:.1f} years of shared history, so no {years}-year window fits. Choose a shorter period "
+                f"or give the backtest an earlier start date.")
+    rows, skipped = [], 0
+    for window in windows:
+        try:
+            test = evaluate_window(window)
+        except ValueError:
+            skipped += 1
+            continue
+        capital = test.portfolios["CI"].values[0]
+        row = {"start": window[0].isoformat(), "end": window[-1].isoformat(),
+               "approved": sum(d.approve_sleeve for d in test.decisions), "sleeves": len(test.decisions)}
+        for strategy, portfolio in test.portfolios.items():
+            row[strategy] = window_performance(window, portfolio.values, periods_per_year, starting_capital=capital)
+        rows.append(row)
+    if not rows:
+        return f"No {years}-year window could be evaluated."
+    summaries = {s: {metric: _summary([r[s][metric] for r in rows])
+                     for metric in ("ending_value", "total_return", "cagr", "volatility", "max_drawdown")}
+                 for s in ("CI", "PI", "RI")}
+    gap = lambda strategy, metric: [  # noqa: E731
+        None if r[strategy][metric] is None or r["CI"][metric] is None else r[strategy][metric] - r["CI"][metric]
+        for r in rows]
+    share = lambda strategy: sum(r[strategy]["ending_value"] > r["CI"]["ending_value"] for r in rows) / len(rows)  # noqa: E731
+    return {
+        "years": years, "step_months": step_months, "count": len(rows), "skipped": skipped,
+        "thinned": len(every) > len(windows),
+        "independent": max(1, int((span + MARKET_DATE_TOLERANCE.days / 365.25) // years)), "history_years": span,
+        "first_start": rows[0]["start"], "last_end": rows[-1]["end"],
+        "strategies": summaries,
+        "pi_minus_ci": {m: _summary(gap("PI", m)) for m in ("ending_value", "cagr")},
+        "ri_minus_ci": {m: _summary(gap("RI", m)) for m in ("ending_value", "cagr")},
+        "pi_beats_ci_share": share("PI"), "ri_beats_ci_share": share("RI"),
+        "approved_share": sum(r["approved"] / r["sleeves"] for r in rows if r["sleeves"]) / len(rows),
+        "windows": rows,
+    }
 
 
 def _run_backtest_window(

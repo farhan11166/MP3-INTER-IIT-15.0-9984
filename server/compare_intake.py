@@ -74,6 +74,8 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
         spec["contract_year"] = contract_year(row["annuity_issue_date"], date.today())
     if row.get("account_tax_wrapper"):
         spec["account"] = str(row["account_tax_wrapper"]).upper()
+    if row.get("funded_from"):  # a purchase paid from another pool, e.g. an ETF bought with annuity money
+        spec["funded_from"] = str(row["funded_from"]).upper()
     if row.get("cost_basis") is not None:
         spec["cost_basis"] = float(row["cost_basis"])
     if row.get("exit_surrender_pct") is not None:

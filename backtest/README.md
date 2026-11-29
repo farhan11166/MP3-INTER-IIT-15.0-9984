@@ -36,3 +36,21 @@ History, model and forecast commands accept `--output` for full JSON results. Th
 - The intake compares CI, PI and RI on a common return basis. An unavailable holding makes the comparison incomplete. A stock transition requires actual return history to qualify for approval. Set a taxable stock sale's basis and `gain_term` (`short` or `long`) and supply applicable `--stock-short-term-rate` or `--stock-long-term-rate` and `--stock-effective-niit`. The S&P 500 intake uses a historical CAGR retirement scenario. Run the separate FF3 forecast for industry or stock proxy scenarios.
 
 [Fund methods](providers/funds/README.md) and [fund verification](verification/funds/README.md). Run `python -m pytest` to verify the workflow.
+
+## Choosing the backtest period (rolling windows)
+
+By default the backtest reports the standard 1, 3, 5 and 10-year windows ending on the last date, plus the whole shared history.
+To test a period of your own, pass `options.backtest_years` (a whole number from 1 to 50) to `/api/analyze`, or type the years into
+the "Backtest period" box on the page. With more history than the period, the backtest **slides the window** across all of it
+and averages the results:
+
+- `options.rolling_step_months` (1 to 60, default 12) is how far the window moves each time. A 1-year test on 10 years of
+  history with the default step gives 10 yearly windows; a 1-month step gives about 109 overlapping ones. More than 240 windows are thinned evenly.
+- Every window is a complete CI / PI / RI comparison: the switch and its day-1 costs are charged at that window's start, and the
+  approvals are decided inside it.
+- The result (`series[i].rolling`) has the mean, median, worst and best ending value, annualized return, volatility and maximum
+  drawdown of CI, PI and RI over the windows, PI minus CI, the share of windows in which PI (and RI) beat CI, the average share of
+  changes approved, and every window.
+- Windows overlap when the step is shorter than the period, so they are not independent observations: the result says how many do
+  not overlap (`independent`). If the history is shorter than the period, the result says so instead of failing.
+- Python: `run_backtest(..., rolling_years=3, rolling_step_months=12)` returns it in `Backtest.rolling`.

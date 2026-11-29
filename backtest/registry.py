@@ -18,11 +18,16 @@ SEC_DATA_FALLBACK = Path(r"D:/Documents & Studies/BTech/IITM 15.0/Mutual Funds d
 
 
 def sec_data_dir(data_dir: Path | str = DATA_DIR) -> Path:
-    """The SEC mutual fund / ETF archive: <data>/mf_etf_data if present, else MP3_SEC_DATA, else the fallback."""
+    """The SEC mutual fund / ETF archive: <data>/mf_etf_data if present, else MP3_SEC_DATA, else the fallback folder
+    when it exists. The fallback is a Windows path: on Linux or macOS it would be read as a folder named "D:" inside the
+    current directory, and anything written under it would litter the repo, so it is used only where it really exists."""
     local = Path(data_dir) / SEC_FOLDER
     if local.is_dir():
         return local
-    return Path(os.environ.get("MP3_SEC_DATA") or SEC_DATA_FALLBACK)
+    configured = os.environ.get("MP3_SEC_DATA")
+    if configured:
+        return Path(configured)
+    return SEC_DATA_FALLBACK if SEC_DATA_FALLBACK.is_dir() else local
 
 
 class Registry:

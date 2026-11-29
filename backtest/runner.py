@@ -478,7 +478,7 @@ def evaluate_client(
     max_drawdown_increase: float = 0.0, risk_free_rate: float = RISK_FREE_RATE,
     window_rows: list[Record] | None = None, series: list[Record] | None = None,
     stock_rates: StockTaxRates = StockTaxRates(), planning_age: int = DEFAULT_PLANNING_AGE,
-    decision_date: date | None = None,
+    decision_date: date | None = None, rolling_years: int | None = None, rolling_step_months: int = 12,
 ) -> tuple[list[Record], list[Record]]:
     """Evaluate all proposals on a common date window and starting budget."""
     budget = max(
@@ -501,7 +501,7 @@ def evaluate_client(
             funding_budget=budget, comparison_holdings=all_proposed,
             max_drawdown_increase=drawdown_limit, risk_free_rate=risk_free_rate, stock_rates=stock_rates,
             include_windows=series is not None, planning_age=client.planning_age or planning_age,
-            decision_date=decision_date,
+            decision_date=decision_date, rolling_years=rolling_years, rolling_step_months=rolling_step_months,
         )
         baseline = test.portfolios["CI"]
         strategies = ("CI", "PI", "RI") if proposal.option_id else ("CI",)
@@ -510,6 +510,8 @@ def evaluate_client(
         if series is not None:  # daily net portfolio values, for charts
             series.append({"persona_id": client.persona_id, "option_id": proposal.option_id,
                            "option_name": proposal.name, **_backtest_series(test, strategies),
+                           **({"rolling": {"unavailable": test.rolling} if isinstance(test.rolling, str) else test.rolling}
+                              if test.rolling is not None and proposal.option_id else {}),
                            "windows": {f"{years}yr": {"unavailable": window} if isinstance(window, str)
                                        else _backtest_series(window, strategies)
                                        for years, window in test.windows.items()}})
