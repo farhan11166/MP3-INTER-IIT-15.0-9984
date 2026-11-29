@@ -560,6 +560,8 @@
     verdict.append(burst);
     setTimeout(() => burst.remove(), 1100);
   }
+  const printButton = $('printReport');
+  if (printButton) printButton.addEventListener('click', () => { try { window.print(); } catch (error) { /* printing blocked by the host */ } });
 
   /* ---------- 10. keyboard: Ctrl/Cmd + Enter runs the analysis ---------- */
   document.addEventListener('keydown', event => {

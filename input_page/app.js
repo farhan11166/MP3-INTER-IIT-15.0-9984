@@ -1536,6 +1536,7 @@ async function runAnalysis() {
   setText('proposalStatus', '');
   setText('status', 'Running analysis…');
   const payload = collectInputs();
+  const signature = runSignature(payload, compareSettings());
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   const compare = compareSettings();
@@ -1543,7 +1544,6 @@ async function runAnalysis() {
     ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     : null;
   const recommendRun = postJson('/api/recommend_intake', { ...payload, recommend: {} }).catch(error => ({ error: error.message }));
-  const signature = runSignature(payload, compare);
   const switchRun = payload.proposed_options.length
     ? postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }))
     : { options: [] };

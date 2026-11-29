@@ -82,11 +82,6 @@ HARNESS = r"""
     run = await runLikeThePage(tbill);
     result.tbill = panelInfo(run.panel);
 
-    const box = document.createElement('div');
-    renderSwitchBacktest(box, { error: 'h1 (MUTUAL_FUND) needs a fund ticker to replay its history' }, {});
-    result.error = box.textContent;
-    renderSwitchBacktest(box, { options: [] }, {});
-    result.empty = box.textContent;
     const sample = await (await fetch('cases/proposal.json')).json();
     applyDraft(draftFromGroup(groupsFromJson(sample)[0], { risk: false, untyped: 0 }));
     document.getElementById('cmpDraws').value = 20;
@@ -110,6 +105,11 @@ HARNESS = r"""
     label.dispatchEvent(new Event('input', { bubbles: true }));
     result.staleBlocked = generateProposalButton.disabled;
 
+    const box = document.createElement('div');
+    renderSwitchBacktest(box, { error: 'h1 (MUTUAL_FUND) needs a fund ticker to replay its history' }, {});
+    result.error = box.textContent;
+    renderSwitchBacktest(box, { options: [] }, {});
+    result.empty = box.textContent;
     done(result);
   })().catch(error => done({ failed: String(error && error.stack || error) }));
 })();
@@ -165,6 +165,9 @@ def test_the_page_draws_the_switch_backtest_panel(page_server):
     assert "failed" not in result, result.get("failed")
     assert result["errors"] == []
 
+    assert result["download"] == {"filename": "client-proposal-P102.pdf", "type": "application/pdf", "header": "%PDF-"}
+    assert result["staleBlocked"]
+
     annuity = result["annuity"]
     assert result["loadingShownFirst"] and result["insideResults"]
     assert annuity["title"].startswith("Switch backtest")
@@ -183,5 +186,3 @@ def test_the_page_draws_the_switch_backtest_panel(page_server):
 
     assert "could not run: h1 (MUTUAL_FUND) needs a fund ticker" in result["error"]
     assert "Add a proposal" in result["empty"]
-    assert result["download"] == {"filename": "client-proposal-P102.pdf", "type": "application/pdf", "header": "%PDF-"}
-    assert result["staleBlocked"]
