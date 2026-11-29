@@ -1488,6 +1488,72 @@ function groupTerms(fields) {
 addFields(document.querySelector('#identity'), clientFields);
 addFields(document.querySelector('#income'), incomeFields);
 
+// --- client defaults: filled into blank fields as real, editable values tagged "default" (the tag goes once the
+// advisor edits the field). Personal facts (name, ages, state, incomes) have none. The same value then reaches every
+// part of the backend, instead of each falling back to its own guess.
+const CLIENT_DEFAULTS = {
+  risk_tolerance: () => '5',                       // the middle of the scale; the backtest used 5 when blank
+  filing_status: () => 'SINGLE',                   // the tax rates assumed Single when blank
+  other_retire_income: () => '0',
+  social_security_start_age: () => '67',           // full retirement age for anyone born 1960 or later
+  withdrawal_rate_rule: () => '4',                 // the classic sustainable withdrawal rate, in %
+  inflation_assumption: () => '2.5',               // the backend's DEFAULT_INFLATION, in %
+  // derived from other fields, and kept in step with them while still a default
+  retirement_age: get => String(get('current_age') && Number(get('current_age')) >= 65 ? Number(get('current_age')) + 1 : 65),
+  eval_ages: get => {
+    const retire = Number(get('retirement_age')) || 65;
+    return [...new Set([retire, 70, 80, 90].filter(age => age >= retire))].sort((a, b) => a - b).join(', ');
+  },
+  annual_income_need: get => (get('current_earned_income') ? String(Math.round(Number(get('current_earned_income')) * 0.8)) : ''),
+  min_liquidity_buffer: get => (get('annual_income_need') ? String(Math.round(Number(get('annual_income_need')) / 2)) : '')  // 6 months
+};
+const clientField = name => document.querySelector('#identity [name="' + name + '"], #income [name="' + name + '"]');
+
+function forgetEdits() {
+  Object.keys(CLIENT_DEFAULTS).forEach(name => { delete clientField(name).dataset.edited; delete clientField(name).dataset.defaulted; });
+}
+
+// The "default" tag sits inline after the label text, so a long label wraps around it instead of colliding.
+function showDefaultTag(field) {
+  const label = field.closest('label');
+  let caption = label.querySelector(':scope > .field-label');
+  if (!caption) {
+    caption = document.createElement('span');
+    caption.className = 'field-label';
+    caption.append(label.firstChild);  // the label's own text node
+    label.prepend(caption);
+  }
+  let tag = caption.querySelector('.default-tag');
+  if (field.dataset.defaulted === '1' && !tag) {
+    tag = document.createElement('span');
+    tag.className = 'default-tag';
+    tag.textContent = 'default';
+    tag.title = "A suggested value. Edit it to use the client's own.";
+    caption.append(tag);
+  } else if (field.dataset.defaulted !== '1' && tag) tag.remove();
+}
+
+function defaultedNames() {
+  return Object.keys(CLIENT_DEFAULTS).filter(name => clientField(name).dataset.defaulted === '1');
+}
+
+// Fill every blank default field, and refresh the derived ones the advisor has not edited. `marked` re-tags fields a
+// saved session had as defaults.
+function fillDefaults(marked = []) {
+  marked.forEach(name => { if (clientField(name)) clientField(name).dataset.defaulted = '1'; });
+  const get = name => clientField(name).value.trim();
+  Object.entries(CLIENT_DEFAULTS).forEach(([name, value]) => {  // in order: retirement age before evaluation ages
+    const field = clientField(name);
+    if (field.dataset.edited === '1') return;  // typed or cleared by the advisor: left as they set it
+    if (field.value.trim() !== '' && field.dataset.defaulted !== '1') return;
+    const next = value(get);
+    field.value = next;
+    if (next === '') delete field.dataset.defaulted;
+    else field.dataset.defaulted = '1';
+  });
+  Object.keys(CLIENT_DEFAULTS).forEach(name => showDefaultTag(clientField(name)));
+}
+
 function assetLabel(value) {
   const match = KNOWN_ASSETS.find(([code]) => code === value);
   return match ? match[1] : '';
@@ -2128,7 +2194,8 @@ function isShown(input) {
 
 function fieldCaption(input) {
   const label = input.closest('label');
-  const first = label && label.firstChild;
+  let first = label && label.firstChild;
+  if (first && first.classList && first.classList.contains('field-label')) first = first.firstChild;  // a defaults label
   const text = first && first.nodeType === Node.TEXT_NODE ? first.textContent : input.name;
   return text.replace(/\s*\*\s*$/, '').trim();
 }
@@ -2247,13 +2314,16 @@ function snapshot() {
     holdings: entries,
     proposals,
     activeIndex: panels().indexOf(activePanel),
+    defaults: defaultedNames(),  // client fields still holding a default, so a restore keeps their tag
     unlocked: !holdingsSection.hidden,
     unlockedPi: !proposedSection.hidden
   };
 }
 
 function isEmptyDraft(draft) {
-  return !draft.holdings.length && !draft.notes && Object.values(draft.client).every(value => value === '');
+  const defaults = new Set(draft.defaults || []);  // a field that only holds its default is not the advisor's work
+  return !draft.holdings.length && !draft.notes
+    && Object.entries(draft.client).every(([name, value]) => value === '' || defaults.has(name));
 }
 
 function saveDraft() {
@@ -2271,6 +2341,7 @@ function saveDraft() {
 function applyDraft(draft) {
   analysisOptions = draft.options || null;
   form.reset();
+  forgetEdits();
   holdings.replaceChildren();
   proposed.replaceChildren();
   activePanel = null;
@@ -2283,6 +2354,7 @@ function applyDraft(draft) {
     const field = document.querySelector('#identity [name="' + name + '"], #income [name="' + name + '"]');
     if (field) field.value = value;
   });
+  fillDefaults(draft.defaults || []);  // blanks (an imported file, an older session) get the defaults
   form.elements.client_notes.value = draft.notes || '';
   draft.holdings.forEach(entry => addHolding('', { ...entry, asset_class: assetCode(entry.asset_class) }));
   if (draft.unlocked || draft.holdings.length) showHoldings();
@@ -2328,6 +2400,14 @@ document.getElementById('continue').addEventListener('click', () => {
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target.setCustomValidity) event.target.setCustomValidity('');
+  if (event.target.closest('#identity, #income')) {
+    if (event.target.name in CLIENT_DEFAULTS) {  // the advisor's own value (or blank): no longer a default
+      event.target.dataset.edited = '1';
+      delete event.target.dataset.defaulted;
+      showDefaultTag(event.target);
+    }
+    fillDefaults();  // derived defaults follow: income need from earned income, reserve from income need, ...
+  }
   if (['current_age', 'retirement_age', 'eval_ages'].includes(event.target.name)) applyAgeRules();
   if (event.target.name === 'option_name') renderTabs();
   const section = event.target.closest('.holding');
@@ -2343,6 +2423,8 @@ document.getElementById('clear').addEventListener('click', () => {
   if (!isEmptyDraft(snapshot()) && !confirm('Clear the client information entered on this page?')) return;
   analysisOptions = null;
   form.reset();
+  forgetEdits();
+  fillDefaults();
   holdings.replaceChildren();
   proposed.replaceChildren();
   activePanel = null;
@@ -2395,6 +2477,7 @@ window.addEventListener('beforeunload', event => {
     event.returnValue = '';
   }
 });
+fillDefaults();
 updateSummary();
 try {
   const raw = localStorage.getItem(DRAFT_KEY);
