@@ -6,6 +6,8 @@ python -m server
 
 Open [the local dashboard](http://127.0.0.1:8000) for client intake. Use the backtest CLI for historical replay and equity factor analysis. Install `requirements.txt` for the S&P 500 scenario calculator and the test suite.
 
+After **Run analysis**, select a proposal and click **Generate proposal**. The PDF uses the completed run and adds receipt pages when all proposal costs cannot fit on the Costs page. Install ReportLab from `requirements.txt` to enable PDF downloads.
+
 See the [backtest commands](backtest/README.md) and [local equity data setup](data/equity/README.md).
 
 [Backtest verification](backtest/verification/README.md) · [Equity implementation plan](docs/plans/EQUITY_BACKTEST_PLAN.md) · [Audit report](docs/audits/AUDIT_REPORT.pdf)

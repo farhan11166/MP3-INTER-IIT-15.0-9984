@@ -18,6 +18,7 @@
   POST /api/switch_backtest  intake form or projection input [+ backtest {start, end, scenario, income_tax,
        gain_tax, tickers}] -> CI vs PI switch replayed on real history: yearly, later switch, monthly, T-bill model
   POST /api/switch_backtest/funds | /tbills | /annuities   the same, with only that script's history sources
+  POST /api/client_proposal  completed dashboard analysis -> proposal PDF
 
 Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
 """
@@ -49,6 +50,7 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/recommend_intake": recommend_api.recommend_intake,
           "/api/stock_search": stock_search.search, "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,
+          "/api/client_proposal": service.client_proposal,
           **{f"/api/switch_backtest/{kind}": (lambda payload, kind=kind: service.switch_backtest(payload, kind))
              for kind in ("funds", "tbills", "annuities")}}
 
@@ -59,12 +61,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):  # quieter than the default
         sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
 
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
+    def _send(self, status: int, body: bytes, content_type: str, filename: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         self.wfile.write(body)
 
@@ -84,7 +88,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, target.read_bytes(), CONTENT_TYPES[target.suffix])
 
     def do_POST(self):
-        handler = ROUTES.get(self.path.split("?", 1)[0])
+        path = self.path.split("?", 1)[0]
+        handler = ROUTES.get(path)
         if handler is None:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
         try:
@@ -96,7 +101,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request body too large"})
         try:
             payload = json.loads(self.rfile.read(length) or b"null")
-            return self._json(HTTPStatus.OK, handler(payload))
+            result = handler(payload)
+            if path == "/api/client_proposal":
+                return self._send(HTTPStatus.OK, result, "application/pdf", "client-proposal.pdf")
+            return self._json(HTTPStatus.OK, result)
         except (ValueError, KeyError, TypeError) as error:  # bad input (JSONDecodeError is a ValueError)
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(error) or error.__class__.__name__})
         except (OSError, RuntimeError) as error:

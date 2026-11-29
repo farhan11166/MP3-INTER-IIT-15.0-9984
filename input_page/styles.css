@@ -517,7 +517,9 @@ body:has(#run:disabled):has(#resultsSection[hidden]) .run-skeleton { display: bl
 .verdict-line > span { display: block; }      /* each part on its own line(s), so breaks never split the thought */
 .verdict-line .vl-soft { color: var(--muted); }
 #resultsHeadline:has(+ .verdict-line) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; margin: 0; }
-.print-btn { flex: none; }
+.proposal-download { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 250px; }
+.proposal-download select { max-width: 100%; }
+.proposal-download p:empty { display: none; }
 .stale { display: inline-flex; align-items: center; gap: 10px; margin-top: 20px; padding: 8px 16px 8px 12px; border-radius: var(--pill); font-size: 14px; font-weight: 600; color: var(--ink); background: var(--sun); }
 .stale::before { content: "\21BB"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--sun); font-size: 13px; }
 .scorecard { margin-top: 32px; }
@@ -779,7 +781,7 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .bar { position: static; background: #fff; backdrop-filter: none; border-bottom: 2px solid var(--ink); }
   .bar-in { min-height: 0; padding: 0 0 10px; }
-  .bar-progress, .bar-actions, .hero-actions, .stepper, .add-slot, .go, .remove, .print-btn, #status, .tail, .kbd-hint, .pi-tab.add, .chart-table, .tabs, #empty, .run-skeleton, .notice, .risk-seg, .risk-ends, .chart-controls, .burst, .err-msg, #resultsBody .pi-tabs, .ticker-note { display: none !important; }
+  .bar-progress, .bar-actions, .hero-actions, .stepper, .add-slot, .go, .remove, .proposal-download, #status, .tail, .kbd-hint, .pi-tab.add, .chart-table, .tabs, #empty, .run-skeleton, .notice, .risk-seg, .risk-ends, .chart-controls, .burst, .err-msg, #resultsBody .pi-tabs, .ticker-note { display: none !important; }
   .asset-card { box-shadow: 0 0 0 1px #DDD6C2; }
   main { padding: 0; max-width: none; }
   .hero { display: block; padding: 0; margin-top: 14px; background: none; box-shadow: none; border-radius: 0; overflow: visible; }

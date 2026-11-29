@@ -48,6 +48,74 @@ def test_analyze_without_a_proposal_gives_only_the_current_portfolio():
     assert [r["strategy_type"] for r in analyze(payload)["results"]] == ["CI"]
 
 
+def test_client_proposal_download_uses_the_given_snapshot(live_server, monkeypatch):
+    from functools import partial
+
+    from server import proposal_pdf
+
+    # Leave the PDF text streams readable to check values without a separate PDF test dependency.
+    monkeypatch.setattr(proposal_pdf, "Canvas", partial(proposal_pdf.Canvas, pageCompression=0))
+    payload = {
+        "client": {**INTAKE["client"], "persona_name": "Sample & <Family>"},
+        "current_holdings": INTAKE["current_holdings"],
+        "option": INTAKE["proposed_options"][0],
+        "comparison": {"error": "Scenario results are unavailable in this snapshot."},
+        "historical": {"series": analyze(INTAKE)["series"][0]},
+    }
+    conn = http.client.HTTPConnection("127.0.0.1", live_server, timeout=10)
+    try:
+        conn.request("POST", "/api/client_proposal", json.dumps(payload), {"Content-Type": "application/json"})
+        response = conn.getresponse()
+        pdf = response.read()
+        assert response.status == 200
+        assert response.getheader("Content-Type") == "application/pdf"
+        assert response.getheader("Content-Disposition") == 'attachment; filename="client-proposal.pdf"'
+        assert pdf.startswith(b"%PDF-") and pdf.count(b"/Type /Page\n") == 5
+        assert b"Reduce the benchmark allocation" in pdf
+        assert b"Sample & <Family>" in pdf.replace(b") Tj (", b"")
+        assert b"Scenario results are unavailable in this snapshot." in pdf
+    finally:
+        conn.close()
+
+
+def test_proposal_receipts_continue_with_each_proposals_own_costs(monkeypatch):
+    from functools import partial
+
+    from server import proposal_pdf
+
+    monkeypatch.setattr(proposal_pdf, "Canvas", partial(proposal_pdf.Canvas, pageCompression=0))
+    alternatives = [
+        {"name": f"Proposal number {i}", "selected": i == 5,
+         "charges": {"tax_capital_gains_tax": 1000 + i, "total": 2000 + i}}
+        for i in range(1, 6)
+    ]
+    payload = {
+        "client": INTAKE["client"], "current_holdings": INTAKE["current_holdings"],
+        "option": {"option_name": alternatives[-1]["name"]}, "alternatives": alternatives,
+        "comparison": {}, "historical": {},
+    }
+    pdf = proposal_pdf.build_proposal(payload)
+    assert pdf.count(b"/Type /Page\n") == 6
+    assert b"Day-one cost receipts" in pdf
+    for i in range(1, 6):
+        assert f"(Proposal number {i})".encode() in pdf
+        assert f"($1,00{i})".encode() in pdf
+        assert f"($2,00{i})".encode() in pdf
+
+
+def test_proposal_charts_use_the_latest_informative_common_age():
+    from server.proposal_pdf import comparison_age
+
+    options = [
+        {"checkpoints": {"70": {"difference_after_tax": 1200}, "80": {"difference_after_tax": 0},
+                         "90": {"difference_after_tax": 0}}},
+        {"checkpoints": {"70": {"difference_after_tax": -600}, "90": {"difference_after_tax": 0}}},
+    ]
+    assert comparison_age(options, 90) == 70
+    options[1]["checkpoints"]["90"]["difference_after_tax"] = 1500
+    assert comparison_age(options, 90) == 90
+
+
 def test_the_checked_in_intake_file_runs():
     data = json.loads((ROOT / "tests" / "fixtures" / "benchmark_intake.json").read_text(encoding="utf-8"))
     assert analyze(data)["results"][0]["persona_id"] == "001"
