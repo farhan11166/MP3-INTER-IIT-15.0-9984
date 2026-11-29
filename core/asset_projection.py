@@ -91,6 +91,9 @@ ASSET_MODELS: dict[str, AssetModel] = {
 # History-driven types whose median level follows the S&P scenario (low / base) rather than a fixed assumption:
 # over 1972-2026 the Nareit All Equity REITs total return (10.9% a year) matched the S&P 500's.
 FOLLOWS_SCENARIO = {"REAL_ESTATE"}
+_COMMODITY_MODEL = AssetModel("commodity", note="World Bank Pink Sheet monthly average prices. "
+                              "Changes in benchmark price only. Product fees, futures roll and collateral returns "
+                              "are not in the price series.")
 _OVERRIDABLE = {"median_cagr", "vol", "corr_equity", "contract_fee", "floor", "cap", "participation"}
 # Types a history file can drive. Fixed-rate types stay on their contract or cash rate.
 HISTORY_KINDS = ("equity", "variable", "indexed", "assumption")
@@ -200,8 +203,17 @@ class Market:
         return (self.equity_log.shape[1] - self.stub_steps) // 12
 
 
+def commodity_key(commodity: str | None) -> str:
+    code = (commodity or "").strip().upper()
+    if not code:
+        raise ValueError("Select a commodity benchmark for the projection.")
+    return f"COMMODITY:{code}"
+
+
 def _monthly_target(key: str, j: int, scenario: str, targets: dict | None, mean: float) -> float:
     """Monthly log growth the asset's median path is pinned to. S&P: the scenario; others: see below."""
+    if key.startswith("COMMODITY:"):
+        return float(mean)
     if j == 0:
         annual = SCENARIOS[scenario]
     elif targets and key in targets:
@@ -273,7 +285,8 @@ def build_panel_market(panel: Panel, years: int, *, scenario: str = "base", n_pa
     x = x + w[None, :, None] * delta[None, None, :]
     return Market(x[:, :, 0], scenario, seed, method=f"bootstrap_{scenario}", normal_monthly=float(m[0]),
                   ref_std=_history_std(returns[:, 0]), stub=stub, start_date=start_date,
-                  asset_log={key: x[:, :, j] for j, key in enumerate(panel.keys) if j > 0},
+                  asset_log={key: x[:, :, j] for j, key in enumerate(panel.keys)
+                             if j > 0 or key.startswith("COMMODITY:")},
                   sample=dict(panel.info))
 
 
@@ -571,6 +584,8 @@ def _yearly(log_monthly: np.ndarray, stub_steps: int = 0) -> np.ndarray:
 
 def _model_for(asset_type: str, assumptions: dict | None) -> AssetModel:
     key = asset_type.upper()
+    if key == "COMMODITY":
+        return _COMMODITY_MODEL
     if key not in ASSET_MODELS:
         raise ValueError(f"Unknown asset type: {asset_type!r}")
     if not assumptions:
@@ -589,7 +604,7 @@ def _stock_proxy(ticker: str | None, industry: str | None = None, size: str | No
 def project(market: Market, asset_type: str, amount: float, *, expense_ratio: float = 0.0,
             advisory_fee: float = 0.0, inflation: float = DEFAULT_INFLATION,
             assumptions: dict | None = None, ticker: str | None = None, industry: str | None = None,
-            size: str | None = None, exit_charge: float = 0.0) -> ProjectionResult:
+            size: str | None = None, exit_charge: float = 0.0, commodity: str | None = None) -> ProjectionResult:
     """Project one holding. Fees (expense ratio, advisory fee, contract fee) reduce growth yearly.
 
     `exit_charge` is a one-time deduction (a fund's CDSC): every projected value after the start is shown net of it,
@@ -628,6 +643,11 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
     own = market.asset_log.get(key) if model.kind in HISTORY_KINDS else None
     if own is None and model.kind in HISTORY_KINDS and market.own_series:
         own = market.equity_log  # a replay of this holding's own history file
+    if model.kind == "commodity":
+        series_key = commodity_key(commodity)
+        own = market.asset_log.get(series_key)
+        if own is None:
+            raise ValueError(f"No price history is available for {series_key.split(':', 1)[1]}.")
     path = own if own is not None else market.equity_log
     proxy, proxy_note = None, ""
     if key == "INDIVIDUAL_STOCK" and ((ticker or "").strip() or (industry or "").strip()) and own is None:
@@ -637,6 +657,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
             proxy_note = f"{error}; placeholder single-stock assumption used instead"
     if proxy is not None:
         basis = f"industry proxy: {proxy.resolution.industry_tag} (Fama-French 49)"
+    elif model.kind == "commodity":
+        basis = f"World Bank Pink Sheet ({series_key.split(':', 1)[1]}, price only)"
     elif own is not None:
         basis = "FTSE Nareit REIT history (total return)" if key == "REAL_ESTATE" else "own history file"
     elif model.kind in ("equity", "variable", "indexed"):
@@ -654,7 +676,7 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         steps = stock_proxy.stock_log_steps(proxy, market.equity_log, market.weights, market.normal_monthly,
                                             ASSET_MODELS["TREASURY"].median_cagr, rng)
         growth = _yearly(steps, market.stub_steps)
-    elif model.kind in ("equity", "variable") or (model.kind == "assumption" and own is not None):
+    elif model.kind in ("equity", "variable", "commodity") or (model.kind == "assumption" and own is not None):
         growth = _yearly(path, market.stub_steps)
     elif model.kind == "indexed":
         annual = _yearly(path, market.stub_steps)
@@ -702,6 +724,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
             model_note += ". No factor file: market built from the 49 industries, no SMB/HML, alpha includes (1-beta) x RF"
     elif proxy_note:
         model_note = f"{model.note}; {proxy_note}"
+    elif model.kind == "commodity":
+        model_note = model.note
     elif own is not None:  # the placeholder text no longer applies: say what the file does and does not set
         level = (f"the assumed median growth of {model.median_cagr:.1%}" if model.kind == "assumption"
                  else "the scenario rate")
@@ -752,7 +776,8 @@ def project_portfolio(market: Market, holdings: list[dict], *, inflation: float 
     parts = [project(market, h["asset_type"], h["amount"], expense_ratio=h.get("expense_ratio", 0.0),
                      advisory_fee=h.get("advisory_fee", 0.0), inflation=inflation,
                      assumptions=h.get("assumptions"), ticker=h.get("ticker"), industry=h.get("industry"),
-                     size=h.get("size"), exit_charge=h.get("exit_charge", 0.0)) for h in holdings]
+                     size=h.get("size"), exit_charge=h.get("exit_charge", 0.0),
+                     commodity=h.get("commodity")) for h in holdings]
     if not parts:
         raise ValueError("At least one holding is required")
     total = sum(p.paths for p in parts)
@@ -893,7 +918,8 @@ def project_portfolios(portfolios: dict[str, list[dict]], years: int, *, scenari
                        n_paths: int = 2000, seed: int = 7, inflation: float = DEFAULT_INFLATION,
                        log_returns: np.ndarray | None = None, months: list[str] | None = None,
                        last_date: date | None = None, history_dir: Path | str = HISTORY_DIR,
-                       registry: dict | None = None) -> PortfolioRun:
+                       registry: dict | None = None,
+                       commodity_histories: dict[str, tuple[list[str], np.ndarray]] | None = None) -> PortfolioRun:
     """Project named portfolios (lists of {asset_type, amount, ...}) on the same paths.
 
     Every asset type that has a history file is bootstrapped together with the S&P 500 on their
@@ -903,16 +929,19 @@ def project_portfolios(portfolios: dict[str, list[dict]], years: int, *, scenari
     if not portfolios or any(not holdings for holdings in portfolios.values()):
         raise ValueError("Give at least one portfolio, each with at least one holding")
     types = {h["asset_type"].upper() for holdings in portfolios.values() for h in holdings}
-    if types - set(ASSET_MODELS):
-        raise ValueError(f"Unknown asset type(s): {sorted(types - set(ASSET_MODELS))}")
-    if log_returns is None or months is None:
-        months, log_returns = load_sp500_monthly()
-        last_date = last_date or load_sp500_last_date()
-    if registry is None:
-        registry = load_registry(history_dir, known_types=set(ASSET_MODELS))
-    series: dict = {"SP500": (months, log_returns)}
+    unknown = types - set(ASSET_MODELS) - {"COMMODITY"}
+    if unknown:
+        raise ValueError(f"Unknown asset type(s): {sorted(unknown)}")
+    series: dict = {}
+    if types != {"COMMODITY"}:
+        if log_returns is None or months is None:
+            months, log_returns = load_sp500_monthly()
+            last_date = last_date or load_sp500_last_date()
+        if registry is None:
+            registry = load_registry(history_dir, known_types=set(ASSET_MODELS))
+        series["SP500"] = (months, log_returns)
     skipped: dict[str, str] = {}
-    for asset in sorted(types):
+    for asset in sorted(types - {"COMMODITY"}):
         if asset not in registry:
             continue
         if ASSET_MODELS[asset].kind not in HISTORY_KINDS:
@@ -922,7 +951,16 @@ def project_portfolios(portfolios: dict[str, list[dict]], years: int, *, scenari
             series[asset] = load_series(registry[asset])
         except ValueError as error:
             skipped[asset] = f"history file not used ({error}); placeholder assumption used instead"
+    if "COMMODITY" in types:
+        keys = {commodity_key(h.get("commodity")) for holdings in portfolios.values()
+                for h in holdings if h["asset_type"].upper() == "COMMODITY"}
+        for key in sorted(keys):
+            if commodity_histories is None or key not in commodity_histories:
+                raise ValueError(f"No price history is available for {key.split(':', 1)[1]}.")
+            series[key] = commodity_histories[key]
     panel = build_panel(series)
+    if "COMMODITY" in types:
+        last_date = month_end(date.fromisoformat(panel.months[-1] + "-01"))
     market = build_panel_market(panel, years, scenario=scenario, n_paths=n_paths, seed=seed,
                                 stub=stub_fraction(last_date) if last_date else 0.0,
                                 start_date=last_date.isoformat() if last_date else "")

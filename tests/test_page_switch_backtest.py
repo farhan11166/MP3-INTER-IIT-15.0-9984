@@ -87,6 +87,24 @@ HARNESS = r"""
     result.error = box.textContent;
     renderSwitchBacktest(box, { options: [] }, {});
     result.empty = box.textContent;
+    const commodityCase = {
+      ...await (await fetch('cases/tbill.json')).json(),
+      current_holdings: [{ holding_id: 'metal', asset_class: 'COMMODITY', commodity: 'GOLD', current_market_value: 10000 }],
+      proposed_options: [{ option_id: 'pi1', option_name: 'Silver instead of gold',
+        holdings: [{ replaces: 'metal', asset_class: 'COMMODITY', commodity: 'SILVER', proposed_value: 10000 }] }]
+    };
+    applyDraft(draftFromGroup(groupsFromJson(commodityCase)[0], { risk: false, untyped: 0 }));
+    const currentCommodity = holdings.querySelector('[name="commodity"]');
+    const proposedCommodity = proposed.querySelector('[name="commodity"]');
+    result.commodityPicker = {
+      visible: !currentCommodity.closest('label').hidden,
+      required: currentCommodity.required && proposedCommodity.required,
+      choices: currentCommodity.options.length - 1,
+      current: collectInputs().current_holdings[0].commodity,
+      proposed: collectInputs().proposed_options[0].holdings[0].commodity
+    };
+    await runAnalysis();
+    result.commodityResults = document.getElementById('resultsBody').textContent;
     done(result);
   })().catch(error => done({ failed: String(error && error.stack || error) }));
 })();
@@ -159,3 +177,12 @@ def test_the_page_draws_the_switch_backtest_panel(page_server):
 
     assert "could not run: h1 (MUTUAL_FUND) needs a fund ticker" in result["error"]
     assert "Add a proposal" in result["empty"]
+    assert result["commodityPicker"] == {"visible": True, "required": True, "choices": 17,
+                                         "current": "GOLD", "proposed": "SILVER"}
+    assert "World Bank Pink Sheet" in result["commodityResults"]
+    for label in ("Gold · 10Y", "Silver · 10Y"):
+        assert label in result["commodityResults"]
+    for label in ("Whole portfolio, current vs proposals", "World Bank Pink Sheet (GOLD, price only)",
+                  "World Bank Pink Sheet (SILVER, price only)", "Simulated median"):
+        assert label in result["commodityResults"]
+    assert "Projection unavailable" not in result["commodityResults"]

@@ -10,7 +10,7 @@ from dataclasses import asdict, is_dataclass
 from datetime import date, timedelta
 from functools import lru_cache
 
-from backtest.contracts import AssetRequest, HistoryUnavailable
+from backtest.contracts import AssetRequest, HistoryUnavailable, month_end
 from backtest.engine import DEFAULT_PLANNING_AGE, IncompleteHistory, StockTaxRates, backtest_holding
 from backtest.registry import Registry
 from backtest.runner import clients_from_data, evaluate_client
@@ -94,7 +94,7 @@ def _asset_backtests(clients, market, requested_start, requested_end, as_of):
     @lru_cache(maxsize=None)
     def replay(holding):
         end = requested_end or market.latest_date((holding.asset.kind,), as_of)
-        start = requested_start or _default_start(end)
+        start = requested_start or (date(1, 1, 1) if holding.asset.kind == "COMMODITY" else _default_start(end))
         try:
             if start >= end:
                 return {"status": "unavailable", "code": "no_history_in_range",
@@ -260,6 +260,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
         notes.append("The decision rule requires actual stock returns to approve a stock transition.")
     if any(row["reason"] == "fund_proxy_history" for row in decisions):
         notes.append("One or more fund months are estimates. The fund transition requires review.")
+    if any(row["asset_class"] == "COMMODITY" for row in asset_backtests):
+        notes.append("Commodity holdings use World Bank monthly average price changes. They represent benchmark exposure "
+                     "and exclude product costs, futures rolls and collateral yield. Commodity trades require review.")
     unpriced = list(dict.fromkeys(row["unpriced_costs"] for row in results if row["unpriced_costs"]))
     if unpriced:
         notes.append("Proposals marked Costs need review include the costs we could calculate. Their balances and break-even depend on the missing costs.")
@@ -298,7 +301,7 @@ def _projection_type(asset_type: str) -> str:
 
 
 def project(payload: dict) -> dict:
-    """Project one holding by several methods. Needs numpy and the S&P 500 CSV."""
+    """Project one holding by several methods, using its selected benchmark where applicable."""
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     try:
@@ -306,7 +309,8 @@ def project(payload: dict) -> dict:
     except ImportError as error:  # numpy missing
         raise RuntimeError("Projection needs numpy: pip install numpy") from error
     asset_type = payload.get("asset_type")
-    if not isinstance(asset_type, str) or _projection_type(asset_type).upper() not in ASSET_MODELS:
+    kind = _projection_type(asset_type).upper() if isinstance(asset_type, str) else ""
+    if kind != "COMMODITY" and kind not in ASSET_MODELS:
         raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
     for key in ("amount", "years", "expense_ratio", "advisory_fee", "exit_charge"):
@@ -329,16 +333,27 @@ def project(payload: dict) -> dict:
     n_early = payload.get("early_bad_years", 2)
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (bad_prob, n_early)):
         raise ValueError("bad_year_probability and early_bad_years must be numbers")
-    data_dir = Registry().data_dir
-    months, log_returns, last_date = _sp500_history(data_dir / "S&P_500_Historical_Data.csv")
-    result = project_all_methods(
-        _projection_type(asset_type), float(number("amount", 0)), years, log_returns=log_returns, months=months, last_date=last_date,
-        n_paths=int(number("n_paths", 1000)), inflation=float(inflation), cpi_path=data_dir / CPI_FILE,
-        expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
-        exit_charge=float(number("exit_charge", 0.0)),
-        assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
-        industry=_choice(payload, "industry"), size=_choice(payload, "size"),
-        bad_range=(float(bad_range[0]), float(bad_range[1])), bad_prob=float(bad_prob), n_early_bad=int(n_early))
+    market = Registry()
+    amount = float(number("amount", 0))
+    terms = dict(n_paths=int(number("n_paths", 1000)), inflation=float(inflation),
+                 expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
+                 exit_charge=float(number("exit_charge", 0.0)))
+    if kind == "COMMODITY":
+        from core.commodity_projection import project_commodity
+        result = project_commodity(market, _choice(payload, "commodity"), amount, years, **terms)
+        start_date = month_end(date.fromisoformat(result.sample["end"] + "-01")).isoformat()
+        scenario_note = "Commodity simulations center on the selected benchmark's historical growth."
+    else:
+        data_dir = market.data_dir
+        months, log_returns, last_date = _sp500_history(data_dir / "S&P_500_Historical_Data.csv")
+        start_date = last_date.isoformat()
+        result = project_all_methods(
+            kind, amount, years, log_returns=log_returns, months=months, last_date=last_date,
+            cpi_path=data_dir / CPI_FILE, assumptions=payload.get("assumptions"), ticker=_choice(payload, "ticker"),
+            industry=_choice(payload, "industry"), size=_choice(payload, "size"),
+            bad_range=(float(bad_range[0]), float(bad_range[1])), bad_prob=float(bad_prob), n_early_bad=int(n_early),
+            **terms)
+        scenario_note = "S&P 500 scenarios use price-return observations and the selected model assumptions."
     shown = tuple(sorted({y for y in (5, 10, years) if y <= years}))
     replay = result.results.get("replay_history")
     curves = {name: {basis: {f"p{q}": [round(v, 2) for v in getattr(r, basis)(q).tolist()] for q in (10, 50, 90)}
@@ -348,12 +363,12 @@ def project(payload: dict) -> dict:
     return _clean({
         "asset_type": asset_type.upper(), "amount": result.amount, "years": years, "shown_years": shown,
         "table": result.table(shown), "skipped": result.skipped, "series": curves,
-        "start_date": last_date.isoformat(), "basis": result.basis, "sample": result.sample,
+        "start_date": start_date, "basis": result.basis, "sample": result.sample,
         "replay": None if replay is None else {"worst": replay.extreme("worst"), "best": replay.extreme("best"),
                                                "real_note": replay.real_note},
         "notes": [n for n in notes if not n.startswith("method=")] + [
             "Real simulations use the inflation assumption. Real historical replay uses observed monthly CPI.",
-            "S&P 500 scenarios use price-return observations and the selected model assumptions."],
+            scenario_note],
         "inflation": float(inflation),
     })
 
@@ -472,6 +487,8 @@ def _holdings(raw, where: str) -> list[dict]:
         for key, value in (("ticker", _choice(item, "ticker")), ("industry", _choice(item, "industry")), ("size", _choice(item, "size"))):
             if value:
                 entry[key] = value
+        if entry["asset_type"].upper() == "COMMODITY":
+            entry["commodity"] = _choice(item, "commodity")
         holdings.append(entry)
     return holdings
 
@@ -699,28 +716,42 @@ def project_portfolios(payload: dict) -> dict:
                   if retirement.get("other_retire_income") is not None else 0)
         if spending is not None and current_age <= 90:
             funding_args = (current_age, retirement_age, max(0.0, spending - income))
-    months, log_returns, last_date = _sp500_history()
+    all_holdings = [holding for holdings in portfolios.values() for holding in holdings]
+    commodity_holdings = [holding for holding in all_holdings if holding["asset_type"].upper() == "COMMODITY"]
+    history = {}
+    if len(commodity_holdings) < len(all_holdings):
+        months, log_returns, last_date = _sp500_history()
+        history.update(log_returns=log_returns, months=months, last_date=last_date)
+    if commodity_holdings:
+        from core.asset_projection import commodity_key
+        from core.commodity_projection import monthly_history
+        market = Registry()
+        keys = {commodity_key(held["commodity"]) for held in commodity_holdings}
+        history["commodity_histories"] = {key: monthly_history(market, key.split(":", 1)[1]) for key in sorted(keys)}
     simulation_years = max(years, 91 - funding_args[0]) if funding_args else years
     path_count = int(_number(payload, "n_paths", 2000, 100, 5000))
     run = run_portfolios(portfolios, simulation_years, scenario=scenario, n_paths=path_count,
-                         inflation=inflation, log_returns=log_returns, months=months, last_date=last_date)
+                         inflation=inflation, **history)
 
     def curves(result):
         return {basis: {f"p{q}": [round(v, 2) for v in getattr(result, basis)(q)[:years + 1].tolist()] for q in (10, 50, 90)}
                 for basis in ("nominal", "real")}
 
     return _clean({
-        "years": years, "scenario": scenario, "inflation": inflation, "start_date": last_date.isoformat(),
+        "years": years, "scenario": scenario, "inflation": inflation, "start_date": run.market.start_date,
         "portfolios": [{
             "name": name, "option_id": option_ids[name], "amount": total.amount, "series": curves(total),
             "prob_below_start": total.prob_below_start(years),
             "retirement_funding": total.retirement_funding(*funding_args) if funding_args else None,
             "holdings": [{"asset_type": held["page_type"], "amount": part.amount, "basis": part.basis,
                           "ticker": held.get("ticker"),
+                          **({"commodity": held["commodity"].strip().upper()} if "commodity" in held else {}),
                           "notes": [n for n in part.notes if n.startswith(("own history", "Starts from")) or "Own loadings for" in n]}
                          for part, held in zip(parts, portfolios[name])],
         } for name, (total, parts) in run.results.items()],
         "sample": run.sample, "skipped": run.skipped,
         "notes": ["Price-only and nominal; real values use the inflation shown.",
-                  "Scenarios are not forecasts. Types without a history file use labelled placeholder assumptions."],
+                  "Scenarios are not forecasts. Types without a history file use labelled placeholder assumptions."]
+                 + (["Commodity projections use the price changes and historical growth of each selected benchmark."]
+                    if commodity_holdings else []),
     })

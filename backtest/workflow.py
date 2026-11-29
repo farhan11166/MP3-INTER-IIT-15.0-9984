@@ -82,12 +82,14 @@ def historical_replay(market: Registry, asset: AssetRequest, start: date | None 
     if any(point.get("evidence", {}).get("method") == "retrospective_first_holdings"
            for row in results for point in row.get("path", [])):
         notes.append("The retrospective backcast uses later-disclosed holdings for earlier months. Published annual returns provide an observed year-end comparison when available.")
-    if any(row.get("frequency") == "monthly" for row in results):
+    if any(row.get("frequency") == "monthly" and row["asset"]["kind"] != "COMMODITY" for row in results):
         notes.append("Monthly risk measures use month-end observations and can miss declines within a month.")
     if any(row.get("frequency") == "annual" for row in results):
         notes.append("Annual replay uses published calendar-year returns. Risk measures use year-end balances and can miss declines within the year.")
-    if any(row.get("return_basis") == "price_return" for row in results):
+    if any(row.get("return_basis") == "price_return" and row["asset"]["kind"] == "SP500_INDEX" for row in results):
         notes.append("The S&P 500 price index excludes dividends.")
+    if any(row["status"] == "ok" and row["asset"]["kind"] == "COMMODITY" for row in results):
+        notes.append("Commodity observations are monthly averages. Risk metrics cannot capture intramonth moves.")
     if any(row["status"] == "ok" and row["asset"]["mode"] == "industry_proxy" for row in results):
         notes.append("The ticker path uses the observed industry portfolio as a proxy for the stock.")
     comparison_status, spread = None, None

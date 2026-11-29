@@ -63,7 +63,7 @@
     { key: 'an', name: 'Annuities', types: ['FIXED_ANNUITY', 'VARIABLE_ANNUITY', 'INDEXED_ANNUITY'] },
     { key: 'cs', name: 'Cash & CDs', types: ['MONEY_MARKET', 'CD'] },
     { key: 're', name: 'Real estate', types: ['REIT', 'REAL_ESTATE'] },
-    { key: 'al', name: 'Alternatives', types: ['CRYPTO', 'GOLD_COMMODITIES'] },
+    { key: 'al', name: 'Alternatives', types: ['CRYPTO', 'GOLD_COMMODITIES', 'COMMODITY'] },
     { key: 'ot', name: 'Other', types: ['OTHER', ''] }
   ];
   const familyOf = type => (FAMILIES.find(family => family.types.includes(type)) || FAMILIES[FAMILIES.length - 1]).key;
@@ -78,7 +78,12 @@
     return text.replace(/\s*\(no history source yet\)$/, '');
   };
   // ticker only counts where the type takes one (app.js hides and clears it for the others)
-  const tickerOf = row => { const node = field(row, 'ticker'); const label = node && node.closest('label'); return node && !(label && label.hidden) ? node.value.trim().toUpperCase() : ''; };
+  const tickerOf = row => {
+    if (value(row, 'asset_class') === 'COMMODITY') return value(row, 'commodity');
+    const node = field(row, 'ticker');
+    const label = node && node.closest('label');
+    return node && !(label && label.hidden) ? node.value.trim().toUpperCase() : '';
+  };
 
   function readCurrent() {
     const rows = Array.from(holdings.children).map(row => ({
@@ -560,6 +565,7 @@
     verdict.append(burst);
     setTimeout(() => burst.remove(), 1100);
   }
+
   const printButton = $('printReport');
   if (printButton) printButton.addEventListener('click', () => { try { window.print(); } catch (error) { /* printing blocked by the host */ } });
 

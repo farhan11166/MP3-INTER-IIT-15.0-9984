@@ -262,7 +262,8 @@ def load_histories(holdings: Sequence[Holding], market: Registry, start: date, e
                 found[asset] = market.history(replace(asset, kind="SP500_TR"), start, end, frequency)
             except HistoryUnavailable:
                 pass  # no total-return substitute: the check below reports the mismatch
-    strict = [series.return_basis for asset, series in found.items() if asset.kind not in PRICE_ONLY_ALLOWED]
+    strict = [series.return_basis for asset, series in found.items()
+              if asset.kind not in (*PRICE_ONLY_ALLOWED, "COMMODITY")]
     if not issues and len(set(strict)) > 1:
         issues.extend({"asset": asset, "code": "different_return_basis",
                        "message": "Portfolio analysis needs a shared return basis. "
@@ -486,6 +487,9 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     sale = Position("sale", old.value, 0 if full_trade else new.value,
                     old.cost_basis, old.exit_charge, slip_rate,
                     old.wrapper == TAXABLE and sleeve.action not in {"SEC_1035_EXCHANGE", "ROTH_CONVERSION"})
+    if old.asset_class == "COMMODITY" and sale.taxable and sale.before > sale.after:
+        unpriced.append(f"{old.ticker} sale tax depends on the product used to hold the benchmark exposure.")
+        sale = replace(sale, taxable=False)
     if old.asset_class in (*STOCK_CLASSES, "MUTUAL_FUND", "ETF") and sale.taxable and sale.before > sale.after:
         missing_tax = None
         if old.cost_basis is None:
@@ -578,7 +582,7 @@ def backtest_holding(holding: Holding, market: Registry, start: date, end: date)
     performance = window_performance(dates, values, series.periods_per_year)
     real = real_backtest(dates, {"holding": values}, load_monthly_cpi(market.data_dir / CPI_FILE),
                          periods_per_year=series.periods_per_year)
-    return {
+    result = {
         "start": dates[0], "end": dates[-1], "frequency": series.frequency,
         "source": series.source, "return_basis": series.return_basis,
         "starting_value": holding.value, "ending_value": performance["ending_value"],
@@ -588,6 +592,19 @@ def backtest_holding(holding: Holding, market: Registry, start: date, end: date)
                  "end": real["dates"][-1] if real["dates"] else None,
                  "metrics": real["metrics"].get("holding"), "note": real["note"]},
     }
+    if holding.asset_class == "COMMODITY":
+        windows = {}
+        for years in HORIZONS:
+            first = shift_month_end(dates[-1], -12 * years)
+            offset = bisect_left(dates, first)
+            if dates[offset] != first:
+                windows[f"{years}yr"] = {"unavailable": f"Less than {years}Y of available history."}
+                continue
+            path = [holding.value * growth for growth in _net_growth(holding, levels, dates[offset:])]
+            windows[f"{years}yr"] = {"start": first, "end": dates[-1],
+                                     **window_performance(dates[offset:], path, series.periods_per_year)}
+        result["windows"] = windows
+    return result
 
 
 def _fund(
@@ -865,6 +882,8 @@ def _run_backtest_window(
         reason = "approved"
         if s.action == RETAIN:
             reason = "retain_as_is"
+        elif any(h.value and h.asset_class == "COMMODITY" for h in (old, new)):
+            reason = "commodity_benchmark_history"
         elif cost.unpriced_costs:
             reason = "unpriced_transition_costs"
         elif s.current.guaranteed and not (s.proposed.guaranteed and s.proposed.value > 0):
@@ -927,8 +946,10 @@ def _run_backtest_window(
     real = real_backtest(dates, {key: portfolio.values for key, portfolio in portfolios.items()}, cpi,
                          periods_per_year=periods_per_year,
                          starting_capital=keep.values[0])
-    return Backtest(dates, portfolios, decisions, periods_per_year,
-                    next(iter(histories.values())).return_basis, real)
+    basis = next(iter(histories.values())).return_basis
+    if any(asset.kind == "COMMODITY" for asset in histories) and len({s.return_basis for s in histories.values()}) > 1:
+        basis = "mixed_price_and_total_return"
+    return Backtest(dates, portfolios, decisions, periods_per_year, basis, real)
 
 
 def _contains_fund_proxy(history: HistoricalSeries, dates: Sequence[date]) -> bool:

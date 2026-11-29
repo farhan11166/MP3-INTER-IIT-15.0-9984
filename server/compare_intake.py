@@ -40,6 +40,8 @@ SWITCH_AT, KEEP_AT = 0.65, 0.35  # share of simulations in which the option ends
 
 
 def _type(code: str, where: str) -> tuple[str, float]:
+    if code == "COMMODITY":
+        raise ValueError(f"{where}: commodity benchmarks are available for historical backtesting only.")
     if code not in ASSET_MAP:
         raise ValueError(f"{where}: no after-tax projection for asset class {code!r}")
     return ASSET_MAP[code]

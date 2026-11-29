@@ -1,5 +1,18 @@
 # investing_data
 
+## Monthly commodity benchmarks
+
+Run `python -m investing_data.download_commodities` to save the World Bank Pink Sheet's monthly commodity prices to
+`data/commodities/monthly_prices.csv`. To import a workbook you already have, pass `--workbook <path-to-xlsx>`.
+Each row contains the observation month (labelled with its last calendar day), commodity code, price and source
+unit. The observations are monthly averages. Missing values are omitted. Use the dates to check for gaps before
+calculating monthly returns. These benchmarks measure commodity prices. Fund returns and futures strategy
+returns require their own histories.
+
+In the dashboard, choose **Commodity benchmark** under Current investments or Proposed investments, then use the
+**Commodity** dropdown. The individual backtest shows 1Y, 3Y, 5Y, 10Y and Max where available. The portfolio chart
+uses shared coverage within the run dates. Commodity benchmarks are historical only.
+
 Stock and crypto price data from investing.com, held in RAM (nothing is written to disk).
 This is a standalone copy of the fetcher from the Stocktry project; it does not import from that repo.
 
