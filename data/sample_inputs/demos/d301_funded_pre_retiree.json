@@ -1,0 +1,99 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "D301",
+    "persona_name": "Funded pre-retiree, high advisory fee",
+    "current_age": 58,
+    "retirement_age": 62,
+    "eval_ages": [
+      62,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 4,
+    "state_code": "FL",
+    "filing_status": "MFJ",
+    "current_earned_income": 140000,
+    "other_retire_income": 20000,
+    "annual_income_need": 80000,
+    "min_liquidity_buffer": 60000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Well funded: $1.4M against a $60,000 gap before Social Security, so the money lasts and options can be told apart. The advisor charges 1.00% on the S&P 500 sleeve.",
+    "social_security_income": 36000,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "current_market_value": 900000,
+      "cost_basis": 500000,
+      "advisory_fee": 0.01
+    },
+    {
+      "holding_id": "h2",
+      "asset_class": "TREASURY",
+      "current_market_value": 350000
+    },
+    {
+      "holding_id": "h3",
+      "asset_class": "MONEY_MARKET",
+      "current_market_value": 150000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Negotiate the advisory fee down to 0.25%",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 900000,
+          "advisory_fee": 0.0025
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "TREASURY",
+          "proposed_value": 350000
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "MONEY_MARKET",
+          "proposed_value": 150000
+        }
+      ]
+    },
+    {
+      "option_id": "pi2",
+      "option_name": "Move $200,000 of the S&P 500 sleeve into Treasuries",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 700000
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "TREASURY",
+          "proposed_value": 550000
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "MONEY_MARKET",
+          "proposed_value": 150000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

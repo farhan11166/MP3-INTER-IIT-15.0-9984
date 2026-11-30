@@ -1,0 +1,121 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "D302",
+    "persona_name": "Retired, fixed annuity past most of its surrender schedule",
+    "current_age": 67,
+    "retirement_age": 65,
+    "eval_ages": [
+      65,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 4,
+    "state_code": "PA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 0,
+    "other_retire_income": 0,
+    "annual_income_need": 60000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Retired and funded: $850,000 against a $28,000 gap after Social Security. The annuity is in contract year 7 (a 1% surrender charge).",
+    "social_security_income": 32000,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "current_market_value": 450000,
+      "cost_basis": 250000,
+      "advisory_fee": 0.008
+    },
+    {
+      "holding_id": "h2",
+      "asset_class": "FIXED_ANNUITY",
+      "current_market_value": 250000,
+      "cost_basis": 180000,
+      "fixed_rate": 0.03,
+      "annuity_issue_date": "2020-06-30",
+      "annuity_wrapper": "non_qualified",
+      "contract_status": "accumulation",
+      "annuity_term_years": 20,
+      "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+      "free_withdrawal_pct": 0.1,
+      "payout_rate": 0.03,
+      "payout_frequency": "quarterly",
+      "payout_start_date": "2044-06-30"
+    },
+    {
+      "holding_id": "h3",
+      "asset_class": "TREASURY",
+      "current_market_value": 150000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Negotiate the advisory fee down to 0.30%",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 450000,
+          "advisory_fee": 0.003
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "FIXED_ANNUITY",
+          "proposed_value": 250000,
+          "fixed_rate": 0.03,
+          "annuity_issue_date": "2020-06-30",
+          "annuity_wrapper": "non_qualified",
+          "contract_status": "accumulation",
+          "annuity_term_years": 20,
+          "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+          "free_withdrawal_pct": 0.1,
+          "payout_rate": 0.03,
+          "payout_frequency": "quarterly",
+          "payout_start_date": "2044-06-30"
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "TREASURY",
+          "proposed_value": 150000
+        }
+      ]
+    },
+    {
+      "option_id": "pi2",
+      "option_name": "Surrender the annuity into Treasuries",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 450000
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "TREASURY",
+          "proposed_value": 250000,
+          "transition_action": "LIQUIDATE_AND_REBUY"
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "TREASURY",
+          "proposed_value": 150000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

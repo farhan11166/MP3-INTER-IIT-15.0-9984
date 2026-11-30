@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "D304",
+    "persona_name": "Underfunded on purpose: the money runs out",
+    "current_age": 62,
+    "retirement_age": 65,
+    "eval_ages": [
+      65,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "TX",
+    "filing_status": "SINGLE",
+    "current_earned_income": 95000,
+    "other_retire_income": 18000,
+    "annual_income_need": 48000,
+    "min_liquidity_buffer": 30000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Deliberately underfunded: $200,000 against a $30,000 yearly gap (a 15% draw). Shows what the tool says when the money runs out in most runs, so every score is capped."
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "current_market_value": 120000,
+      "cost_basis": 70000,
+      "advisory_fee": 0.01
+    },
+    {
+      "holding_id": "h2",
+      "asset_class": "TREASURY",
+      "current_market_value": 80000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Negotiate the advisory fee down to 0.25%",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 120000,
+          "advisory_fee": 0.0025
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "TREASURY",
+          "proposed_value": 80000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

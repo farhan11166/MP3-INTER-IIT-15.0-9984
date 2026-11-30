@@ -1,0 +1,107 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "D303",
+    "persona_name": "Retired at 57, annuity gain taxed with the 10% early penalty",
+    "current_age": 57,
+    "retirement_age": 57,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "CA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 0,
+    "other_retire_income": 0,
+    "annual_income_need": 50000,
+    "min_liquidity_buffer": 40000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Retired before 59 1/2: surrendering the annuity pays income tax on its gain and the 10% early-withdrawal penalty. Social Security starts at 67.",
+    "social_security_income": 30000,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "current_market_value": 600000,
+      "cost_basis": 350000,
+      "advisory_fee": 0.0075
+    },
+    {
+      "holding_id": "h2",
+      "asset_class": "FIXED_ANNUITY",
+      "current_market_value": 300000,
+      "cost_basis": 200000,
+      "fixed_rate": 0.03,
+      "annuity_issue_date": "2019-06-30",
+      "annuity_wrapper": "non_qualified",
+      "contract_status": "accumulation",
+      "annuity_term_years": 20,
+      "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+      "free_withdrawal_pct": 0.1,
+      "payout_rate": 0.03,
+      "payout_frequency": "quarterly",
+      "payout_start_date": "2044-06-30"
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Move the annuity into the S&P 500",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 600000
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 300000,
+          "transition_action": "LIQUIDATE_AND_REBUY"
+        }
+      ]
+    },
+    {
+      "option_id": "pi2",
+      "option_name": "Negotiate the advisory fee down to 0.25%",
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "proposed_value": 600000,
+          "advisory_fee": 0.0025
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "FIXED_ANNUITY",
+          "proposed_value": 300000,
+          "fixed_rate": 0.03,
+          "annuity_issue_date": "2019-06-30",
+          "annuity_wrapper": "non_qualified",
+          "contract_status": "accumulation",
+          "annuity_term_years": 20,
+          "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+          "free_withdrawal_pct": 0.1,
+          "payout_rate": 0.03,
+          "payout_frequency": "quarterly",
+          "payout_start_date": "2044-06-30"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}
