@@ -66,6 +66,7 @@ class DayOne:
     conversion_income: float = 0.0
     taxes: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
+    items: list = field(default_factory=list)  # one line per sale, purchase and account move (see day1_items)
 
     @property
     def total_charges(self) -> float:
@@ -132,9 +133,15 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
         if p.kind == "INCOME_ANNUITY":
             raise ValueError(f"{p.spec['id']}: an annuitized income annuity cannot be sold; keep it in the PI")
         pool, basis_before = p.pool, p.basis
+        value_sold = p.value
         proceeds, taxable, charge = take(p, p.value, age, gross, inside_pool=True)
         day1.exit_and_surrender += charge
         day1.taxable_items += taxable
+        if not gross:
+            day1.items.append({"step": "sell", "holding": p.spec["id"], "name": p.spec["name"], "account": pool,
+                               "amount": value_sold, "charge": charge,
+                               "gain": taxable.ltcg + taxable.collectibles + taxable.ordinary,
+                               "_cg": max(0.0, taxable.ltcg + taxable.collectibles + taxable.ordinary)})
         cash[pool] += proceeds
         basis[pool] += proceeds if pool == "TAXABLE" else basis_before
     # Pay for the purchases, scaled down per pool if costs left less money than requested.
@@ -155,6 +162,9 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
         new_basis = move(source, dest, paid, carried, age, gross, day1, spec["id"])
         fee = 0.0 if gross else min(paid, paid * spec["purchase_fee_pct"] + spec["transaction_fee"])
         day1.purchase_fees += fee
+        if not gross:
+            day1.items.append({"step": "buy", "holding": spec["id"], "name": spec["name"], "account": dest,
+                               "amount": paid, "charge": fee, "gain": 0.0})
         positions.append(new_position(spec, paid - fee, new_basis if dest != "TAXABLE" else paid))
     # Money left over stays in its account as cash; leftover contract money is surrendered to cash.
     for pool, left in cash.items():
@@ -194,6 +204,10 @@ def move(source: str, dest: str, amount: float, basis: float, age: int, gross: b
         items.ordinary = items.nii = gain
         items.penalty_base = gain if early else 0.0
     day1.taxable_items += items
+    conversion = (source, dest) == ("TRAD_IRA", "ROTH_IRA")
+    day1.items.append({"step": "roth_conversion" if conversion else "move", "holding": label, "name": "",
+                       "account": f"{source} -> {dest}", "amount": amount, "charge": 0.0, "gain": items.ordinary,
+                       "_conv": amount if conversion else 0.0, "_dist": 0.0 if conversion else items.ordinary})
     return amount
 
 def day_one_taxes(income: Income, day1: DayOne, ctx: TaxContext) -> dict:
@@ -209,6 +223,27 @@ def day_one_taxes(income: Income, day1: DayOne, ctx: TaxContext) -> dict:
     penalty = EARLY_PENALTY * rest.penalty_base
     return {"capital_gains_tax": step1, "roth_conversion_tax": step2, "distribution_tax": step3 - penalty,
             "early_withdrawal_penalty": penalty, "total": step1 + step2 + step3}
+
+def day1_items(day1: DayOne) -> None:
+    """Give each day-1 line its share of the day-1 tax and its total cost.
+
+    Tax is worked out on the whole year, so it is split: capital gains tax over the sales by their positive gain,
+    Roth conversion tax over the conversions by amount, distribution tax and penalty over the other account moves
+    by their taxable income."""
+    pots = {"_cg": day1.taxes.get("capital_gains_tax", 0.0), "_conv": day1.taxes.get("roth_conversion_tax", 0.0),
+            "_dist": day1.taxes.get("distribution_tax", 0.0) + day1.taxes.get("early_withdrawal_penalty", 0.0)}
+    weights = {k: sum(i.get(k, 0.0) for i in day1.items) for k in pots}
+    for item in day1.items:
+        item["tax"] = sum(pots[k] * item.get(k, 0.0) / weights[k] for k in pots if weights[k] > 0)
+        item["total"] = item["charge"] + item["tax"]
+        for k in pots:
+            item.pop(k, None)
+    # tax no line explains (for example a capital loss that cancels other income) goes on its own line
+    left = day1.taxes.get("total", 0.0) - sum(i["tax"] for i in day1.items)
+    if abs(left) > 0.005:
+        day1.items.append({"step": "other_tax", "holding": "", "name": "Day-1 tax not tied to one holding",
+                           "account": "", "amount": 0.0, "charge": 0.0, "gain": 0.0, "tax": left, "total": left})
+    day1.items = [i for i in day1.items if i["step"] != "move" or i["total"] or i["gain"]] if day1.items else []
 
 # ---------- Year by year ----------
 
@@ -334,6 +369,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
             returns_net.append((net_gain - tax_drag) / start_value)
         if t == 0 and ctx is not None:
             day1.taxes = day_one_taxes(income, day1, ctx)
+            day1_items(day1)
             cum["fees_and_charges"] += day1.total_charges
         for p in positions:
             p.years_held += 1
@@ -457,7 +493,7 @@ def run(client: dict, current_portfolio: list[dict], proposed_portfolio: list[di
             block["strategies"][label] = {
                 "day1_charges": {"exit_and_surrender": day1.exit_and_surrender, "purchase_fees": day1.purchase_fees,
                                  **{f"tax_{k}" if k != "total" else "tax_total": v for k, v in day1.taxes.items()},
-                                 "total": day1.total_charges + day1.taxes.get("total", 0.0)},
+                                 "total": day1.total_charges + day1.taxes.get("total", 0.0), "items": day1.items},
                 "notes": day1.notes, "ages": ages, "yearly": net["yearly"],
                 "first_shortfall_age": net["first_shortfall_age"],
             }

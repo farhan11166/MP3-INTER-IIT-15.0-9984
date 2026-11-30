@@ -862,6 +862,9 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
 .cmp-table td { color: var(--text-2); }
 .cmp-table td:nth-child(2) { font-weight: 600; color: var(--text); }
 .cmp-table :is(th, td):nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day1-costs { margin-top: 22px; }
+.day1-costs .result-wrap { margin: 0 0 12px; overflow-x: auto; }
+.day1-costs .score-details .result-wrap { margin: 0; }
 .compare-card ul { margin: 14px 0 0; padding-left: 18px; display: grid; gap: 6px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
 
 .score-card .result-wrap { margin: 0 0 14px; }

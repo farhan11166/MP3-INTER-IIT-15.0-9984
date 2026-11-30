@@ -1197,6 +1197,60 @@ const VERDICT_CLASS = { 'Switch': 'switch', 'Keep': 'keep', "Can't tell yet": 'u
 const percent = value => value === null || value === undefined ? '—' : Math.round(value * 100) + '%';
 
 // After-tax comparison of every proposal with the current portfolio: a verdict on top of the ranking.
+// Day 1: what moving from the current portfolio to each option costs on the first day (projections/new engine).
+const DAY1_PARTS = [['exit_and_surrender', 'Exit & surrender'], ['purchase_fees', 'Purchase fees'],
+  ['tax_capital_gains_tax', 'Capital gains tax'], ['tax_roth_conversion_tax', 'Roth conversion tax'],
+  ['tax_distribution_tax', 'Distribution tax'], ['tax_early_withdrawal_penalty', 'Early-withdrawal penalty']];
+const DAY1_STEPS = { sell: 'Sell', buy: 'Buy', roth_conversion: 'Roth conversion', move: 'Move between accounts', other_tax: 'Other tax' };
+const accountLabel = text => String(text || '').toLowerCase().replace(/_/g, ' ');
+
+function renderDayOneCosts(comparison, payload, scenario) {
+  const wrap = document.createElement('div');
+  wrap.className = 'day1-costs';
+  wrap.append(textBlock('h4', 'score-sub', 'Day 1 cost of switching (' + scenario + ' scenario)'));
+  const startValue = (payload?.current_holdings || []).reduce((sum, h) => sum + (Number(h.current_market_value) || 0), 0);
+  const blockFor = name => (comparison.plain[name]?.scenarios || []).find(block => block.name === scenario);
+  const first = blockFor(comparison.options[0]);
+  const rows = [];
+  if (first) rows.push({ name: 'Current portfolio (no change)', charges: first.strategies.CI.day1_charges, notes: [] });
+  comparison.options.forEach(name => {
+    const block = blockFor(name);
+    if (block) rows.push({ name, charges: block.strategies.PI.day1_charges, notes: block.strategies.PI.notes || [] });
+  });
+  if (!rows.length) {
+    wrap.append(textBlock('p', 'result-note', 'No Day 1 costs were returned for this scenario.'));
+    return wrap;
+  }
+  wrap.append(makeTable(['Option', ...DAY1_PARTS.map(([, label]) => label), 'Total', 'Share of portfolio'],
+    rows.map(({ name, charges }) => ({
+      cells: [name, ...DAY1_PARTS.map(([key]) => money(charges[key] || 0)), money(charges.total),
+        startValue ? (100 * charges.total / startValue).toFixed(1) + '%' : '—']
+    }))));
+  rows.slice(1).forEach(({ name, charges, notes }) => {
+    const items = charges.items || [];
+    const details = document.createElement('details');
+    details.className = 'score-details';
+    details.append(textBlock('summary', '', name + ': every Day 1 cost, ' + money(charges.total) + ' in total'));
+    if (items.length) {
+      details.append(makeTable(['Step', 'Account', 'Amount moved', 'Taxable gain / income', 'Fee or charge', 'Share of tax', 'Cost'],
+        items.map(item => ({
+          cells: [[DAY1_STEPS[item.step] || item.step, [item.holding, item.name].filter(Boolean).join(' · ')],
+            accountLabel(item.account), money(item.amount), money(item.gain), money(item.charge), money(item.tax), money(item.total)],
+          picked: item.total > 0.5
+        }))));
+    } else {
+      details.append(textBlock('p', 'result-note', 'Nothing is sold or moved, so there is no Day 1 cost.'));
+    }
+    const list = document.createElement('ul');
+    notes.forEach(text => list.append(textBlock('li', '', text)));
+    if (notes.length) details.append(list);
+    wrap.append(details);
+  });
+  wrap.append(textBlock('p', 'result-note', 'Tax is worked out on the whole first year and then shared out: capital gains tax over the sales by gain, '
+    + 'Roth conversion tax over the conversions, and distribution tax and penalty over the other account moves. Highlighted rows are the ones that cost money.'));
+  return wrap;
+}
+
 function renderComparison(comparison, payload) {
   // the simulation runs to the oldest evaluation age, and at least to 90 (projections/new/scenarios.py)
   const endAge = Math.max(90, ...((payload && payload.client.eval_ages) || []));
@@ -1243,7 +1297,7 @@ function renderComparison(comparison, payload) {
       });
       if (verdict) notes.append(textBlock('li', '', row.name + ': ' + verdict.reasons.join(' ')));
     });
-    detail.replaceChildren(table, notes);
+    detail.replaceChildren(table, notes, renderDayOneCosts(comparison, payload, scenario));
   };
   select.addEventListener('change', draw);
   draw();
