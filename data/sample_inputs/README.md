@@ -11,6 +11,10 @@ These fictional personas use the same schema as the dashboard's portfolio input.
 | `p105_cautious_partial_sale.json` | Reducing the benchmark allocation by half |
 | `all_personas.json` | The five benchmark personas in one file |
 | `with_cost_details_example.json` | Applying a modeled basis, exit charge and advisory fees to the benchmark exposures |
+| `demos/d301_funded_pre_retiree.json` | Well funded ($1.4M, a $60,000 gap before Social Security); an advisory-fee cut and a move into Treasuries |
+| `demos/d302_retired_with_annuity.json` | Retired and funded; a fixed annuity in contract year 7, surrendered into Treasuries |
+| `demos/d303_early_retiree_annuity_penalty.json` | Retired at 57; moving the annuity pays income tax plus the 10% early-withdrawal penalty |
+| `demos/d304_underfunded_on_purpose.json` | $200,000 against a $30,000 yearly gap, so the money runs out in most runs and the score warns |
 | `equity_proxy.json` | $10,000 in the Software versus Chips industry proxies, mapped from MSFT and NVDA |
 
 Run the benchmark inputs with the existing S&P 500 price series. Install the supplied French and ticker files in [data/equity](../equity/README.md) for the equity proxy example.
@@ -21,3 +25,5 @@ python -m backtest data/sample_inputs/equity_proxy.json --start 2024-12-31 --end
 ```
 
 The dashboard can import individual persona files. The backend also accepts a single persona as the body of `POST /api/analyze`. The equity example uses monthly industry total returns. The S&P 500 examples use price returns.
+
+The five `p10x` benchmark personas are left as they are. Several of them draw more than the portfolio can sustain, so their headline score is capped at 40 (the card shows the score before the cap and a warning). The `demos/d30x` files are funded so that scores spread out, plus one that is underfunded on purpose.

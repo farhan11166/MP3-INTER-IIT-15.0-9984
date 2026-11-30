@@ -25,3 +25,8 @@ WITHDRAWAL_RATE = 0.04                         # income the portfolio can pay ea
 LIQUIDITY_FULL = 0.5                           # a margin of +50% over the need earns all liquidity points
 FAIL_CAP_BELOW, FAIL_CAP = 0.5, 40             # lasting less than half the time caps the score at 40
 BATCHES = 5                                    # draws are split in this many groups to show how steady the score is
+
+# Reading a holding score: the rating, and which parts count as a strength or a weakness
+RATING_STRONG, RATING_WEAK = 70, 50              # a holding scoring at least / under these is Strong / Weak, otherwise Fair
+STRENGTH_AT, WEAKNESS_AT = 0.75, 0.35            # a part earning at least / at most this share of its points
+HIGHLIGHTS_SHOWN = 3                             # strengths and weaknesses listed for one holding

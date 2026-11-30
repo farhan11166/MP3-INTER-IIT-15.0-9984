@@ -259,3 +259,39 @@ def test_edge_cases_old_client_missing_holdings_and_zero_need():
             score({**body, "proposed_options": bad})
     # n_draws that is not a multiple of the batch count still splits cleanly
     assert score({**body, "n_draws": 7})["draws"] == 7
+
+
+def test_each_holding_gets_a_rating_and_the_parts_that_carried_or_sank_it():
+    from scoring.asset_score import assess
+    good = assess({"return": 25, "volatility": 12, "drawdown": 11, "cost": 14, "access": 15, "transition": 8, "concentration": 10}, 95)
+    assert good["rating"] == "Strong" and good["weaknesses"] == [] and len(good["strengths"]) == C.HIGHLIGHTS_SHOWN
+    bad = assess({"return": 2, "volatility": 1, "drawdown": 0, "cost": 0, "access": 0, "transition": 0, "concentration": 10}, 13)
+    assert bad["rating"] == "Weak" and bad["strengths"][0]["part"] == "concentration"
+    assert [w["points"] / w["of"] for w in bad["weaknesses"]] == sorted(w["points"] / w["of"] for w in bad["weaknesses"])
+    expensive = holding(asset_type="VARIABLE_ANNUITY", contract_fee=0.015, expense_ratio=0.005,
+                        surrender_schedule=[0.07, 0.06, 0.05, 0.04, 0.03, 0.02, 0.01], contract_year=1)
+    row = score_asset(expensive, "EQUITY", 0.055, share=0.15)
+    assert row["rating"] == "Weak" and {"cost", "access"} <= {w["part"] for w in row["weaknesses"]}
+    cheap = score_asset(holding(asset_type="ETF", name="SP500_INDEX", expense_ratio=0.0003, income_yield=0.013), "EQUITY", 0.055, share=0.15)
+    assert cheap["rating"] == "Strong" and "access" in {s["part"] for s in cheap["strengths"]}
+
+
+def test_new_purchases_are_marked_so_a_pi_s_kept_and_bought_holdings_can_be_told_apart():
+    out = score({"client": SAMPLE["client"], "current_portfolio": SAMPLE["current_portfolio"],
+                 "proposed_options": [{"name": "PI", "holdings": SAMPLE["proposed_portfolio"]}],
+                 "scenario": SAMPLE["scenarios"][1], "n_draws": 10})
+    assert not any(a["new_purchase"] for a in out["current"]["assets"])
+    assert any(a["new_purchase"] for a in out["options"]["PI"]["assets"])
+
+
+def test_options_can_be_told_apart_when_the_money_runs_out_in_every_one():
+    out = score({"client": {**SAMPLE["client"], "annual_income_need": 80000}, "current_portfolio": SAMPLE["current_portfolio"],
+                 "proposed_options": [{"name": "PI", "holdings": SAMPLE["proposed_portfolio"]}],
+                 "scenario": SAMPLE["scenarios"][1], "n_draws": 20})
+    ci, pi = out["current"], out["options"]["PI"]
+    assert ci["capped"] and pi["capped"] and ci["score"] == pi["score"] == C.FAIL_CAP   # the headline hides the difference...
+    assert pi["points_above_current"] == 0 and pi["points_above_current_before_cap"] != 0   # ...the score before the cap does not
+    assert pi["points_above_current_before_cap"] == pytest.approx(pi["uncapped_score"] - ci["uncapped_score"])
+    low, high = pi["score_range_before_cap"]
+    assert low <= pi["uncapped_score"] <= high
+    assert 0 <= pi["batches_better_than_current"] <= pi["batches"]

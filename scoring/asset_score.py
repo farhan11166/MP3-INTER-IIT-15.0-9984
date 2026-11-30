@@ -77,6 +77,21 @@ def transition(spec: dict, charge: float, rates: dict | None = None) -> tuple[fl
     return charge + gain_share(spec) * rate, "cost to sell (charges and tax on the gain)"
 
 
+def assess(parts: dict, total: float) -> dict:
+    """Rating and the parts that carried or sank the score: {"rating", "strengths", "weaknesses"}. Each part is
+    {"part", "points", "of"}, ordered best first (strengths) and worst first (weaknesses)."""
+    half = C.RISK_POINTS / 2
+    top = {"return": C.RETURN_POINTS, "volatility": half, "drawdown": half, "cost": C.COST_POINTS,
+           "access": C.ACCESS_POINTS, "transition": C.TRANSITION_POINTS, "concentration": C.CONCENTRATION_POINTS}
+    share = {k: parts[k] / top[k] for k in top}
+    pick = lambda keys: [{"part": k, "points": parts[k], "of": top[k]} for k in keys[:C.HIGHLIGHTS_SHOWN]]  # noqa: E731
+    order = sorted(share, key=lambda k: -share[k])
+    rating = "Strong" if total >= C.RATING_STRONG else "Weak" if total < C.RATING_WEAK else "Fair"
+    return {"rating": rating,
+            "strengths": pick([k for k in order if share[k] >= C.STRENGTH_AT]),
+            "weaknesses": pick([k for k in reversed(order) if share[k] <= C.WEAKNESS_AT])}
+
+
 def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0, annual_need: float = 0.0,
                 rates: dict | None = None) -> dict:
     """`spec` is a normalised holding, `rate` the scenario's yearly rate for it (used when it has no history),
@@ -107,6 +122,8 @@ def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0
     liquid = 0.0 if spec["asset_type"] in ("INCOME_ANNUITY", "TERM_LIFE") else value
     return {"id": spec["id"], "name": spec["name"] or spec["asset_type"], "asset_type": spec["asset_type"],
             "account": spec["account"], "value": value, "weight": share, "score": total, "points": parts,
+            "new_purchase": bool(spec.get("_new")),
+            **assess(parts, total),
             "points_contributed": share * total,
             "dollars": {"yearly_cost": value * cost, "yearly_tax_drag": value * (drag - cost),
                         "cost_to_leave_or_enter": value * leave, "yearly_income": value * income},

@@ -1324,14 +1324,60 @@ const WHY_MEMOS = [
   ['memo_extra_tax_paid', 'Extra tax paid']];
 const oneDecimal = value => (value === null || value === undefined ? '—' : value.toFixed(1));
 
-function holdingScoreTable(assets) {
-  return makeTable(['Holding', 'Amount', 'Share', 'Score', ...SCORE_PARTS.map(([, label, max]) => label + ' /' + max), 'Cost to leave / enter', 'Data'],
-    assets.map(a => ({
-      cells: [[a.name, a.account.toLowerCase().replace('_', ' ')], money(a.value), percent(a.weight), oneDecimal(a.score),
-        ...SCORE_PARTS.map(([key]) => oneDecimal(a.points[key])),
-        [percent(a.measures.transition_cost), money(a.dollars.cost_to_leave_or_enter)],
-        a.measured ? 'own history' : 'assumed']
-    })));
+// What each part of a holding's score is, and the measured value behind it (for "did well on / did badly on").
+const PART_FACTS = {
+  return: ['Return', a => percent1(a.measures.net_return) + ' a year after costs'],
+  volatility: ['Volatility', a => percent1(a.measures.volatility) + ' a year'],
+  drawdown: ['Worst fall', a => percent1(a.measures.worst_drawdown)],
+  cost: ['Cost and tax', a => percent2(a.measures.yearly_cost_and_tax_drag) + ' a year'],
+  access: ['Access', a => a.measures.lock_up_years_left > 0 ? Math.round(a.measures.lock_up_years_left) + ' years locked' : 'no lock-up'],
+  transition: ['Cost to leave or enter', a => percent1(a.measures.transition_cost) + ' of its value'],
+  concentration: ['Concentration', a => a.measures.diversified_pool ? 'diversified fund' : percent1(a.measures.share_of_portfolio) + ' of the portfolio']
+};
+const percent1 = value => (value * 100).toFixed(1) + '%';
+const percent2 = value => (value * 100).toFixed(2) + '%';
+const describeParts = (a, parts) => parts.length
+  ? parts.map(p => PART_FACTS[p.part][0] + ' ' + oneDecimal(p.points) + '/' + p.of + ' (' + PART_FACTS[p.part][1](a) + ')').join('; ')
+  : '—';
+
+// One drop-down box per holding: its rating, what it did well and badly on, and every measured parameter with its points.
+function assetDropdown(a) {
+  const box = document.createElement('details');
+  box.className = 'asset-details';
+  const head = document.createElement('summary');
+  head.append(textBlock('span', 'asset-name', a.name), textBlock('span', 'asset-meta', (a.new_purchase ? 'new purchase · ' : '') + a.account.toLowerCase().replace('_', ' ') + ' · ' + money(a.value) + ' · ' + percent(a.weight)),
+    textBlock('span', 'asset-score asset-' + a.rating.toLowerCase(), a.rating + ' · ' + oneDecimal(a.score)));
+  box.append(head);
+  const list = (label, parts) => {
+    const row = document.createElement('p');
+    row.className = 'asset-line';
+    row.append(textBlock('strong', '', label + ' '), parts.length ? parts.map(p => PART_FACTS[p.part][0] + ' ' + oneDecimal(p.points) + '/' + p.of
+      + ' (' + PART_FACTS[p.part][1](a) + ')').join('; ') : 'nothing stands out');
+    return row;
+  };
+  box.append(list('Did well on:', a.strengths), list('Did badly on:', a.weaknesses));
+  const m = a.measures, d = a.dollars;
+  const detail = {
+    return: percent1(m.net_return) + ' a year after costs',
+    volatility: percent1(m.volatility) + ' a year', drawdown: percent1(m.worst_drawdown) + ' worst fall',
+    cost: percent2(m.yearly_cost_and_tax_drag) + ' a year (' + money(d.yearly_cost) + ' costs + ' + money(d.yearly_tax_drag) + ' tax)',
+    access: m.lock_up_years_left > 0 ? Math.round(m.lock_up_years_left) + ' years locked; charge on selling ' + percent1(m.charge_on_selling) : 'no lock-up',
+    transition: percent1(m.transition_cost) + ' of its value (' + money(d.cost_to_leave_or_enter) + '): ' + m.transition_is,
+    concentration: m.diversified_pool ? 'diversified fund, not marked down' : percent1(m.share_of_portfolio) + ' of the portfolio'
+  };
+  const maxima = { return: SCORE_PARTS[0][2], volatility: 12.5, drawdown: 12.5, cost: 15, access: 15, transition: 10, concentration: 10 };
+  box.append(makeTable(['Parameter', 'Measured', 'Points'], ['return', 'volatility', 'drawdown', 'cost', 'access', 'transition', 'concentration'].map(key => ({
+    cells: [PART_FACTS[key][0], detail[key], oneDecimal(a.points[key]) + ' / ' + maxima[key]]
+  }))));
+  box.append(textBlock('p', 'result-note', 'Source of its price history: ' + a.source + '.'));
+  return box;
+}
+
+function holdingDropdowns(assets) {
+  const wrap = document.createElement('div');
+  wrap.className = 'asset-list';
+  assets.forEach(a => wrap.append(assetDropdown(a)));
+  return wrap;
 }
 
 function renderScores(scores) {
@@ -1345,14 +1391,14 @@ function renderScores(scores) {
   }
   const rows = [['Current portfolio (no change)', scores.current, null], ...Object.entries(scores.options).map(([name, o]) => [name, o, o])];
   const byName = Object.fromEntries(rows.map(([name, o]) => [name, o]));
-  section.append(makeTable(['#', 'Portfolio', 'Score', 'Steady range', 'Vs. current', 'Money lasts', 'Average age it runs out', 'Bad run (10th percentile) wealth'],
+  section.append(makeTable(['#', 'Portfolio', 'Score (before any cap)', 'Steady range', 'Vs. current', 'Money lasts', 'Average age it runs out', 'Bad run (10th percentile) wealth'],
     scores.ranking.map((name, index) => {
       const o = byName[name], opt = scores.options[name];
       return {
         picked: index === 0,
-        cells: [index + 1, name, [oneDecimal(o.score), o.capped ? 'capped from ' + oneDecimal(o.uncapped_score) + ': money runs out in most runs' : null],
-          oneDecimal(o.score_range[0]) + ' to ' + oneDecimal(o.score_range[1]),
-          opt ? [(opt.points_above_current >= 0 ? '+' : '') + oneDecimal(opt.points_above_current),
+        cells: [index + 1, name, [oneDecimal(o.uncapped_score), o.capped ? 'Warning: money runs out in most runs, so the headline score is capped at ' + oneDecimal(o.score) : null],
+          oneDecimal(o.score_range_before_cap[0]) + ' to ' + oneDecimal(o.score_range_before_cap[1]),
+          opt ? [(opt.points_above_current_before_cap >= 0 ? '+' : '') + oneDecimal(opt.points_above_current_before_cap),
             'better in ' + opt.batches_better_than_current + ' of ' + opt.batches + ' batches'] : '—',
           percent(o.prob_money_lasts), o.average_failure_age === null ? 'never' : oneDecimal(o.average_failure_age),
           money(o.p10_after_tax_wealth)]
@@ -1361,9 +1407,10 @@ function renderScores(scores) {
   rows.forEach(([name, o, option]) => {
     const details = document.createElement('details');
     details.className = 'score-details';
-    details.append(textBlock('summary', '', name + ': score ' + oneDecimal(o.score) + ' = 60% holdings (' + oneDecimal(o.asset_part)
-      + ') + 40% simulation (' + oneDecimal(o.simulation_part) + ')'));
-    details.append(holdingScoreTable(o.assets));
+    details.open = true;
+    details.append(textBlock('summary', '', name + ': score ' + oneDecimal(o.uncapped_score) + ' = 60% holdings (' + oneDecimal(o.asset_part)
+      + ') + 40% simulation (' + oneDecimal(o.simulation_part) + ')' + (o.capped ? ' · money runs out in most runs (capped at ' + oneDecimal(o.score) + ')' : '')));
+    details.append(holdingDropdowns(o.assets));
     if (option) {
       details.append(textBlock('h4', 'score-sub', 'Why it differs from the current portfolio, in dollars at the last age'));
       const list = document.createElement('ul');
@@ -1374,9 +1421,9 @@ function renderScores(scores) {
     }
     section.append(details);
   });
-  section.append(textBlock('p', 'result-note', 'Each holding is scored on its own amount, share of the portfolio, account, cost basis and fees: return 25, risk 25, '
+  section.append(textBlock('p', 'result-note', 'Open any holding to see how it was rated. Each holding is rated Strong (70 or more), Fair or Weak (under 50). "Did well on" lists the parts that earned at least 75% of their points, "did badly on" those that earned 35% or less, with the measured value behind each. Each holding is scored on its own amount, share of the portfolio, account, cost basis and fees: return 25, risk 25, '
     + 'cost and tax 15, access 15, cost to leave or enter 10, concentration 10. The portfolio score is 60% the value-weighted holding scores and 40% '
-    + 'how long the money lasts and the income margin over ' + scores.draws + ' simulations. The steady range is the lowest and highest score across '
+    + 'how long the money lasts and the income margin over ' + scores.draws + ' simulations. The score shown is the score before any cap: when the money runs out in most runs the headline score is limited to 40 whatever the holdings, which would hide the difference between options, so that limit is shown as a warning instead. The steady range is the lowest and highest score across '
     + 'batches of those simulations. Holdings marked assumed have no saved prices, so their risk is their asset class average. '
     + 'Weights and scales are choices (scoring/config.py), not facts.'));
   return section;
@@ -1438,7 +1485,7 @@ function renderRecommendation(rec) {
       rec.candidates.map(c => ({
         picked: switching && c.name === rec.winner,
         cells: [[c.name, c.moves.join(' · ') || null], c.source === 'advisor' ? 'advisor' : 'generated',
-          [oneDecimal(c.score), c.score < c.uncapped_score ? 'capped from ' + oneDecimal(c.uncapped_score) : null],
+          [oneDecimal(c.uncapped_score), c.score < c.uncapped_score ? 'money runs out in most runs (capped at ' + oneDecimal(c.score) + ')' : null],
           (c.points_above_current >= 0 ? '+' : '') + oneDecimal(c.points_above_current),
           percent(c.prob_money_lasts), c.eligible ? 'yes' : 'no']
       }))));

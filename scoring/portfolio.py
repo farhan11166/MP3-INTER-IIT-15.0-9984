@@ -143,15 +143,18 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
         t = track[label]
         batch_scores = [_combine(asset_part, _simulation_part(c, m), sum(x == 1.0 for x in c) / len(c))
                         for c, m in zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES))]
+        raw_batches = [_raw(asset_part, _simulation_part(c, m))      # the same batches before the cap at 40
+                       for c, m in zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES))]
         prob = t["lasts"] / n_draws
         sim_part = _simulation_part(t["credit"], t["margin"])
         entry = {"score": _combine(asset_part, sim_part, prob), "uncapped_score": _raw(asset_part, sim_part),
                  "capped": prob < C.FAIL_CAP_BELOW, "asset_part": asset_part, "simulation_part": sim_part,
-                 "score_range": [min(batch_scores), max(batch_scores)], "assets": rows,
+                 "score_range": [min(batch_scores), max(batch_scores)],
+                 "score_range_before_cap": [min(raw_batches), max(raw_batches)], "assets": rows,
                  "prob_money_lasts": prob,
                  "average_failure_age": statistics.fmean(t["fail_ages"]) if t["fail_ages"] else None,
                  "p10_after_tax_wealth": statistics.quantiles(t["wealth"], n=10, method="inclusive")[0],
-                 "median_liquidity_margin": statistics.median(t["margin"]), "_batches": batch_scores}
+                 "median_liquidity_margin": statistics.median(t["margin"]), "_batches": batch_scores, "_raw_batches": raw_batches}
         ranking.append((label, entry))
     ci_entry = dict(ranking)[CI_NAME]
     for label, entry in ranking:
@@ -160,13 +163,16 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
             continue
         why = track[label]["why"]
         entry["points_above_current"] = entry["score"] - ci_entry["score"]
-        entry["batches_better_than_current"] = sum(a > b for a, b in zip(entry["_batches"], ci_entry["_batches"]))
+        # before the cap at 40, so that options can be told apart when the money runs out in most runs of all of them
+        entry["points_above_current_before_cap"] = entry["uncapped_score"] - ci_entry["uncapped_score"]
+        entry["batches_better_than_current"] = sum(a > b for a, b in zip(entry["_raw_batches"], ci_entry["_raw_batches"]))
         entry["batches"] = len(entry["_batches"])
         entry["why"] = {k: statistics.fmean(w[k] for w in why) for k in why[0]}
         entry["why"]["bad_run_total_10th_percentile"] = statistics.quantiles(track[label]["gap"], n=10, method="inclusive")[0]
         out["options"][label] = entry
     for entry in (out["current"], *out["options"].values()):
         entry.pop("_batches", None)
+        entry.pop("_raw_batches", None)
     out["ranking"] = [n for n, _ in sorted(ranking, key=lambda r: (-r[1]["score"], -r[1]["uncapped_score"]))]
     out["draws"] = n_draws
     out["tax_rates"] = {k: rates[k] for k in ("qualified", "ordinary", "collectibles", "note")}
