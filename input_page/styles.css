@@ -1018,3 +1018,20 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
 .asset-strong { color: #1a7f4b; } .asset-weak { color: #b3261e; } .asset-fair { color: #8a6100; }
 .asset-details > :not(summary) { margin: 6px 14px 10px; }
 .asset-line { font-size: 14px; line-height: 1.45; }
+
+/* the one lead verdict (app.js renderLeadVerdict) */
+.lead-card { margin: 0 0 28px; padding: 22px 24px; border-radius: var(--r-l, 16px); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); border-left: 6px solid var(--line); }
+.lead-card.lead-switch { border-left-color: #1a7f4b; } .lead-card.lead-keep { border-left-color: #8a6100; }
+.lead-kicker { margin: 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3, #888); }
+.lead-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.lead-headline { margin: 0; font-family: var(--display); font-size: clamp(24px, 2.6vw, 36px); font-weight: 600; letter-spacing: -.02em; color: var(--ink); }
+.lead-confidence { font-size: 13px; font-weight: 600; padding: 3px 12px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.lead-conf-high { color: #1a7f4b; } .lead-conf-medium { color: #8a6100; } .lead-conf-low { color: #b3261e; }
+.lead-reason { margin: 10px 0 12px; font-size: 15px; line-height: 1.5; color: var(--ink); max-width: 78ch; }
+.lead-checks { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.lead-check { font-size: 14px; line-height: 1.45; padding: 8px 12px; border-radius: var(--r-m); background: var(--surface-2); }
+.lead-mark { display: inline-block; width: 1.4em; font-weight: 700; }
+.lead-check-supports .lead-mark { color: #1a7f4b; } .lead-check-against .lead-mark { color: #b3261e; } .lead-check-unclear .lead-mark { color: #8a6100; }
+
+/* a card still being worked out (app.js slot) */
+.lead-waiting { margin: 0 0 28px; padding: 18px 22px; border-radius: var(--r-l, 16px); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); border-left: 6px solid var(--line); color: var(--ink-3, #888); font-size: 15px; }

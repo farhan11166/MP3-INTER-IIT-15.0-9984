@@ -7,6 +7,7 @@ scipy>=1.10         # projections/S&P500 (KS test in the arch cross-check; also 
 arch>=7.0           # projections/S&P500: optimal_block_length / StationaryBootstrap
 exchange_calendars>=4.5  # projections/S&P500: NYSE calendar (optional; a documented fallback is built in)
 pytest>=8           # tests
+pytest-xdist>=3     # tests: run them on every core with `pytest -n auto` (optional)
 openpyxl>=3.1       # projections/new/taxes.py reads the state tax workbook (the /api/compare endpoints need it)
 reportlab>=4,<5     # /api/client_proposal renders the downloadable PDF
 curl_cffi>=0.7       # investing_data/: fetches stock and crypto prices from investing.com

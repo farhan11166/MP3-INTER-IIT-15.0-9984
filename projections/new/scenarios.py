@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from projection import run, check_client
+from projection import check_client, run, run_options
 
 BAD_YEAR_PROB = 1 / 6.6
 BAD_YEAR_RANGE = (-0.21, -0.10)  # (worst, mildest)
@@ -118,8 +118,9 @@ def monte_carlo_options(client: dict, current_portfolio: list[dict], options: di
         path, n_bad = _draw(_base_rate(scenario), years, rng, bad_prob, bad_range, normal_sd)
         draw = _with_path(scenario, path, "draw")
         bad_counts.append(n_bad)
-        for k, (name, proposal) in enumerate(options.items()):
-            block = run(client, current_portfolio, proposal, [draw])["scenarios"][0]
+        blocks = run_options(client, current_portfolio, options, [draw])  # CI is projected once for all options
+        for k, name in enumerate(options):
+            block = blocks[name]["scenarios"][0]
             if k == 0:  # CI is the same in every run of this draw
                 for a in ages:
                     ci[a].append(block["strategies"]["CI"]["ages"][a]["after_tax_wealth"])

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .intake_format import option_from_moves
 from .select import recommend
+from .verdict import lead_verdict
 
 NAME = "Recommended portfolio"
 
@@ -31,10 +32,23 @@ def recommend_intake(payload: dict) -> dict:
     out["winner_option"] = option
     out["backtest"] = None
     if option is not None:
-        body = {k: v for k, v in payload.items() if k not in ("recommend", "proposed_options")}
+        body = {k: v for k, v in payload.items() if k not in ("recommend", "proposed_options", "compare")}
         body["proposed_options"] = [option]
         try:
             out["backtest"] = service.analyze(body)
         except (ValueError, KeyError) as error:
             out["backtest"] = {"unavailable": str(error)}
+    out["comparison_error"] = None
+    compare = {"n_draws": 100, **(payload.get("compare") or {})}
+    body = {k: v for k, v in payload.items() if k not in ("recommend", "compare")}
+    try:  # the simulation check: the winner on its own, or (when keeping) the advisor's own options
+        if option is not None:
+            comparison = service.compare_intake({**body, "proposed_options": [option], "compare": compare})
+        elif payload.get("proposed_options"):
+            comparison = service.compare_intake({**body, "compare": compare})
+        else:
+            comparison = None
+    except (ValueError, KeyError) as error:
+        comparison, out["comparison_error"] = None, str(error)
+    out["lead"] = lead_verdict(out, comparison, out["backtest"])
     return out

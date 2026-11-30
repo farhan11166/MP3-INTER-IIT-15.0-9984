@@ -11,7 +11,7 @@ from . import config as C
 from .asset_score import score_asset
 from .rates import client_rates
 from assets import ASSET_TYPES, normalise, scenario_rate
-from projection import build_portfolio, check_client, run
+from projection import build_portfolio, check_client, run_options
 from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, NORMAL_YEAR_SD, CI_NAME, _base_rate, _check_range,
                        _draw, _horizon, _with_path)
 
@@ -103,8 +103,9 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
     for _ in range(n_draws):
         path, _bad = _draw(_base_rate(scenario), years, rng, bad_prob, bad_range, normal_sd)
         draw = _with_path(scenario, path, "draw")
+        blocks = run_options(client, current, options, [draw])  # the current portfolio is projected once for all options
         for k, name in enumerate(names):
-            block = run(client, current, options[name], [draw])["scenarios"][0]
+            block = blocks[name]["scenarios"][0]
             ci, pi = block["strategies"]["CI"], block["strategies"]["PI"]
             parts = ((CI_NAME, ci, "CI"), (name, pi, "PI")) if k == 0 else ((name, pi, "PI"),)
             for label, strat, key in parts:

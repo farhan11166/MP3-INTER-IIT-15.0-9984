@@ -17,6 +17,7 @@ from backtest.runner import clients_from_data, evaluate_client
 from backtest.units import check_rate_units
 from backtest.workflow import asset_from_data, historical_replay
 from backtest.annuity_terms import prepare_rows as prepare_annuities
+from server.cache import memoize_by_payload
 from server.tax_rates import client_tax_rates, switch_sales, total_gain
 from core.inflation import CPI_FILE, DEFAULT_INFLATION
 
@@ -558,6 +559,7 @@ def compare(payload: dict) -> dict:
                              "Reliability = share of draws where the money lasts to the last age."]})
 
 
+@memoize_by_payload()
 def compare_intake(payload: dict) -> dict:
     """The after-tax CI vs PI comparison from the intake form's own JSON (what /api/analyze takes).
 

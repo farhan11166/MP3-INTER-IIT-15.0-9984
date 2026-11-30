@@ -471,36 +471,47 @@ def check_client(client: dict) -> dict:
         raise ValueError("eval_ages cannot be below the current age")
     return out
 
+def _strategy(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict, age: int) -> dict:
+    """One strategy (CI when `proposal` is None, otherwise a PI) in one scenario, net and gross."""
+    net_positions, day1 = build_portfolio(current_portfolio, proposal, age, gross=False)
+    gross_positions, _ = build_portfolio(current_portfolio, proposal, age, gross=True)
+    net = simulate(client, net_positions, day1, scenario, gross=False)
+    gross = simulate(client, gross_positions, DayOne(), scenario, gross=True)
+    ages = {a: {**snap, "gross_wealth": gross["snapshots"][a]["wealth"],
+                "gross_annualised_return": gross["snapshots"][a]["annualised_return_before_costs"]}
+            for a, snap in net["snapshots"].items()}
+    return {"day1_charges": {"exit_and_surrender": day1.exit_and_surrender, "purchase_fees": day1.purchase_fees,
+                             **{f"tax_{k}" if k != "total" else "tax_total": v for k, v in day1.taxes.items()},
+                             "total": day1.total_charges + day1.taxes.get("total", 0.0), "items": day1.items},
+            "notes": day1.notes, "ages": ages, "yearly": net["yearly"], "first_shortfall_age": net["first_shortfall_age"]}
+
+
+def _scenario_block(client: dict, scenario: dict, n: int, ci: dict, pi: dict) -> dict:
+    block = {"name": scenario.get("name") or f"scenario_{n}", "inflation": scenario.get("inflation", client["inflation"]),
+             "rates": scenario.get("rates", {}), "strategies": {"CI": ci, "PI": pi}}
+    block["comparison"] = {a: _compare(ci["ages"][a], pi["ages"][a]) for a in client["eval_ages"]}
+    block["break_even_age"] = _break_even(ci["ages"], pi["ages"])
+    return block
+
+
 def run(client: dict, current_portfolio: list[dict], proposed_portfolio: list[dict], scenarios: list[dict]) -> dict:
     """Project CI and PI in every scenario (net and gross) and compare them at each evaluation age."""
+    return run_options(client, current_portfolio, {"": proposed_portfolio}, scenarios)[""]
+
+
+def run_options(client: dict, current_portfolio: list[dict], options: dict[str, list[dict]], scenarios: list[dict]) -> dict:
+    """`run` for several proposed portfolios at once: {name: the result run() gives for it}. The current portfolio is
+    projected once per scenario and shared, instead of once per option, so the answers are the same and cheaper."""
     client = check_client(client)
     if not scenarios:
         raise ValueError("Give at least one scenario")
     age = int(client["current_age"])
-    results = {"client": client, "scenarios": [], "assumptions": ASSUMPTIONS}
+    results = {name: {"client": client, "scenarios": [], "assumptions": ASSUMPTIONS} for name in options}
     for scenario in scenarios:
-        block = {"name": scenario.get("name") or f"scenario_{len(results['scenarios']) + 1}",
-                 "inflation": scenario.get("inflation", client["inflation"]), "rates": scenario.get("rates", {}),
-                 "strategies": {}}
-        for label, proposal in (("CI", None), ("PI", proposed_portfolio)):
-            net_positions, day1 = build_portfolio(current_portfolio, proposal, age, gross=False)
-            gross_positions, _ = build_portfolio(current_portfolio, proposal, age, gross=True)
-            net = simulate(client, net_positions, day1, scenario, gross=False)
-            gross = simulate(client, gross_positions, DayOne(), scenario, gross=True)
-            ages = {a: {**snap, "gross_wealth": gross["snapshots"][a]["wealth"],
-                        "gross_annualised_return": gross["snapshots"][a]["annualised_return_before_costs"]}
-                    for a, snap in net["snapshots"].items()}
-            block["strategies"][label] = {
-                "day1_charges": {"exit_and_surrender": day1.exit_and_surrender, "purchase_fees": day1.purchase_fees,
-                                 **{f"tax_{k}" if k != "total" else "tax_total": v for k, v in day1.taxes.items()},
-                                 "total": day1.total_charges + day1.taxes.get("total", 0.0), "items": day1.items},
-                "notes": day1.notes, "ages": ages, "yearly": net["yearly"],
-                "first_shortfall_age": net["first_shortfall_age"],
-            }
-        ci, pi = block["strategies"]["CI"]["ages"], block["strategies"]["PI"]["ages"]
-        block["comparison"] = {a: _compare(ci[a], pi[a]) for a in client["eval_ages"]}
-        block["break_even_age"] = _break_even(ci, pi)
-        results["scenarios"].append(block)
+        ci = _strategy(client, current_portfolio, None, scenario, age)
+        for name, proposal in options.items():
+            pi = _strategy(client, current_portfolio, proposal, scenario, age)
+            results[name]["scenarios"].append(_scenario_block(client, scenario, len(results[name]["scenarios"]) + 1, ci, pi))
     return results
 
 def _compare(ci: dict, pi: dict) -> dict:

@@ -31,6 +31,7 @@ def test_underfunded_demo_shows_the_warning_and_still_separates_options():
     assert option["points_above_current"] == 0 and option["points_above_current_before_cap"] != 0
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", FUNDED + ["d304_underfunded_on_purpose"])
 def test_every_demo_runs_the_backtest_and_the_recommender(name):
     assert service.analyze(load(name))["status"] == "ok"

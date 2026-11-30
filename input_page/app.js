@@ -374,7 +374,7 @@ function updateProposalDownload() {
   document.getElementById('resultsStale').hidden = !stale;
   generateProposalButton.disabled = stale || !proposalRun.ready || proposalRun.downloading;
   if (stale) setText('proposalStatus', 'Run analysis again before generating a proposal.');
-  else if (!proposalRun.ready) setText('proposalStatus', 'Waiting for the switch backtest.');
+  else if (!proposalRun.ready) setText('proposalStatus', 'Waiting for the comparison and the switch backtest.');
   else if (!proposalRun.downloading) setText('proposalStatus', '');
 }
 
@@ -1429,6 +1429,29 @@ function renderScores(scores) {
   return section;
 }
 
+// The one lead verdict (from POST /api/recommend_intake: rec.lead): a headline, a confidence, and the three checks behind it.
+const CHECK_MARK = { supports: '✓', against: '✗', unclear: '~', unavailable: '–' };
+function renderLeadVerdict(rec) {
+  if (!rec || rec.error || !rec.lead) return document.createElement('div');
+  const lead = rec.lead;
+  const banner = document.createElement('section');
+  banner.className = 'lead-card lead-' + lead.verdict.toLowerCase();
+  const top = document.createElement('div');
+  top.className = 'lead-top';
+  top.append(textBlock('h2', 'lead-headline', lead.headline), textBlock('span', 'lead-confidence lead-conf-' + lead.confidence.toLowerCase(), lead.confidence + ' confidence'));
+  banner.append(textBlock('p', 'lead-kicker', 'Verdict'), top, textBlock('p', 'lead-reason', lead.reason));
+  const list = document.createElement('ul');
+  list.className = 'lead-checks';
+  lead.checks.forEach(check => {
+    const item = document.createElement('li');
+    item.className = 'lead-check lead-check-' + check.status;
+    item.append(textBlock('span', 'lead-mark', CHECK_MARK[check.status]), textBlock('strong', '', check.name + ' '), check.detail);
+    list.append(item);
+  });
+  banner.append(list, textBlock('p', 'result-note', lead.note + ' The sections below are the evidence behind this verdict.'));
+  return banner;
+}
+
 // Recommended portfolio card (POST /api/recommend_intake): the best portfolio by score, the advisor's options and
 // generated moves compared, the winner as a proposed option for the form, and its history backtest.
 const yearsLabel = value => (value === null || value === undefined ? '—' : value >= 99 ? 'never' : oneDecimal(value) + ' years');
@@ -1466,10 +1489,7 @@ function renderRecommendation(rec) {
     return section;
   }
   const switching = rec.verdict === 'Switch';
-  const headline = switching
-    ? 'Switch to: ' + rec.winner + (rec.winner_is_advisor_option ? ' (the advisor\'s own proposal)' : ' (built from the current holdings)')
-    : 'Keep the current portfolio';
-  section.append(textBlock('p', 'recommend-headline', headline));
+  section.append(textBlock('p', 'result-note', 'The recommendation behind the verdict at the top of the results.'));
   const reasons = document.createElement('ul');
   rec.reasons.forEach(text => reasons.append(textBlock('li', '', text)));
   section.append(reasons);
@@ -1643,6 +1663,20 @@ function renderSwitchBacktest(panel, result, state) {
 }
 // --- switch backtest end
 
+// A card that is still being worked out shows a note, then draws itself when its answer arrives (a promise or a value).
+function slot(source, render, waiting, className = 'result-note') {
+  const holder = document.createElement('div');
+  if (source && typeof source.then === 'function') {
+    holder.append(textBlock('p', className, waiting));
+    source.then(value => {
+      if (!holder.isConnected) return; // a newer run replaced these results
+      holder.replaceChildren(render(value));
+      Charts.redrawAll();
+    });
+  } else holder.append(render(source));
+  return holder;
+}
+
 function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, scores, recommendation) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
@@ -1669,7 +1703,11 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
 
   const portfolio = document.createElement('section');
   portfolio.className = 'results-part';
-  portfolio.append(textBlock('h2', 'result-heading', 'Portfolio analysis'), renderComparison(comparison, payload), renderRecommendation(recommendation), renderScores(scores), summary, backtest, switchPanel, projection);
+  portfolio.append(slot(recommendation, renderLeadVerdict, 'Working out the verdict… (the recommendation, simulations and history check take about 10 to 30 seconds)', 'lead-waiting'),
+    textBlock('h2', 'result-heading', 'Portfolio analysis'),
+    slot(comparison, value => renderComparison(value, payload), 'Running the after-tax comparison…'),
+    slot(recommendation, renderRecommendation, 'Looking for a better portfolio…'),
+    slot(scores, renderScores, 'Scoring the portfolios…'), summary, backtest, switchPanel, projection);
   const each = document.createElement('section');
   each.className = 'results-part';
   each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
@@ -1706,16 +1744,18 @@ async function runAnalysis() {
     ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     : null;
   const recommendRun = hasCommodity ? null
-    : postJson('/api/recommend_intake', { ...payload, recommend: {} }).catch(error => ({ error: error.message }));
+    : postJson('/api/recommend_intake', { ...payload, compare, recommend: {} }).catch(error => ({ error: error.message }));
+  // the after-tax comparison is slow too, so it draws when it arrives; the same body as the recommender's own check, which reuses it
+  const comparisonRun = hasCommodity ? Promise.resolve(taxUnavailable)
+    : postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message }));
   const switchRun = payload.proposed_options.length
     ? (hasCommodity ? { error: 'The after-tax switch replay requires an investable product. See the commodity benchmark backtest above.' }
       : postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message })))
     : { options: [] };
   try {
-    const [analysis, portfolioRun, comparison, ...projections] = await Promise.all([
+    const [analysis, portfolioRun, ...projections] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
-      hasCommodity ? taxUnavailable : postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message })),
       ...projectionHoldings(payload).map(holding => {
         const result = postJson('/api/project', withProjectionInputs({
           asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation,
@@ -1724,24 +1764,27 @@ async function runAnalysis() {
         return holding.asset_class === 'COMMODITY' ? result.catch(error => ({ error: error.message })) : result;
       })
     ]);
-    const [score, recommendation] = await Promise.all([scoreRun, recommendRun]);
     if (signature !== runSignature(collectInputs(), compareSettings())) {
       setText('status', 'Inputs changed during analysis. Run it again to refresh.');
       return;
     }
-    const run = { payload, analysis, comparison, signature, ready: false };
+    const run = { payload, analysis, comparison: null, signature, ready: false };
     proposalRun = run;
     proposalOption.replaceChildren(...payload.proposed_options.map((option, index) => new Option(option.option_name, String(index))));
     document.getElementById('proposalPicker').hidden = payload.proposed_options.length < 2;
-    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, score, recommendation);
+    renderResults(payload, analysis, projections, portfolioRun, comparisonRun, switchRun, scoreRun, recommendRun);
     updateProposalDownload();
-    Promise.resolve(switchRun).then(result => {
+    const done = analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.';
+    // the rest (comparison, score, verdict, switch replay) arrives on its own; the proposal PDF needs the comparison and the replay
+    Promise.all([switchRun, comparisonRun, scoreRun, recommendRun]).then(([result, comparison]) => {
       if (proposalRun !== run) return;
       run.switchResult = result;
+      run.comparison = comparison;
       run.ready = true;
       updateProposalDownload();
+      setText('status', done);
     });
-    setText('status', analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.');
+    setText('status', 'The main results are ready. The verdict, comparison and score are still being worked out…');
     resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (error) {
     setText('status', error && error.name === 'TypeError' ? BACKEND_HINT : 'Analysis failed: ' + error.message);

@@ -122,3 +122,16 @@ def test_core_reproduces_the_research_packages_baseline_percentiles():
         for q in (5, 50, 95):
             assert np.percentile(final, q) == pytest.approx(float(row[f"level_p{q}"]), rel=1e-4), (scenario, q)
         assert float((final < start).mean()) == pytest.approx(float(row["prob_below_start"]), abs=1e-3)
+
+
+def test_run_options_gives_exactly_what_run_gives_for_each_option():
+    import json
+    from pathlib import Path
+    from projection import run, run_options
+    data = json.loads((Path(__file__).resolve().parents[1] / "projections" / "new" / "sample_input.json").read_text())
+    first = data["proposed_portfolio"]
+    second = [{"id": "p1", "keep": "h1"}] + [{"id": f"p{i}", "keep": f"h{i}"} for i in range(2, 8)]
+    both = run_options(data["client"], data["current_portfolio"], {"a": first, "b": second}, data["scenarios"])
+    for name, plan in (("a", first), ("b", second)):
+        assert both[name] == run(data["client"], data["current_portfolio"], plan, data["scenarios"])
+    assert both["a"]["scenarios"][0]["strategies"]["CI"] is both["b"]["scenarios"][0]["strategies"]["CI"]  # shared, not recomputed
