@@ -96,9 +96,9 @@
 
   /* ledger columns: order and count are fixed by the markup app.js builds */
   /* current:  #  | type | ticker | amount | fee | weight | id | remove */
-  --cur-cols: 40px minmax(0, 1.65fr) minmax(0, .7fr) minmax(0, 1fr) 84px minmax(80px, 108px) 36px 76px;
+  --cur-cols: 40px minmax(0, 1.6fr) minmax(0, .75fr) minmax(0, 1fr) 98px minmax(80px, 104px) 52px 76px;
   /* proposed: from | type | ticker | amount | fee | remove */
-  --pro-cols: minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, .7fr) minmax(0, 1fr) 84px 76px;
+  --pro-cols: minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, .75fr) minmax(0, 1fr) 98px 76px;
 
   /* icons drawn as data URIs (colour baked in; the dark theme swaps them) */
   --i-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235E5A4E' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
@@ -288,9 +288,9 @@ h2 { font-family: var(--display); font-size: var(--fs-h2); font-weight: 600; lin
 .default-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: var(--pill); font-size: 11px; font-weight: 700; line-height: 1.5; letter-spacing: .02em; color: var(--warn); background: var(--warn-soft); vertical-align: 1px; }
 .field input[data-defaulted="1"], .field select[data-defaulted="1"] { color: var(--text-2); }
 @media print { .default-tag { display: none; } }
-.field, .notes { position: relative; display: flex; flex-direction: column; justify-content: flex-end; font-size: 13.5px; font-weight: 600; color: var(--text-2); line-height: 1.4; }
+.field, .notes { position: relative; display: block; font-size: 13.5px; font-weight: 600; color: var(--text-2); line-height: 1.4; }
 input, select, textarea {
-  display: block; width: 100%; margin-top: 8px; height: 50px; padding: 0 16px;
+  display: block; width: 100%; margin-top: 8px; height: 50px; padding: 0 16px; clear: both;
   font: 500 15.5px var(--sans); font-variant-numeric: tabular-nums; color: var(--text);
   background-color: var(--surface); border: 1.5px solid var(--field-line); border-radius: var(--r-m);
   transition: border-color .18s, box-shadow .18s, background-color .18s;
@@ -339,8 +339,10 @@ form input:user-invalid, form select:user-invalid { border-color: var(--err); bo
 .ledger-head { display: grid; gap: 12px; padding: 12px 16px; margin-bottom: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: var(--r-m); }
 .ledger-head.cur { grid-template-columns: var(--cur-cols); }
 .ledger-head.pro { grid-template-columns: var(--pro-cols); }
-.ledger-head .r { text-align: right; }
-.ledger-head span + span { padding: 0 12px; }
+.ledger-head .r { text-align: right; justify-content: flex-end; }
+.ledger-head span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; }
+.ledger-head span + span { padding: 0 8px; }
+.ledger-head.cur span:nth-child(7) { padding: 0 4px; justify-content: center; }
 .ledger:has(#holdings:empty) .ledger-head { display: none; }
 
 #holdings { counter-reset: row; }
@@ -384,11 +386,11 @@ form input:user-invalid, form select:user-invalid { border-color: var(--err); bo
 .holding .field:has([name=industry]) select, .holding .field:has([name=stock_size]) select { margin-top: 6px; height: 40px; font-size: 14px; background-color: var(--surface); border-color: var(--field-line); }
 
 /* contract terms (fund expense ratio and CDSC, annuity terms): a labeled panel under the row */
-.holding .terms { grid-column: 2 / -1; grid-row: 4; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; margin: 8px 0 6px; padding: 14px 16px 16px; border-radius: var(--r-m); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.holding .terms { grid-column: 2 / -1; grid-row: 4; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: end; gap: 12px 14px; margin: 8px 0 6px; padding: 14px 16px 16px; border-radius: var(--r-m); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
 .holding .terms::before { content: "Contract terms"; grid-column: 1 / -1; margin-bottom: -2px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .holding .terms:not(:has(> label:not([hidden]))) { display: none; }
-.holding .terms .field { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text-2); }
-.holding .terms input, .holding .terms select { height: 40px; font-size: 14px; background-color: var(--surface); border-color: var(--field-line); }
+.holding .terms .field { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text-2); }
+.holding .terms input, .holding .terms select { margin-top: 6px; height: 40px; font-size: 14px; background-color: var(--surface); border-color: var(--field-line); }
 .holding .terms .mv { height: 40px; font-size: 14px; }
 
 /* a required field that is still empty (listed under Run analysis too) */
@@ -584,7 +586,7 @@ body:has(#run:disabled):has(#resultsSection[hidden]) .run-skeleton { display: bl
 .result-note { font-size: 13.5px; color: var(--muted); margin: 8px 0; max-width: 82ch; line-height: 1.6; }
 
 /* ---------- 12. Charts (markup from charts.js / app.js) ---------- */
-.chart-title { font-family: var(--display); font-size: 19px; font-weight: 700; color: var(--text); letter-spacing: -.02em; margin: 34px 0 12px; max-width: 70ch; }
+.chart-title { font-family: var(--display); font-size: 19px; font-weight: 700; color: var(--text); letter-spacing: -.02em; margin: 34px 0 12px; max-width: none; }
 .chart-controls + .chart-title, #resultsBody > div > .chart-title:first-child { margin-top: 6px; }
 .chart-caption { font-size: 14px; color: var(--chart-ink2); margin: 10px 0 14px; line-height: 1.6; max-width: 80ch; }
 .chart { margin: 0; padding: 18px 18px 12px; border-radius: var(--r-l); background: var(--chart-surface); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2); }
@@ -730,7 +732,7 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
   /* phones: one field per line, in app.js's order; amount and fee share a line; the auto-assigned ID is hidden */
   #holdings .holding, #proposed .pi-rows .holding { row-gap: 10px; }
   #holdings .holding .field, #proposed .pi-rows .holding .field { grid-column: 1 / -1; grid-row: auto; margin: 0; padding-left: 0; }
-  #holdings .holding .field:has([name=ticker]), #proposed .pi-rows .holding .field:has([name=ticker]) { display: flex; }
+  #holdings .holding .field:has([name=ticker]), #proposed .pi-rows .holding .field:has([name=ticker]) { display: block; }
   .holding input[name=ticker] { grid-column: auto; grid-row: auto; }
   .holding .ticker-note { margin: 6px 0 0; }
   #holdings .holding .field:has([name=holding_id]) { display: none; }
@@ -839,8 +841,8 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
 .compare-settings > :not(summary) { margin-left: 20px; margin-right: 20px; }
 .compare-settings .hint { margin-top: 2px; margin-bottom: 14px; max-width: 72ch; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 16px; padding-bottom: 20px; }
-.compare-grid label { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text-2); }
-.compare-grid input { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.compare-grid label { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text-2); }
+.compare-grid input { margin: 6px 0 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* results cards drawn by app.js: the after-tax comparison and the portfolio score */
 .compare-card { margin-bottom: 28px; padding: clamp(18px, 2.4vw, 28px); border-radius: var(--r-l); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-2); }
@@ -918,3 +920,87 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
 .recommend-card .recommend-headline { margin: 4px 0 8px; font-size: 18px; font-weight: 700; color: var(--ink); }
 .recommend-card ul { margin: 6px 0 12px 20px; }
 .recommend-card .json-block { margin: 0; padding: 12px 16px; max-height: 320px; overflow: auto; font-size: 12px; background: var(--surface-2); border-radius: var(--r-m); }
+
+/* ---------- 18. Info icons and tooltips (ui.js adds these) ---------- */
+.info-btn {
+  all: unset;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 17px; height: 17px;
+  margin-left: 5px;
+  border-radius: 50%;
+  font: 700 10.5px/1 var(--sans);
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--field-line);
+  cursor: pointer;
+  flex: none;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  transition: background .15s, color .15s, box-shadow .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.info-btn::before { content: "i"; }
+.info-btn:hover, .info-btn:focus-visible, .info-btn[aria-expanded="true"] {
+  background: var(--surface); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  outline: none;
+}
+.info-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* In Client details (#identity), Income & retirement needs (#income),
+   Proposal name (.pi-option-head), and After-tax comparison/backtest assumptions (.compare-grid),
+   hovering/focusing/opening a field's info icon highlights its input with a thin black border. */
+#identity .field:has(> .info-btn:hover, > .info-btn:focus-visible, > .info-btn[aria-expanded="true"]) :is(input, select),
+#income .field:has(> .info-btn:hover, > .info-btn:focus-visible, > .info-btn[aria-expanded="true"]) :is(input, select),
+.pi-option-head .field:has(> .info-btn:hover, > .info-btn:focus-visible, > .info-btn[aria-expanded="true"]) input,
+.compare-grid label:has(> .info-btn:hover, > .info-btn:focus-visible, > .info-btn[aria-expanded="true"]) input {
+  border-color: var(--ink);
+}
+
+/* Form fields: float the info button to the top-right corner of the label,
+   never below the label text, and let long labels wrap around it cleanly. */
+.field > .info-btn,
+.notes > .info-btn,
+.compare-grid label > .info-btn {
+  float: right;
+  margin: 1px 0 0 8px;
+  top: 0;
+}
+
+/* On desktop ledger rows, main columns use .ledger-head for labels (and their info icons),
+   so hide duplicate icons on label-less row cells; show them on industry/stock_size/commodity and on mobile. */
+.holding > .fields > .field:not(:has([name=industry])):not(:has([name=stock_size])):not(:has([name=commodity])) > .info-btn {
+  display: none;
+}
+@media (max-width: 720px) {
+  .holding > .fields > .field:not(:has([name=holding_id])) > .info-btn {
+    display: inline-flex;
+  }
+}
+
+.th-wrap {
+  display: inline-flex; align-items: center; gap: 4px;
+  white-space: normal; text-align: left;
+}
+
+.info-tip {
+  position: fixed;
+  z-index: 200;
+  max-width: min(290px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: var(--r-m);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font: 500 13px/1.5 var(--sans);
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.info-tip.visible { opacity: 1; }
+
+.ledger-head .info-btn { margin-left: 0; top: 0; }
+.result-table th:has(.info-btn)::after { content: "" !important; }
+@media print { .info-btn, .info-tip { display: none !important; } }
