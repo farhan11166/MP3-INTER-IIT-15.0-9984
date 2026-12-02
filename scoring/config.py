@@ -21,7 +21,7 @@ FULL_MONTHS, MIN_MONTHS = 120, 36              # full weight at 10 years; under 
 # Portfolio score
 ASSET_SHARE, SIMULATION_SHARE = 0.6, 0.4
 LASTING_SHARE, LIQUIDITY_SHARE = 0.6, 0.4      # inside the simulation part
-WITHDRAWAL_RATE = 0.04                         # income the portfolio can pay each year, as a share of its value
+WITHDRAWAL_RATE = 0.04                         # default benchmark for the retirement income margin
 LIQUIDITY_FULL = 0.5                           # a margin of +50% over the need earns all liquidity points
 FAIL_CAP_BELOW, FAIL_CAP = 0.5, 40             # lasting less than half the time caps the score at 40
 BATCHES = 5                                    # draws are split in this many groups to show how steady the score is

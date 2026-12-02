@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date
 
 from backtest.units import check_rate_units
+from backtest.engine import INDEX_IDENTIFIERS
 from backtest.annuity_terms import contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
 
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
@@ -58,7 +59,9 @@ def _fees(row: dict) -> dict:
 def _holding(row: dict, hid: str, value: float, where: str) -> dict:
     check_rate_units(row, f"{where}: ")
     asset_type, yield_ = _type(row.get("asset_class"), where)
-    spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
+    code = row["asset_class"]
+    name = code if code in INDEX_IDENTIFIERS else row.get("ticker") or code
+    spec = {"id": hid, "name": name, "asset_type": asset_type, "value": value,
             "income_yield": yield_, **_fees(row)}
     if row.get("asset_class") in NON_QUALIFIED_DIVIDENDS:
         spec["qualified_dividends"] = False
@@ -101,13 +104,18 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     for key in ("current_age", "retirement_age", "annual_income_need"):
         if form.get(key) is None:
             raise ValueError(f"client.{key} is required for the after-tax comparison")
-    ages = [a for a in (form.get("eval_ages") or [60, 70, 80, 90]) if a >= form["current_age"]] or [90]
+    ages = [a for a in (form.get("eval_ages") or [60, 70, 80, 90]) if a >= form["current_age"]]
+    if not ages:
+        ages = [max(90, form["current_age"])]
     client = {"current_age": form["current_age"], "retirement_age": form["retirement_age"],
               "annual_income_need": form["annual_income_need"], "eval_ages": ages,
               "filing_status": form.get("filing_status") or "SINGLE", "state": form.get("state_code") or "",
               "earned_income": form.get("current_earned_income") or 0.0}
     if form.get("inflation_assumption") is not None:
         client["inflation"] = form["inflation_assumption"]
+    if form.get("withdrawal_rate_rule") is not None:
+        check_rate_units({"withdrawal_rate_rule": form["withdrawal_rate_rule"]}, "client: ")
+        client["withdrawal_rate_rule"] = float(form["withdrawal_rate_rule"])
     if form.get("social_security_income"):  # yearly benefit in today's dollars; the engine taxes it by the IRS formula
         client.update(social_security=form["social_security_income"],
                       social_security_start_age=form.get("social_security_start_age") or 67)
@@ -124,11 +132,15 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
             raise ValueError(f"holding {hid}: current_market_value is required")
         by_id[hid] = row
         current.append(_holding(row, hid, float(row["current_market_value"]), f"holding {hid}"))
+    from scoring.portfolio import CI_NAME
     options = {}
     for k, option in enumerate(payload.get("proposed_options") or [], 1):
         name = option.get("option_name") or option.get("option_id") or f"Option {k}"
-        if name in options:
-            name = f"{name} ({k})"
+        original = name
+        suffix = k
+        while name in options or name == CI_NAME:
+            name = f"{original} ({suffix})"
+            suffix += 1
         listed, plan = set(), []
         for n, row in enumerate(option.get("holdings") or [], 1):
             value = row.get("proposed_value")

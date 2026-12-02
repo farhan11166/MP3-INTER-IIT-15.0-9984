@@ -45,5 +45,9 @@ def score_intake(payload: dict) -> dict:
     """The intake form's JSON (what /api/compare_intake takes); scored in the Base scenario."""
     from server import compare_intake as intake
     client, current, options = intake.convert(payload)
-    scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
-    return _run(client, current, options, scenario, payload.get("compare") or {})
+    settings = payload.get("compare") or {}
+    if not isinstance(settings, dict):
+        raise ValueError("compare must be an object")
+    scenarios = settings.get("scenarios") or intake.DEFAULT_SCENARIOS
+    scenario = next((s for s in scenarios if s.get("name") == "Base"), scenarios[0])
+    return _run(client, current, options, scenario, {"n_draws": 200, **settings})

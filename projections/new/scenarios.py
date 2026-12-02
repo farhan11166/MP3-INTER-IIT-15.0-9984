@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from projection import check_client, run, run_options
+from projection import check_client, funding_shortfall_age, run, run_options
 
 BAD_YEAR_PROB = 1 / 6.6
 BAD_YEAR_RANGE = (-0.21, -0.10)  # (worst, mildest)
@@ -35,7 +35,7 @@ def _base_rate(scenario: dict) -> float:
 
 
 def _horizon(client: dict) -> int:
-    return max(90, *client["eval_ages"]) - int(client["current_age"])
+    return max(1, max(90, *client["eval_ages"]) - int(client["current_age"]))
 
 
 def _with_path(scenario: dict, path: list[float], label: str) -> dict:
@@ -98,7 +98,7 @@ def monte_carlo_options(client: dict, current_portfolio: list[dict], options: di
     All EQUITY holdings share one bad-year path in each draw.
 
     Returns the spread of after-tax wealth at each evaluation age for CI and for each option, how often each
-    option is ahead of CI, and how often the money lasts to the end."""
+    option is ahead of CI, and how often the money lasts through age 90."""
     if n_draws < 1:
         raise ValueError("n_draws must be at least 1")
     if not options:
@@ -124,13 +124,15 @@ def monte_carlo_options(client: dict, current_portfolio: list[dict], options: di
             if k == 0:  # CI is the same in every run of this draw
                 for a in ages:
                     ci[a].append(block["strategies"]["CI"]["ages"][a]["after_tax_wealth"])
-                ci_lasts += block["strategies"]["CI"]["first_shortfall_age"] is None
+                ci_lasts += funding_shortfall_age(block["strategies"]["CI"]["first_shortfall_age"],
+                                                 client["current_age"]) is None
             got = seen[name]
             for a in ages:
                 got["wealth"][a].append(block["strategies"]["PI"]["ages"][a]["after_tax_wealth"])
                 got["gain"][a].append(block["comparison"][a]["difference_after_tax"])
                 got["ahead"][a] += block["comparison"][a]["pi_beats_ci"]
-            got["lasts"] += block["strategies"]["PI"]["first_shortfall_age"] is None
+            got["lasts"] += funding_shortfall_age(block["strategies"]["PI"]["first_shortfall_age"],
+                                                client["current_age"]) is None
     return {
         "draws": n_draws, "average_bad_years": sum(bad_counts) / n_draws, "draws_with_no_bad_year": bad_counts.count(0),
         "settings": {"bad_year_probability": bad_prob, "bad_range": list(bad_range), "normal_year_sd": normal_sd,

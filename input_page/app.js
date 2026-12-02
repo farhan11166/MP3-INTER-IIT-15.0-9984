@@ -31,7 +31,7 @@ const incomeFields = [
   ['social_security_start_age', 'Age Social Security starts (blank = 67)', 'age'],
   ['annual_income_need', 'Retirement income needed / year ($)', 'money'],
   ['min_liquidity_buffer', 'Minimum liquidity reserve ($)', 'money'],
-  ['withdrawal_rate_rule', 'Planned withdrawal rate (% of portfolio / year)', 'percent'],
+  ['withdrawal_rate_rule', 'Withdrawal benchmark for scoring (% of portfolio)', 'percent'],
   ['inflation_assumption', 'Inflation assumption (% / year)', 'percent']
 ];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
@@ -1256,8 +1256,6 @@ function renderDayOneCosts(comparison, payload, scenario) {
 }
 
 function renderComparison(comparison, payload) {
-  // the simulation runs to the oldest evaluation age, and at least to 90 (projections/new/scenarios.py)
-  const endAge = Math.max(90, ...((payload && payload.client.eval_ages) || []));
   const section = document.createElement('section');
   section.className = 'compare-card';
   section.append(textBlock('h3', 'compare-title', 'Should the client switch? (after fees, costs and taxes)'));
@@ -1288,7 +1286,7 @@ function renderComparison(comparison, payload) {
     const scenario = select.value, table = document.createElement('table');
     table.className = 'cmp-table';
     const head = table.createTHead().insertRow();
-    ['#', 'Option', 'Verdict', 'Chance of money lasting till ' + endAge, 'Ahead of current', 'Typical difference'].forEach(label => head.append(textBlock('th', '', label)));
+    ['#', 'Option', 'Verdict', 'Funds spending through 90', 'Ahead of current', 'Typical difference'].forEach(label => head.append(textBlock('th', '', label)));
     const body = table.createTBody(), notes = document.createElement('ul');
     comparison.ranking[scenario].table.forEach((row, index) => {
       const verdict = comparison.verdicts[scenario][row.name];
@@ -1330,7 +1328,7 @@ const oneDecimal = value => (value === null || value === undefined ? '—' : val
 
 // What each part of a holding's score is, and the measured value behind it (for "did well on / did badly on").
 const PART_FACTS = {
-  return: ['Return', a => percent1(a.measures.net_return) + ' a year after costs'],
+  return: ['Return', a => percent1(a.measures.net_return) + ' a year after costs in this scenario'],
   volatility: ['Volatility', a => percent1(a.measures.volatility) + ' a year'],
   drawdown: ['Worst fall', a => percent1(a.measures.worst_drawdown)],
   cost: ['Cost and tax', a => percent2(a.measures.yearly_cost_and_tax_drag) + ' a year'],
@@ -1373,7 +1371,11 @@ function assetDropdown(a) {
   box.append(makeTable(['Parameter', 'Measured', 'Points'], ['return', 'volatility', 'drawdown', 'cost', 'access', 'transition', 'concentration'].map(key => ({
     cells: [PART_FACTS[key][0], detail[key], oneDecimal(a.points[key]) + ' / ' + maxima[key]]
   }))));
-  box.append(textBlock('p', 'result-note', 'Source of its price history: ' + a.source + '.'));
+  box.append(textBlock('p', 'result-note', 'History and risk source: ' + a.source + '.'));
+  if (a.measures.history_based_net_return != null) {
+    box.append(textBlock('p', 'result-note', 'History-based annual return after costs: '
+      + percent1(a.measures.history_based_net_return) + '.'));
+  }
   return box;
 }
 
@@ -1389,22 +1391,21 @@ function renderScores(scores) {
   const section = document.createElement('section');
   section.className = 'compare-card score-card';
   section.append(textBlock('h3', 'compare-title', 'Portfolio score (0 to 100)'));
-  if (scores.error) {
-    section.append(textBlock('p', 'result-note', 'The score could not run: ' + scores.error));
+  if (scores.error || scores.unavailable) {
+    section.append(textBlock('p', 'result-note', scores.unavailable || 'The score could not run: ' + scores.error));
     return section;
   }
   const rows = [['Current portfolio (no change)', scores.current, null], ...Object.entries(scores.options).map(([name, o]) => [name, o, o])];
   const byName = Object.fromEntries(rows.map(([name, o]) => [name, o]));
-  section.append(makeTable(['#', 'Portfolio', 'Score (before any cap)', 'Steady range', 'Vs. current', 'Money lasts', 'Average age it runs out', 'Bad run (10th percentile) wealth'],
+  section.append(makeTable(['#', 'Portfolio', 'Final score', 'Score range across batches', 'Vs. current', 'Funds spending through 90', 'Average first shortfall age', 'Bad run (10th percentile) wealth'],
     scores.ranking.map((name, index) => {
       const o = byName[name], opt = scores.options[name];
       return {
         picked: index === 0,
-        cells: [index + 1, name, [oneDecimal(o.uncapped_score), o.capped ? 'Warning: money runs out in most runs, so the headline score is capped at ' + oneDecimal(o.score) : null],
-          oneDecimal(o.score_range_before_cap[0]) + ' to ' + oneDecimal(o.score_range_before_cap[1]),
-          opt ? [(opt.points_above_current_before_cap >= 0 ? '+' : '') + oneDecimal(opt.points_above_current_before_cap),
-            'better in ' + opt.batches_better_than_current + ' of ' + opt.batches + ' batches'] : '—',
-          percent(o.prob_money_lasts), o.average_failure_age === null ? 'never' : oneDecimal(o.average_failure_age),
+        cells: [index + 1, name, [oneDecimal(o.score), o.capped ? 'Funding succeeded in fewer than half of runs' : null],
+          oneDecimal(o.score_range[0]) + ' to ' + oneDecimal(o.score_range[1]),
+          opt ? ((opt.points_above_current >= 0 ? '+' : '') + oneDecimal(opt.points_above_current)) : '—',
+          percent(o.prob_money_lasts), o.average_failure_age === null ? 'None in these runs' : oneDecimal(o.average_failure_age),
           money(o.p10_after_tax_wealth)]
       };
     })));
@@ -1412,8 +1413,12 @@ function renderScores(scores) {
     const details = document.createElement('details');
     details.className = 'score-details';
     details.open = true;
-    details.append(textBlock('summary', '', name + ': score ' + oneDecimal(o.uncapped_score) + ' = 60% holdings (' + oneDecimal(o.asset_part)
-      + ') + 40% simulation (' + oneDecimal(o.simulation_part) + ')' + (o.capped ? ' · money runs out in most runs (capped at ' + oneDecimal(o.score) + ')' : '')));
+    details.append(textBlock('summary', '', name + ' · Final score ' + oneDecimal(o.score)));
+    details.append(textBlock('p', 'result-note', 'Score before cap: ' + oneDecimal(o.uncapped_score)
+      + ' = 60% × holdings (' + oneDecimal(o.asset_part) + ') + 40% × simulation (' + oneDecimal(o.simulation_part)
+      + ')' + (o.capped ? '. A 40-point ceiling applies because funding succeeded in fewer than half of runs.' : '.')));
+    if (option) details.append(textBlock('p', 'result-note', 'Before the cap, this option scored higher than current in '
+      + option.batches_better_than_current + ' of ' + option.batches + ' batches.'));
     details.append(holdingDropdowns(o.assets));
     if (option) {
       details.append(textBlock('h4', 'score-sub', 'Why it differs from the current portfolio, in dollars at the last age'));
@@ -1427,9 +1432,9 @@ function renderScores(scores) {
   });
   section.append(textBlock('p', 'result-note', 'Open any holding to see how it was rated. Each holding is rated Strong (70 or more), Fair or Weak (under 50). "Did well on" lists the parts that earned at least 75% of their points, "did badly on" those that earned 35% or less, with the measured value behind each. Each holding is scored on its own amount, share of the portfolio, account, cost basis and fees: return 25, risk 25, '
     + 'cost and tax 15, access 15, cost to leave or enter 10, concentration 10. The portfolio score is 60% the value-weighted holding scores and 40% '
-    + 'how long the money lasts and the income margin over ' + scores.draws + ' simulations. The score shown is the score before any cap: when the money runs out in most runs the headline score is limited to 40 whatever the holdings, which would hide the difference between options, so that limit is shown as a warning instead. The steady range is the lowest and highest score across '
-    + 'batches of those simulations. Holdings marked assumed have no saved prices, so their risk is their asset class average. '
-    + 'Weights and scales are choices (scoring/config.py), not facts.'));
+    + 'retirement funding and income margin over ' + scores.draws + ' Base simulations. The margin uses a '
+    + percent2(scores.settings.WITHDRAWAL_RATE) + ' withdrawal benchmark. The final score sets the order. Ties use the score before the cap. '
+    + 'Open a holding to see its history source and any assumptions.'));
   return section;
 }
 
@@ -1504,12 +1509,14 @@ function renderRecommendation(rec) {
     section.append(list);
   }
   if (rec.candidates.length) {
-    section.append(textBlock('h4', 'score-sub', 'Everything tried, best first'));
-    section.append(makeTable(['Portfolio', 'From', 'Score', 'Vs. current', 'Money lasts', 'Passes the lasting check'],
+    section.append(textBlock('h4', 'score-sub', 'Recommendation candidates'));
+    section.append(textBlock('p', 'result-note', 'Candidates that pass the funding check rank first. This selection uses its own '
+      + rec.draws + ' simulation draws.'));
+    section.append(makeTable(['Portfolio', 'From', 'Final score', 'Vs. current before cap', 'Funds spending through 90', 'Passes the lasting check'],
       rec.candidates.map(c => ({
         picked: switching && c.name === rec.winner,
         cells: [[c.name, c.moves.join(' · ') || null], c.source === 'advisor' ? 'advisor' : 'generated',
-          [oneDecimal(c.uncapped_score), c.score < c.uncapped_score ? 'money runs out in most runs (capped at ' + oneDecimal(c.score) + ')' : null],
+          [oneDecimal(c.score), c.score < c.uncapped_score ? 'Before cap: ' + oneDecimal(c.uncapped_score) : null],
           (c.points_above_current >= 0 ? '+' : '') + oneDecimal(c.points_above_current),
           percent(c.prob_money_lasts), c.eligible ? 'yes' : 'no']
       }))));
@@ -1744,7 +1751,8 @@ async function runAnalysis() {
   const hasCommodity = payload.current_holdings.some(h => h.asset_class === 'COMMODITY' && h.current_market_value > 0)
     || payload.proposed_options.some(option => option.holdings.some(h => h.asset_class === 'COMMODITY' && h.proposed_value > 0));
   const taxUnavailable = { error: COMMODITY_TAX_NOTE };
-  const scoreRun = payload.proposed_options.length && !hasCommodity
+  const scoreRun = hasCommodity ? { unavailable: 'Scoring requires after-tax retirement projections for every holding. Commodity benchmarks are available in the backtest and market projection.' }
+    : payload.proposed_options.length
     ? postJson('/api/score_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     : null;
   const recommendRun = hasCommodity ? null
@@ -1859,7 +1867,7 @@ const CLIENT_DEFAULTS = {
   filing_status: () => 'SINGLE',                   // the tax rates assumed Single when blank
   other_retire_income: () => '0',
   social_security_start_age: () => '67',           // full retirement age for anyone born 1960 or later
-  withdrawal_rate_rule: () => '4',                 // the classic sustainable withdrawal rate, in %
+  withdrawal_rate_rule: () => '4',                 // default scoring benchmark, in %
   inflation_assumption: () => '2.5',               // the backend's DEFAULT_INFLATION, in %
   // derived from other fields, and kept in step with them while still a default
   retirement_age: get => String(get('current_age') && Number(get('current_age')) >= 65 ? Number(get('current_age')) + 1 : 65),
@@ -2526,7 +2534,7 @@ function updateSummary() {
     ['Social Security benefit', client.social_security_income, true],
     ['Social Security starts at', client.social_security_start_age],
     ['Minimum liquidity', client.min_liquidity_buffer, true],
-    ['Withdrawal rate', client.withdrawal_rate_rule === null ? null : (client.withdrawal_rate_rule * 100).toFixed(2) + '%'],
+    ['Withdrawal benchmark', client.withdrawal_rate_rule === null ? null : (client.withdrawal_rate_rule * 100).toFixed(2) + '%'],
     ['Inflation', client.inflation_assumption === null ? null : (client.inflation_assumption * 100).toFixed(2) + '%']
   ];
   rows.forEach(([label, value, amount]) => {

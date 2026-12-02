@@ -142,7 +142,8 @@ class Proposal:
         self.verdict = (self.compare.get("overall") or {}).get("verdict")
         self.checkpoints = age_rows(self.base.get("comparison"))
         modeled_ages = (self.plain.get("client") or {}).get("eval_ages") or []
-        self.horizon = max([90, *modeled_ages])
+        self.horizon = 90
+        self.last_checkpoint = max([self.horizon, *modeled_ages])
         self.client_name = self.client.get("persona_name") or self.client.get("persona_id") or "Client"
         self.alternatives = [item for item in data.get("alternatives") or [] if isinstance(item, dict)]
         if not self.alternatives and self.option:
@@ -645,7 +646,7 @@ class Proposal:
                 points = age_rows(strategy.get("ages"))
                 rows.append((label, f"Age {age}" if age is not None else "None modeled",
                              money(points[-1][1].get("after_tax_wealth")) if points else "—"))
-            self.table([("Portfolio", 114), ("Runs short", 65), (f"Wealth at {self.horizon}", 63)],
+            self.table([("Portfolio", 114), ("Runs short", 65), (f"Wealth at {self.last_checkpoint}", 63)],
                        rows, x, 620.5, size=6.7, min_row=15.75)
         else:
             self.paragraph("Early-loss stress results were unavailable.", x, 608.5, 242, 7.4, color=MUTED)

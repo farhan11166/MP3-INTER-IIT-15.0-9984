@@ -21,6 +21,7 @@ RATE_LIMITS = {
     "tax_drag_turnover_pct": (0.0, 0.10),   # yearly tax drag from fund turnover
     "exit_surrender_pct": (0.0, 0.25),      # one-time CDSC or surrender charge
     "free_withdrawal_pct": (0.0, 1.0),      # share of the contract withdrawable free each year
+    "withdrawal_rate_rule": (0.0, 1.0),     # initial withdrawal benchmark, as a share of the portfolio
     "fixed_rate": (0.0, 0.25),              # a fixed annuity's guaranteed yearly rate
     "payout_rate": (0.0, 0.25),             # paid per payout, as a share of the premium
     "cap_rate": (0.0, 1.0),

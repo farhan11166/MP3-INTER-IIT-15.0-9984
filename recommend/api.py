@@ -19,8 +19,16 @@ def recommend_intake(payload: dict) -> dict:
     from server import compare_intake as intake, service
     client, current, advisor = intake.convert(payload)
     settings = payload.get("recommend") or {}
-    scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
+    compare = {"n_draws": 100, **(payload.get("compare") or {})}
+    scenarios = compare.get("scenarios") or intake.DEFAULT_SCENARIOS
+    scenario = next((s for s in scenarios if s.get("name") == "Base"), scenarios[0])
     kwargs = {k: int(settings[k]) for k in ("seed", "draws_screen", "draws_final") if k in settings}
+    if "seed" in compare:
+        kwargs.setdefault("seed", compare["seed"])
+    if "bad_year_range" in compare:
+        kwargs["bad_range"] = compare["bad_year_range"]
+    if "bad_year_probability" in compare:
+        kwargs["bad_prob"] = service._number(compare, "bad_year_probability", 0, 0, 0.99)
     out = recommend(client, current, advisor, scenario, **kwargs)
     moves = out.pop("_winner_moves", [])
     option = None
@@ -39,7 +47,6 @@ def recommend_intake(payload: dict) -> dict:
         except (ValueError, KeyError) as error:
             out["backtest"] = {"unavailable": str(error)}
     out["comparison_error"] = None
-    compare = {"n_draws": 100, **(payload.get("compare") or {})}
     body = {k: v for k, v in payload.items() if k not in ("recommend", "compare")}
     try:  # the simulation check: the winner on its own, or (when keeping) the advisor's own options
         if option is not None:

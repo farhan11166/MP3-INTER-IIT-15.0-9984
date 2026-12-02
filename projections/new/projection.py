@@ -11,8 +11,15 @@ writes results.json and results.csv next to it.
 """
 from __future__ import annotations
 import json
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# Support the documented invocation: python projections/new/projection.py.
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from core.retirement_rule import SURVIVAL_AGE, last_funded_age
 from assets import (ASSET_TYPES, HOLDING_DEFAULTS, POOLS, Position, grow, new_position, normalise, pool_of,
                     scenario_rate, surrender_rate, take, withdrawal_order)
 from taxes import (EARLY_PENALTY, FED_BRACKETS, PENALTY_FREE_AGE, RMD_DIVISOR, TAX_YEAR, Income, TaxContext,
@@ -23,6 +30,7 @@ CLIENT_DEFAULTS = {
     "filing_status": "SINGLE", "state": "", "earned_income": 0.0, "inflation": 0.025,
     "social_security": 0.0, "social_security_start_age": 67, "pension": 0.0, "pension_start_age": 65,
     "pension_cola": 0.0, "eval_ages": [60, 70, 80, 90],
+    "withdrawal_rate_rule": None,
 }
 CLIENT_REQUIRED = ("current_age", "retirement_age", "annual_income_need")
 TIE_DOLLARS = 1.0
@@ -379,6 +387,13 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                        "wealth_end": sum(p.value for p in positions if p.liquid)})
     snapshots[end_age] = snapshot(end_age, guaranteed_now)
     return {"snapshots": snapshots, "yearly": yearly, "first_shortfall_age": first_short}
+
+
+def funding_shortfall_age(first_shortfall: int | None, current_age: int) -> int | None:
+    """First missed payment inside the shared age-90 funding horizon."""
+    if first_shortfall is not None and first_shortfall <= last_funded_age(current_age, SURVIVAL_AGE):
+        return first_shortfall
+    return None
 
 def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int, retire: int, end_age: int,
                     inflation: float) -> float:

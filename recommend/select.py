@@ -9,7 +9,7 @@ least MIN_BATCH_WINS of the 5 draw batches; otherwise the answer is Keep."""
 from __future__ import annotations
 
 from . import config as K, moves as M
-from scenarios import CI_NAME
+from scenarios import BAD_YEAR_PROB, BAD_YEAR_RANGE, CI_NAME
 from scoring.portfolio import score_portfolios
 
 
@@ -27,16 +27,14 @@ def _gain(entry: dict, ci: dict) -> float:
     return entry["uncapped_score"] - ci["uncapped_score"]
 
 
-def _score(client, current, options, scenario, draws, seed):
-    return score_portfolios(client, current, options, scenario, n_draws=draws, seed=seed)
-
-
 def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]], scenario: dict, *, seed: int = 7,
-              draws_screen: int = K.DRAWS_SCREEN, draws_final: int = K.DRAWS_FINAL) -> dict:
+              draws_screen: int = K.DRAWS_SCREEN, draws_final: int = K.DRAWS_FINAL,
+              bad_prob: float = BAD_YEAR_PROB, bad_range=BAD_YEAR_RANGE) -> dict:
     """advisor = {name: proposed portfolio} (may be empty). Returns the winner, a ranking and the reasons."""
     moves = M.generate(client, current)
     plans = {m["name"]: M.plan(current, [m]) for m in moves}
-    screen = _score(client, current, {**advisor, **plans}, scenario, draws_screen, seed) if (advisor or plans) else None
+    screen = score_portfolios(client, current, {**advisor, **plans}, scenario, draws_screen, seed,
+                              bad_prob, bad_range) if (advisor or plans) else None
     finalists, built = dict(advisor), {}
     if screen:
         ci = screen["current"]
@@ -65,8 +63,8 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
                                 "points_above_current": _gain(e, ci), "prob_money_lasts": e["prob_money_lasts"],
                                 "eligible": _eligible(e, ci), "batches_better_than_current": e["batches_better_than_current"],
                                 "moves": [x["label"] for x in moves if x["name"] == n]}
-                               for n, e in screen["options"].items()]}
-    final = _score(client, current, finalists, scenario, draws_final, seed + 1)
+                               for n, e in sorted(screen["options"].items(), key=lambda item: screen["ranking"].index(item[0]))]}
+    final = score_portfolios(client, current, finalists, scenario, draws_final, seed + 1, bad_prob, bad_range)
     ci = final["current"]
     ok = {n: e for n, e in final["options"].items() if _eligible(e, ci)}
     best = max(ok, key=lambda n: (ok[n]["score"], ok[n]["uncapped_score"], ok[n]["p10_after_tax_wealth"])) if ok else None
@@ -80,7 +78,8 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
                            "points_above_current": _gain(e, ci), "prob_money_lasts": e["prob_money_lasts"],
                            "eligible": _eligible(e, ci), "batches_better_than_current": e["batches_better_than_current"],
                            "moves": [x["label"] for x in built.get(name, [])]})
-    candidates.sort(key=lambda c: (-c["eligible"], -c["score"]))
+    candidates.sort(key=lambda c: (-c["eligible"], -c["score"], -c["uncapped_score"],
+                                   -final["options"][c["name"]]["p10_after_tax_wealth"]))
     reasons = []
     if wins:
         reasons += [f"{best} scores {entry['score']:.1f} against {ci['score']:.1f} for the current portfolio "

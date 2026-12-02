@@ -1,6 +1,6 @@
 """The 0-100 score of one holding. It depends on the holding's own details, not only its asset class:
 
-    return after cost 25    price history (or class rate) + income - yearly costs
+    return after cost 25    scenario price return + income - yearly costs
     risk 25                 volatility 12.5 + worst drawdown 12.5, from its saved prices when it has them
     cost and tax drag 15    yearly costs + tax on its income; none for income inside an IRA (tax-deferred)
     access 15               years of lock-up left (surrender schedule, CD maturity, no cash value at all)
@@ -93,15 +93,18 @@ def assess(parts: dict, total: float) -> dict:
 
 
 def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0, annual_need: float = 0.0,
-                rates: dict | None = None) -> dict:
-    """`spec` is a normalised holding, `rate` the scenario's yearly rate for it (used when it has no history),
+                rates: dict | None = None, market=None) -> dict:
+    """`spec` is a normalised holding and `rate` is its scenario's yearly price return.
     `share` its fraction of the portfolio, `annual_need` the client's yearly spending need in dollars, `rates` the
     client's tax rates (scoring/rates.py; the flat fallback when not given)."""
     value = spec["value"]
     income = 0.0 if asset_class in ("CASH", "CD") else spec["income_yield"]
-    risk = asset_risk(spec["name"], spec["asset_type"], rate)
+    risk = asset_risk(spec["name"], spec["asset_type"], rate, market=market)
     cost = yearly_cost(spec)
-    net_return = risk["price_return"] + income - cost
+    # Reported fund returns already include distributions and fund expenses.
+    historical_net_return = (risk["price_return"] + (1 - risk["total_return_weight"]) * income
+                             - cost + risk["embedded_expense_weight"] * spec["expense_ratio"])
+    net_return = rate + income - cost
     drag = cost + tax_drag(spec, asset_class, rates)
     years, charge = lock(spec)
     leave, leave_what = transition(spec, charge, rates)
@@ -127,7 +130,9 @@ def score_asset(spec: dict, asset_class: str, rate: float, *, share: float = 0.0
             "points_contributed": share * total,
             "dollars": {"yearly_cost": value * cost, "yearly_tax_drag": value * (drag - cost),
                         "cost_to_leave_or_enter": value * leave, "yearly_income": value * income},
-            "measures": {"net_return": net_return, "volatility": risk["volatility"], "worst_drawdown": risk["drawdown"],
+            "measures": {"net_return": net_return,
+                         "history_based_net_return": historical_net_return if risk["months"] else None,
+                         "volatility": risk["volatility"], "worst_drawdown": risk["drawdown"],
                          "yearly_cost_and_tax_drag": drag, "lock_up_years_left": years, "charge_on_selling": charge,
                          "transition_cost": leave, "transition_is": leave_what, "gain_share": gain_share(spec),
                          "share_of_portfolio": share, "diversified_pool": pooled,

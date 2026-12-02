@@ -528,7 +528,7 @@ def compare(payload: dict) -> dict:
     if folder not in sys.path:
         sys.path.insert(0, folder)
     from projection import check_client, run  # noqa: E402  (projections/new modules import each other by name)
-    from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, early_bad_years, monte_carlo_options,  # noqa: E402
+    from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, _horizon, early_bad_years, monte_carlo_options,  # noqa: E402
                            rank_options)
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
@@ -560,8 +560,8 @@ def compare(payload: dict) -> dict:
     draws = int(_number(payload, "n_draws", 200, 1, 500))
     seed = int(_number(payload, "seed", 7, 0, 2**31))
     checked = check_client(client)
-    years = max(90, *checked["eval_ages"]) - int(checked["current_age"])
-    early = [early_bad_years(s, years, n_early, min(bad_range)) for s in scenarios]
+    years = _horizon(checked)
+    early = [early_bad_years(s, years, min(n_early, years - 1), min(bad_range)) for s in scenarios]
     carlo, ranking = {}, {}
     for i, scenario in enumerate(scenarios, 1):
         label = scenario.get("name") or f"scenario_{i}"
@@ -572,7 +572,7 @@ def compare(payload: dict) -> dict:
                    "early_bad_years": {name: run(client, current, holdings, early) for name, holdings in options.items()},
                    "notes": ["Bad years apply to the EQUITY class; other classes keep their scenario rate.",
                              "Monte Carlo draws are paired: CI and every option see the same path in each draw.",
-                             "Reliability = share of draws where the money lasts to the last age."]})
+                             "Reliability = share of draws that fund spending through age 90."]})
 
 
 @memoize_by_payload()

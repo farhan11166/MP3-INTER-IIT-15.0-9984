@@ -1,17 +1,16 @@
-"""Return, volatility and worst drawdown of one holding, from its saved prices or, failing that, its class.
-
-Same formulas and the same window for every asset. Prices are price-only, so a holding's income yield is added
-to the price return. Nothing here goes online: a stock is measured only if data/stocks/<TICKER>.csv exists, a coin
-only if data/crypto/<SYMBOL>.csv exists (the holding's name is the ticker or symbol)."""
+"""Return and risk from local prices, observed backtest histories, or class assumptions."""
 from __future__ import annotations
 
 import csv
 import math
+import re
 from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np
 
+from backtest.contracts import AssetRequest, HistoryUnavailable
+from backtest.sources.french import shift_month_end
 from . import config as C
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -91,15 +90,47 @@ def measure(prices: list[float]) -> dict:
             "price_return": float((m[-1] / m[0]) ** (12 / months) - 1)}
 
 
-def asset_risk(name: str, asset_type: str, assumed_return: float) -> dict:
+def asset_risk(name: str, asset_type: str, assumed_return: float, *, market=None) -> dict:
     """{volatility, drawdown, price_return, source, months}. `assumed_return` is the class rate used when the
     history is missing or short (blended in proportion to how many months of history there are)."""
     cvol, cdd = CLASS_RISK[asset_type]
     found = history_rows(name, asset_type)
+    total_return = False
+    unavailable = None
+    identifier = name.strip().upper()
+    if (not found and market is not None and asset_type in {"STOCK", "MUTUAL_FUND", "ETF"}
+            and re.fullmatch(r"[A-Z][A-Z0-9./-]{0,11}", identifier)
+            and identifier not in {"STOCK", "MUTUAL_FUND", "ETF"}):
+        try:
+            if asset_type == "STOCK":
+                request = AssetRequest("LISTED_EQUITY", identifier, "actual")
+                dates = set(market.monthly_return_dates(request, date.today()))
+                if not dates:
+                    raise ValueError("no consecutive monthly stock returns")
+                end = max(dates)
+                start = end
+                for _ in range(C.FULL_MONTHS):
+                    if start not in dates:
+                        break
+                    start = shift_month_end(start, -1)
+                observed = market.history(request, start, end, "monthly")
+            else:
+                observed = market.longest_history(AssetRequest(asset_type, identifier), "monthly")
+            found = (observed.points, observed.source)
+            total_return = observed.return_basis == "total_return"
+        except (OSError, ValueError) as error:
+            unavailable = str(error)
     series = monthly_prices(found[0]) if found else []
+    if series:
+        start = 0
+        for i, ((before, _), (after, _)) in enumerate(zip(series, series[1:]), 1):
+            if (after.year - before.year) * 12 + after.month - before.month != 1:
+                start = i
+        series = series[start:]
     if len(series) - 1 < C.MIN_MONTHS:
-        why = "no saved prices" if not found else f"only {max(0, len(series) - 1)} months of prices"
+        why = (unavailable or "no saved prices") if not found else f"only {max(0, len(series) - 1)} continuous months"
         return {"volatility": cvol, "drawdown": cdd, "price_return": assumed_return, "months": 0,
+                "total_return_weight": 0.0, "embedded_expense_weight": 0.0,
                 "source": f"assumed ({why}; class average)"}
     own = measure([p for _, p in series])
     w = min(1.0, own["months"] / C.FULL_MONTHS)
@@ -107,4 +138,7 @@ def asset_risk(name: str, asset_type: str, assumed_return: float) -> dict:
     tag = f"own history, {own['months']} months" + ("" if w >= 1 else f", blended {w:.0%} own / {1 - w:.0%} class")
     return {"volatility": blend(own["volatility"], cvol), "drawdown": blend(own["drawdown"], cdd),
             "price_return": blend(own["price_return"], assumed_return), "months": own["months"],
-            "source": f"{tag} ({found[1]}, to {series[-1][0]})"}
+            "total_return_weight": w if total_return else 0.0,
+            "embedded_expense_weight": w if total_return and asset_type in {"MUTUAL_FUND", "ETF"} else 0.0,
+            "source": f"{tag} ({found[1]}, {'total' if total_return else 'price'} return, "
+                      f"{series[0][0]} to {series[-1][0]})"}

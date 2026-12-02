@@ -65,9 +65,11 @@ def lead_verdict(rec: dict, comparison: dict | None, backtest: dict | None) -> d
         headline = "Switch to: " + rec["winner"]
     else:
         top = rec["candidates"][0] if rec["candidates"] else None
+        cap = " before the cap at 40" if (rec.get("current") or {}).get("capped") else ""
         score = {"name": "Score", "status": SUPPORTS,
                  "detail": (f"The best candidate ({top['name']}) is {top['points_above_current']:+.1f} points from the current "
-                            f"portfolio, short of the +{rec['rule']['min_points_gain']:.0f} needed." if top
+                            f"portfolio{cap}. {rec['reasons'][0]}" if top and rec.get("reasons")
+                            else f"The best candidate ({top['name']}) did not pass the recommendation checks." if top
                             else "No change was found to try.")}
         headline = "Keep the current portfolio"
     checks = [score, _simulation(comparison, switching), _history(backtest, switching)]

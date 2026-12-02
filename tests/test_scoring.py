@@ -68,6 +68,37 @@ def test_history_is_used_blended_or_ignored_by_length(tmp_path, monkeypatch):
     assert asset_stats.asset_risk("NOFILE", "STOCK", 0.07)["source"].startswith("assumed (no saved prices")
 
 
+def test_reported_fund_return_does_not_add_distributions_or_deduct_fund_expense_again():
+    from backtest.contracts import HistoricalSeries, month_end
+
+    class Market:
+        def longest_history(self, request, frequency):
+            assert (request.kind, request.identifier, request.mode) == ("MUTUAL_FUND", "TESTX", "observed")
+            points = []
+            for i in range(121):
+                year, month = divmod(2015 * 12 + i, 12)
+                points.append((month_end(date(year, month + 1, 1)), 100 * 1.01 ** i))
+            return HistoricalSeries(request, frequency, "total_return", "reported fixture", tuple(points))
+
+    spec = holding(asset_type="MUTUAL_FUND", name="TESTX", income_yield=0.03, expense_ratio=0.01, advisory_fee=0.005)
+    score = score_asset(spec, "EQUITY", 0.055, market=Market())
+    assert score["measured"] and "total return" in score["source"]
+    assert score["measures"]["history_based_net_return"] == pytest.approx(1.01 ** 12 - 1 - 0.005)
+    assert score["measures"]["net_return"] == pytest.approx(0.055 + 0.03 - 0.01 - 0.005)
+
+
+def test_withdrawal_benchmark_changes_income_margin_but_not_funding_probability():
+    client = {"current_age": 85, "retirement_age": 85, "annual_income_need": 4000, "eval_ages": [90], "inflation": 0.0}
+    current = [holding(asset_type="CHECKING", value=100_000)]
+    options = {"Same": [{"id": "x", "keep": "x"}]}
+    scenario = {"rates": {"CASH": 0.0}}
+    low = score_portfolios({**client, "withdrawal_rate_rule": 0}, current, options, scenario, n_draws=5)
+    high = score_portfolios({**client, "withdrawal_rate_rule": 0.06}, current, options, scenario, n_draws=5)
+    assert low["current"]["median_liquidity_margin"] == -1
+    assert high["current"]["median_liquidity_margin"] == 0.5
+    assert low["current"]["prob_money_lasts"] == high["current"]["prob_money_lasts"] == 1
+
+
 def test_asset_score_parts_for_different_kinds():
     cash = score_asset(holding(asset_type="MONEY_MARKET", income_yield=0.04), "CASH", 0.03)
     assert cash["points"]["risk"] == 25 and cash["points"]["access"] == 15 and not cash["measured"]
@@ -224,6 +255,10 @@ def test_score_intake_returns_every_field_the_results_card_reads():
     form = json.loads((ROOT / "data" / "sample_inputs" / "p102_mid_career.json").read_text())
     out = score_intake({**form, "compare": {"n_draws": 10}})
     assert out["ranking"][-1] != "" and set(out["options"]) <= set(out["ranking"])
+    from scoring.portfolio import CI_NAME
+    by_name = {CI_NAME: out["current"], **out["options"]}
+    ranked_scores = [(by_name[name]["score"], by_name[name]["uncapped_score"]) for name in out["ranking"]]
+    assert ranked_scores == sorted(ranked_scores, reverse=True)
     for entry in (out["current"], *out["options"].values()):
         for key in ("score", "uncapped_score", "capped", "asset_part", "simulation_part", "score_range", "prob_money_lasts",
                     "average_failure_age", "p10_after_tax_wealth", "assets"):

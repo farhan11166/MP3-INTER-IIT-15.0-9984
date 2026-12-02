@@ -10,8 +10,10 @@ import statistics
 from . import config as C
 from .asset_score import score_asset
 from .rates import client_rates
+from backtest.registry import Registry
+from core.retirement_rule import SURVIVAL_AGE, last_funded_age
 from assets import ASSET_TYPES, normalise, scenario_rate
-from projection import build_portfolio, check_client, run_options
+from projection import build_portfolio, check_client, funding_shortfall_age, run_options
 from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, NORMAL_YEAR_SD, CI_NAME, _base_rate, _check_range,
                        _draw, _horizon, _with_path)
 
@@ -27,13 +29,13 @@ def resolve(current: list[dict], plan: list[dict] | None, age: int) -> list[dict
 
 
 def score_assets(specs: list[dict], scenario: dict, annual_need: float = 0.0,
-                 rates: dict | None = None) -> tuple[list[dict], float]:
+                 rates: dict | None = None, *, market=None) -> tuple[list[dict], float]:
     """(per-holding scores, their value-weighted average). Holdings with no money in them are left out. Each score
     uses the holding's own amount, share of the portfolio, account and cost basis."""
     held = [s for s in specs if s["value"] > 0]
     total = sum(s["value"] for s in held)
     rows = [score_asset(s, ASSET_TYPES[s["asset_type"]], scenario_rate(s, scenario), share=s["value"] / total,
-                        annual_need=annual_need, rates=rates) for s in held]
+                        annual_need=annual_need, rates=rates, market=market) for s in held]
     return rows, sum(r["points_contributed"] for r in rows)
 
 
@@ -44,24 +46,12 @@ def _lasting_credit(first_shortfall: int | None, start: int, end: int) -> float:
     return max(0.0, min(1.0, (first_shortfall - start) / max(1, end - start)))
 
 
-def _margin(block: dict, client: dict, start: int) -> float:
-    """(yearly payout the portfolio can sustain + guaranteed income) / spending need - 1, at retirement.
-
-    Uses the simulated year nearest to `start`. A client at or past the last age has no simulated years, so the
-    day-one snapshot is used."""
-    index = (1 + float(block["inflation"])) ** (start - client["current_age"])
-    need = float(client["annual_income_need"]) * index
-    if need <= 0:
+def _margin(strategy: dict, start: int, rate: float) -> float:
+    """Retirement-year income margin at the entered withdrawal benchmark."""
+    row = next((r for r in strategy["yearly"] if r["age"] == start), None)
+    if not row or row["spending"] <= 0:
         return C.LIQUIDITY_FULL
-    strategy = block["strategies"]["PI"]
-    rows = strategy["yearly"]
-    if rows:
-        row = min(rows, key=lambda r: abs(r["age"] - start))
-        wealth, guaranteed = row["wealth_start"], row["guaranteed_income"]
-    else:
-        snap = strategy["ages"][min(client["eval_ages"])]
-        wealth, guaranteed = snap["wealth"], snap["guaranteed_income_this_year"]
-    return (wealth * C.WITHDRAWAL_RATE + guaranteed) / need - 1
+    return (row["wealth_start"] * rate + row["guaranteed_income"]) / row["spending"] - 1
 
 
 def _simulation_part(credits: list[float], margins: list[float]) -> float:
@@ -92,10 +82,17 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
         raise ValueError(f"n_draws must be at least {C.BATCHES}")
     if not options:
         raise ValueError("Give at least one proposed option")
+    if CI_NAME in options:
+        raise ValueError(f"Option name {CI_NAME!r} is reserved for the current portfolio")
     bad_range = _check_range(bad_range)
     client = check_client(client)
     years, rng = _horizon(client), random.Random(seed)
-    start, end = max(client["retirement_age"], client["current_age"]), max(90, *client["eval_ages"])
+    start = max(client["retirement_age"], client["current_age"])
+    end = last_funded_age(client["current_age"], SURVIVAL_AGE) + 1
+    rate = client["withdrawal_rate_rule"]
+    rate = C.WITHDRAWAL_RATE if rate is None else rate
+    if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not 0 <= rate <= 1:
+        raise ValueError("withdrawal_rate_rule must be between 0 and 1")
     last_age = max(client["eval_ages"])
     names = list(options)
     track = {n: {"credit": [], "margin": [], "gap": [], "why": [], "lasts": 0, "fail_ages": [], "wealth": []}
@@ -107,15 +104,15 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
         for k, name in enumerate(names):
             block = blocks[name]["scenarios"][0]
             ci, pi = block["strategies"]["CI"], block["strategies"]["PI"]
-            parts = ((CI_NAME, ci, "CI"), (name, pi, "PI")) if k == 0 else ((name, pi, "PI"),)
-            for label, strat, key in parts:
+            parts = ((CI_NAME, ci), (name, pi)) if k == 0 else ((name, pi),)
+            for label, strat in parts:
                 t = track[label]
-                t["credit"].append(_lasting_credit(strat["first_shortfall_age"], start, end))
-                t["margin"].append(_margin(block, client, start) if key == "PI" else _margin(
-                    {**block, "strategies": {"PI": ci}}, client, start))
-                t["lasts"] += strat["first_shortfall_age"] is None
-                if strat["first_shortfall_age"] is not None:
-                    t["fail_ages"].append(strat["first_shortfall_age"])
+                failure = funding_shortfall_age(strat["first_shortfall_age"], client["current_age"])
+                t["credit"].append(_lasting_credit(failure, start, end))
+                t["margin"].append(_margin(strat, start, rate))
+                t["lasts"] += failure is None
+                if failure is not None:
+                    t["fail_ages"].append(failure)
                 t["wealth"].append(strat["ages"][last_age]["after_tax_wealth"])
             a_ci, a_pi = ci["ages"][last_age], pi["ages"][last_age]
             gross = a_pi["gross_wealth"] - a_ci["gross_wealth"]
@@ -138,9 +135,10 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
     out = {"current": {}, "options": {}}
     ranking = []
     age0 = client["current_age"]
+    market = Registry()
     rates = client_rates(client, resolve(current, None, age0))  # the client's own tax rates, the same for every portfolio
     for label, specs in ((CI_NAME, resolve(current, None, age0)), *((n, resolve(current, options[n], age0)) for n in names)):
-        rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]), rates)
+        rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]), rates, market=market)
         t = track[label]
         batch_scores = [_combine(asset_part, _simulation_part(c, m), sum(x == 1.0 for x in c) / len(c))
                         for c, m in zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES))]
@@ -149,7 +147,8 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
         prob = t["lasts"] / n_draws
         sim_part = _simulation_part(t["credit"], t["margin"])
         entry = {"score": _combine(asset_part, sim_part, prob), "uncapped_score": _raw(asset_part, sim_part),
-                 "capped": prob < C.FAIL_CAP_BELOW, "asset_part": asset_part, "simulation_part": sim_part,
+                 "capped": prob < C.FAIL_CAP_BELOW,
+                 "asset_part": asset_part, "simulation_part": sim_part,
                  "score_range": [min(batch_scores), max(batch_scores)],
                  "score_range_before_cap": [min(raw_batches), max(raw_batches)], "assets": rows,
                  "prob_money_lasts": prob,
@@ -178,5 +177,6 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
     out["draws"] = n_draws
     out["tax_rates"] = {k: rates[k] for k in ("qualified", "ordinary", "collectibles", "note")}
     out["settings"] = {k: getattr(C, k) for k in ("ASSET_SHARE", "SIMULATION_SHARE", "LASTING_SHARE", "LIQUIDITY_SHARE",
-                                                   "WITHDRAWAL_RATE", "WINDOW_YEARS")}
+                                                   "WINDOW_YEARS")}
+    out["settings"].update(WITHDRAWAL_RATE=rate, SURVIVAL_AGE=SURVIVAL_AGE)
     return out
