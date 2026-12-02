@@ -493,7 +493,7 @@
     // nothing picked means the server neither recommended a proposal nor said to retain: a review, not a keep
     const badge = picked.dataset.review ? 'Needs review'
       : !same ? 'Recommended' : current.classList.contains('picked') ? 'Retain current' : 'Needs review';
-    head.append(el('span', 'sc-badge' + (same ? ' keep' : ''), badge), el('b', 'sc-name', name));
+    head.append(el('span', 'sc-badge' + (same ? ' keep' : ''), 'Backtest: ' + badge), el('b', 'sc-name', name));
     const grid = el('div', 'sc-grid');
     // the wealth tile reads better as $1.66B / $46.4M / $820K than as a ten-digit figure
     const shortMoney = text => {
@@ -796,8 +796,6 @@
     'A COVID-style fall first':   'An illustrative stress test applying a 2020 COVID-style market drop at the start.',
     'A 2022-style fall first':    'An illustrative stress test applying a 2022-style stock and bond drop at the start.',
     'Historical replay (median)': 'The middle outcome from replaying actual historical market periods of this length.',
-    'Random bad years (median of many runs)': 'The middle outcome across many runs where bad market years happen at random times.',
-    'Two bad years first, same average': 'An illustrative test placing two bad years right at the start while keeping the same long-term average.',
     'Median, year':           'The middle simulated portfolio value in that year. Half of simulated paths end higher and half end lower.',
     'range (10th–90th)':      'The 10th to 90th percentile range of simulated values in that year, containing the middle 80% of outcomes.',
     'Ends below start':       'The share of simulated paths that finish with less money than the starting amount.',

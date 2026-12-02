@@ -2,9 +2,9 @@
 select.py). Two other checks are shown as support and set the confidence; they never flip the headline:
 
   score       the recommender: did a portfolio beat the current one by the margin, with the money lasting as often?
-  simulation  the after-tax comparison on random bad-year paths (Bear, Base and Bull): is the option ahead of the current
-              portfolio in at least 65% of paths in every scenario (Switch)?
-  history     the backtest on real history: did the switch pay back its cost, per holding changed?
+  projection  the after-tax comparison on simulated paths drawn from real history (Bear, Base and Bull): is the option
+              ahead of the current portfolio in at least 65% of paths in every scenario (Switch)?
+  backtest    the switch replayed on real history: did it pay back its cost, per holding changed?
 
 Confidence: High when no check disagrees, Medium when one does or is unclear, Low when two do."""
 from __future__ import annotations
@@ -13,7 +13,7 @@ SUPPORTS, AGAINST, UNCLEAR, MISSING = "supports", "against", "unclear", "unavail
 
 
 def _simulation(comparison: dict | None, switching: bool) -> dict:
-    name = "Simulation"
+    name = "Projection"
     if not comparison or "overall" not in comparison:
         return {"name": name, "status": MISSING, "detail": "The after-tax comparison could not run."}
     verdicts = comparison["overall"]
@@ -33,7 +33,7 @@ def _simulation(comparison: dict | None, switching: bool) -> dict:
 
 
 def _history(backtest: dict | None, switching: bool) -> dict:
-    name = "History"
+    name = "Backtest"
     if not switching:
         return {"name": name, "status": MISSING, "detail": "Nothing to replay when the current portfolio is kept."}
     if not backtest or backtest.get("unavailable") or backtest.get("status") != "ok":
@@ -56,19 +56,15 @@ def lead_verdict(rec: dict, comparison: dict | None, backtest: dict | None) -> d
     switching = rec["verdict"] == "Switch"
     if switching:
         best = rec["winner_detail"]
-        capped = rec["current"]["capped"]  # the money runs out in most runs: compare the scores before the cap at 40
-        pick = "uncapped_score" if capped else "score"
         score = {"name": "Score", "status": SUPPORTS,
-                 "detail": f"Scores {best[pick]:.1f} against {rec['current'][pick]:.1f} for the current portfolio"
-                           f"{' (before the cap at 40)' if capped else ''}, with the money lasting in "
-                           f"{best['prob_money_lasts']:.0%} of simulations (current: {rec['current']['prob_money_lasts']:.0%})."}
+                 "detail": f"Leaves {best['why']['total']:+,.0f} after tax at the last age on average. The money lasts in "
+                           f"{best['prob_money_lasts']:.0%} of simulations (current: {rec['current']['prob_money_lasts']:.0%}). "
+                           f"Scores {best['score']:.1f} against {rec['current']['score']:.1f}."}
         headline = "Switch to: " + rec["winner"]
     else:
         top = rec["candidates"][0] if rec["candidates"] else None
         score = {"name": "Score", "status": SUPPORTS,
-                 "detail": (f"The best candidate ({top['name']}) is {top['points_above_current']:+.1f} points from the current "
-                            f"portfolio, short of the +{rec['rule']['min_points_gain']:.0f} needed." if top
-                            else "No change was found to try.")}
+                 "detail": rec["reasons"][0] if top else "No change was found to try."}
         headline = "Keep the current portfolio"
     checks = [score, _simulation(comparison, switching), _history(backtest, switching)]
     against = [c for c in checks if c["status"] == AGAINST]

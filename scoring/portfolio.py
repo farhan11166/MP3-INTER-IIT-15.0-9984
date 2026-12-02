@@ -1,9 +1,12 @@
-"""Portfolio score = 60% value-weighted asset scores + 40% simulation (money lasting, liquidity margin).
+"""Portfolio score = 50% value-weighted asset scores + 50% simulation (money lasting, liquidity margin, and the
+median after-tax wealth at the last age). There is no cap: a plan whose money runs out loses its lasting, income
+margin and wealth points inside the simulation half, which is penalty enough.
 
 Also: how steady the score is across batches of draws, and a dollar breakdown of why an option differs from CI.
 Nothing in projections/new or server/ is changed; this module only calls them."""
 from __future__ import annotations
 
+import math
 import random
 import statistics
 
@@ -12,8 +15,7 @@ from .asset_score import score_asset
 from .rates import client_rates
 from assets import ASSET_TYPES, normalise, scenario_rate
 from projection import build_portfolio, check_client, run_options
-from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, NORMAL_YEAR_SD, CI_NAME, _base_rate, _check_range,
-                       _draw, _horizon, _with_path)
+from scenarios import CI_NAME, _horizon, _one_draw
 
 
 def resolve(current: list[dict], plan: list[dict] | None, age: int) -> list[dict]:
@@ -27,13 +29,13 @@ def resolve(current: list[dict], plan: list[dict] | None, age: int) -> list[dict
 
 
 def score_assets(specs: list[dict], scenario: dict, annual_need: float = 0.0,
-                 rates: dict | None = None) -> tuple[list[dict], float]:
+                 rates: dict | None = None, tolerance: float = 5) -> tuple[list[dict], float]:
     """(per-holding scores, their value-weighted average). Holdings with no money in them are left out. Each score
     uses the holding's own amount, share of the portfolio, account and cost basis."""
     held = [s for s in specs if s["value"] > 0]
     total = sum(s["value"] for s in held)
     rows = [score_asset(s, ASSET_TYPES[s["asset_type"]], scenario_rate(s, scenario), share=s["value"] / total,
-                        annual_need=annual_need, rates=rates) for s in held]
+                        annual_need=annual_need, rates=rates, tolerance=tolerance) for s in held]
     return rows, sum(r["points_contributed"] for r in rows)
 
 
@@ -64,17 +66,26 @@ def _margin(block: dict, client: dict, start: int) -> float:
     return (wealth * C.WITHDRAWAL_RATE + guaranteed) / need - 1
 
 
-def _simulation_part(credits: list[float], margins: list[float]) -> float:
+def _wealth_credit(wealth: float, need_at_last_age: float, start_wealth_at_last_age: float) -> float:
+    """0..1: 1 - exp(-x / WEALTH_SCALE_YEARS), x = after-tax wealth at the last age in years of that year's spending
+    need. Diminishing but never saturating, so a richer outcome always scores higher. With no spending need, x is
+    the multiple of the portfolio's starting value (in that year's dollars) that is left, on the same curve."""
+    if need_at_last_age > 0:
+        x = wealth / need_at_last_age
+    elif start_wealth_at_last_age > 0:
+        x = wealth / start_wealth_at_last_age * C.WEALTH_SCALE_YEARS
+    else:
+        return 0.0
+    return 1 - math.exp(-max(0.0, x) / C.WEALTH_SCALE_YEARS)
+
+
+def _simulation_part(credits: list[float], margins: list[float], wealth_credits: list[float]) -> float:
     liquidity = max(0.0, min(1.0, statistics.median(margins) / C.LIQUIDITY_FULL))
-    return 100 * (C.LASTING_SHARE * statistics.fmean(credits) + C.LIQUIDITY_SHARE * liquidity)
+    return 100 * (C.LASTING_SHARE * statistics.fmean(credits) + C.LIQUIDITY_SHARE * liquidity
+                  + C.WEALTH_SHARE * statistics.median(wealth_credits))
 
 
-def _combine(asset_part: float, sim_part: float, prob_lasts: float) -> float:
-    score = _raw(asset_part, sim_part)
-    return min(score, C.FAIL_CAP) if prob_lasts < C.FAIL_CAP_BELOW else score
-
-
-def _raw(asset_part: float, sim_part: float) -> float:
+def _combine(asset_part: float, sim_part: float) -> float:
     return C.ASSET_SHARE * asset_part + C.SIMULATION_SHARE * sim_part
 
 
@@ -84,25 +95,31 @@ def _split(items: list, parts: int) -> list[list]:
     return [g for g in groups if g]
 
 
+def _history_sampler(current, options, scenario):
+    from server.service import history_model
+    return history_model(current, options.values(), [scenario]).sampler(scenario)
+
+
 def score_portfolios(client: dict, current: list[dict], options: dict[str, list[dict]], scenario: dict,
-                     n_draws: int = 100, seed: int = 7, bad_prob: float = BAD_YEAR_PROB,
-                     bad_range=BAD_YEAR_RANGE, normal_sd: float = NORMAL_YEAR_SD) -> dict:
-    """Score the current portfolio and every option on the same random bad-year draws."""
+                     n_draws: int = 100, seed: int = 7, sampler=None) -> dict:
+    """Score the current portfolio and every option on the same history draws (sampler: server/history_mc.py;
+    built here when not given)."""
     if n_draws < C.BATCHES:
         raise ValueError(f"n_draws must be at least {C.BATCHES}")
     if not options:
         raise ValueError("Give at least one proposed option")
-    bad_range = _check_range(bad_range)
     client = check_client(client)
+    sampler = sampler or _history_sampler(current, options, scenario)
     years, rng = _horizon(client), random.Random(seed)
     start, end = max(client["retirement_age"], client["current_age"]), max(90, *client["eval_ages"])
     last_age = max(client["eval_ages"])
+    tolerance = float(client.get("risk_tolerance") or 5)
     names = list(options)
-    track = {n: {"credit": [], "margin": [], "gap": [], "why": [], "lasts": 0, "fail_ages": [], "wealth": []}
-             for n in (CI_NAME, *names)}
+    start_wealth = sum(p.value for p in build_portfolio(current, None, client["current_age"], gross=False)[0])
+    track = {n: {"credit": [], "margin": [], "gap": [], "why": [], "lasts": 0, "fail_ages": [], "wealth": [],
+                 "wealth_credit": []} for n in (CI_NAME, *names)}
     for _ in range(n_draws):
-        path, _bad = _draw(_base_rate(scenario), years, rng, bad_prob, bad_range, normal_sd)
-        draw = _with_path(scenario, path, "draw")
+        draw, _bad = _one_draw(scenario, years, rng, sampler)
         blocks = run_options(client, current, options, [draw])  # the current portfolio is projected once for all options
         for k, name in enumerate(names):
             block = blocks[name]["scenarios"][0]
@@ -117,6 +134,9 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
                 if strat["first_shortfall_age"] is not None:
                     t["fail_ages"].append(strat["first_shortfall_age"])
                 t["wealth"].append(strat["ages"][last_age]["after_tax_wealth"])
+                index = (1 + float(block["inflation"])) ** (last_age - client["current_age"])
+                t["wealth_credit"].append(_wealth_credit(strat["ages"][last_age]["after_tax_wealth"],
+                                                         float(client["annual_income_need"]) * index, start_wealth * index))
             a_ci, a_pi = ci["ages"][last_age], pi["ages"][last_age]
             gross = a_pi["gross_wealth"] - a_ci["gross_wealth"]
             net = a_pi["wealth"] - a_ci["wealth"]
@@ -140,22 +160,23 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
     age0 = client["current_age"]
     rates = client_rates(client, resolve(current, None, age0))  # the client's own tax rates, the same for every portfolio
     for label, specs in ((CI_NAME, resolve(current, None, age0)), *((n, resolve(current, options[n], age0)) for n in names)):
-        rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]), rates)
+        rows, asset_part = score_assets(specs, scenario, float(client["annual_income_need"]), rates, tolerance)
         t = track[label]
-        batch_scores = [_combine(asset_part, _simulation_part(c, m), sum(x == 1.0 for x in c) / len(c))
-                        for c, m in zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES))]
-        raw_batches = [_raw(asset_part, _simulation_part(c, m))      # the same batches before the cap at 40
-                       for c, m in zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES))]
+        batches = list(zip(_split(t["credit"], C.BATCHES), _split(t["margin"], C.BATCHES), _split(t["wealth_credit"], C.BATCHES)))
+        batch_scores = [_combine(asset_part, _simulation_part(c, m, w)) for c, m, w in batches]
         prob = t["lasts"] / n_draws
-        sim_part = _simulation_part(t["credit"], t["margin"])
-        entry = {"score": _combine(asset_part, sim_part, prob), "uncapped_score": _raw(asset_part, sim_part),
-                 "capped": prob < C.FAIL_CAP_BELOW, "asset_part": asset_part, "simulation_part": sim_part,
+        sim_part = _simulation_part(t["credit"], t["margin"], t["wealth_credit"])
+        entry = {"score": _combine(asset_part, sim_part), "asset_part": asset_part, "simulation_part": sim_part,
+                 "simulation_detail": {"lasting": statistics.fmean(t["credit"]),
+                                       "liquidity": max(0.0, min(1.0, statistics.median(t["margin"]) / C.LIQUIDITY_FULL)),
+                                       "wealth": statistics.median(t["wealth_credit"])},
+                 "median_after_tax_wealth": statistics.median(t["wealth"]),
                  "score_range": [min(batch_scores), max(batch_scores)],
-                 "score_range_before_cap": [min(raw_batches), max(raw_batches)], "assets": rows,
+                 "assets": rows,
                  "prob_money_lasts": prob,
                  "average_failure_age": statistics.fmean(t["fail_ages"]) if t["fail_ages"] else None,
                  "p10_after_tax_wealth": statistics.quantiles(t["wealth"], n=10, method="inclusive")[0],
-                 "median_liquidity_margin": statistics.median(t["margin"]), "_batches": batch_scores, "_raw_batches": raw_batches}
+                 "median_liquidity_margin": statistics.median(t["margin"]), "_batches": batch_scores}
         ranking.append((label, entry))
     ci_entry = dict(ranking)[CI_NAME]
     for label, entry in ranking:
@@ -164,19 +185,18 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
             continue
         why = track[label]["why"]
         entry["points_above_current"] = entry["score"] - ci_entry["score"]
-        # before the cap at 40, so that options can be told apart when the money runs out in most runs of all of them
-        entry["points_above_current_before_cap"] = entry["uncapped_score"] - ci_entry["uncapped_score"]
-        entry["batches_better_than_current"] = sum(a > b for a, b in zip(entry["_raw_batches"], ci_entry["_raw_batches"]))
+        entry["batches_better_than_current"] = sum(a > b for a, b in zip(entry["_batches"], ci_entry["_batches"]))
         entry["batches"] = len(entry["_batches"])
         entry["why"] = {k: statistics.fmean(w[k] for w in why) for k in why[0]}
         entry["why"]["bad_run_total_10th_percentile"] = statistics.quantiles(track[label]["gap"], n=10, method="inclusive")[0]
         out["options"][label] = entry
     for entry in (out["current"], *out["options"].values()):
         entry.pop("_batches", None)
-        entry.pop("_raw_batches", None)
-    out["ranking"] = [n for n, _ in sorted(ranking, key=lambda r: (-r[1]["score"], -r[1]["uncapped_score"]))]
+    out["ranking"] = [n for n, _ in sorted(ranking, key=lambda r: -r[1]["score"])]
     out["draws"] = n_draws
     out["tax_rates"] = {k: rates[k] for k in ("qualified", "ordinary", "collectibles", "note")}
     out["settings"] = {k: getattr(C, k) for k in ("ASSET_SHARE", "SIMULATION_SHARE", "LASTING_SHARE", "LIQUIDITY_SHARE",
-                                                   "WITHDRAWAL_RATE", "WINDOW_YEARS")}
+                                                   "WEALTH_SHARE", "WEALTH_SCALE_YEARS", "WITHDRAWAL_RATE",
+                                                   "WINDOW_YEARS", "RETURN_FULL", "TOLERANCE_TILT")}
+    out["settings"]["risk_tolerance"] = tolerance
     return out

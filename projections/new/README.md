@@ -95,7 +95,7 @@ Each holding is a dict. Only `id`, `asset_type` and `value` are required; every 
 | Municipal bond | `muni_in_state` |
 | Income annuity | `payout_rate`, `payout_start_age`, `cola`, `exclusion_years` |
 | Life insurance | `annual_premium`, `premium_years`, `cost_of_insurance`, `death_benefit`, `term_years` |
-| PI only | `keep`, `funded_from` (see section 4) |
+| PI only | `keep`, `funded_from` (see section 4), `roth_conversion` on a kept traditional IRA holding: `{"years": N, "bracket": 0.22}` converts each year up to the top of that federal bracket after the year's other income (after the RMD), `{"years": 1, "bracket": null}` converts everything in year 1; the money moves to a Roth twin of the holding and the amount is ordinary income that year |
 
 All percentages are decimals: 1% = `0.01`.
 

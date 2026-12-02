@@ -539,12 +539,18 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
                 entry = charge
             else:
                 exit_cost = charge
-    taxable_conversion = max(0.0, costs["total_sold"] - (old.cost_basis or 0.0))
+    # money leaving a traditional IRA is ordinary income in full (a pre-tax balance has no basis), whether it goes to a
+    # Roth (a conversion) or to a taxable account (a distribution, which also pays the 10% penalty before 59 1/2)
+    ira_out = old.wrapper == "TRAD_IRA" and new.wrapper != "TRAD_IRA" and costs["total_sold"] > 0
+    distribution = ira_out and new.wrapper != "ROTH_IRA"
+    ira_tax = costs["total_sold"] * conversion_tax_rate if (ira_out and (sleeve.action == "ROTH_CONVERSION" or distribution)) else 0.0
+    distribution_penalty = (EARLY_PENALTY * costs["total_sold"]
+                            if distribution and current_age is not None and current_age < PENALTY_FREE_AGE else 0.0)
     return Friction(
         capital_gains=costs["total_capital_gains_tax"],
-        conversion_tax=taxable_conversion * conversion_tax_rate if sleeve.action == "ROTH_CONVERSION" else 0.0,
+        conversion_tax=ira_tax,
         early_penalty=(costs["total_sold"] * sleeve.early_penalty_rate if sleeve.early_penalty_rate
-                       else annuity_penalty),
+                       else annuity_penalty + distribution_penalty),
         exit_cost=costs["total_surrender_charges"] + exit_cost,
         transaction_cost=costs["total_buy_charges"] + sleeve.tx_flat_fee + entry,
         unpriced_costs=tuple(unpriced),

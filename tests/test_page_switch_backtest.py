@@ -51,16 +51,12 @@ HARNESS = r"""
     const years = projectionYears(payload.client), inflation = payload.client.inflation_assumption ?? 0.025;
     const compare = compareSettings();
     const switchRun = postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message }));
-    const [analysis, portfolioRun, comparison, ...projections] = await Promise.all([
+    const [analysis, portfolioRun, comparison] = await Promise.all([
       postJson('/api/analyze', payload),
       postJson('/api/project_portfolios', portfolioRequest(payload, years, inflation)).catch(error => ({ error: error.message })),
-      postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message })),
-      ...payload.current_holdings.map(holding => postJson('/api/project', withProjectionInputs({
-        asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation,
-        bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
-      }, holding)))
+      postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message }))
     ]);
-    renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun);
+    renderResults(payload, analysis, [], portfolioRun, comparison, switchRun);
     const panel = document.querySelector('#resultsBody .switch-backtest');
     const loading = panel.textContent.includes('Replaying the switch');
     await waitFor(() => document.querySelector('#resultsBody .switch-backtest h4'));

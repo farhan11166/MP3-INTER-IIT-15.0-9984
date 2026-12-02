@@ -108,12 +108,11 @@ def test_score_depends_on_amount_share_cost_basis_and_account():
     held = score_asset(holding(asset_type="FIXED_ANNUITY", surrender_schedule=[0.07], free_withdrawal_pct=0.10,
                                exit_fee_pct=0.01), "FIXED_ANNUITY", 0.04)
     assert held["measures"]["charge_on_selling"] == pytest.approx(0.07 * 0.9 + 0.01)
-    # buying: the flat fee weighs more on a small purchase than a large one
+    # buying: the front load was paid in the simulation on day one, so it is not charged again here
     buy = lambda value: score_asset({**holding(asset_type="ETF", value=value, purchase_fee_pct=0.02,  # noqa: E731
                                                transaction_fee=50), "_new": True}, "EQUITY", 0.055, share=0.1)
-    # the engine's value is what is left after the fee: 2,000 left means 2,091.84 was paid, of which 91.84 was fee
-    assert buy(2000)["measures"]["transition_cost"] == pytest.approx(((2000 + 50) / 0.98 - 2000) / ((2000 + 50) / 0.98))
-    assert buy(2000)["points"]["transition"] < buy(100000)["points"]["transition"]
+    assert buy(2000)["measures"]["transition_cost"] == 0.0 and "front load" in buy(2000)["measures"]["transition_is"]
+    assert buy(2000)["points"]["transition"] == buy(100000)["points"]["transition"] == C.TRANSITION_POINTS
     # income inside an IRA is not taxed each year, so no tax drag
     taxable = score_asset(holding(asset_type="BOND_FUND", income_yield=0.04), "BOND", 0.0)
     ira = score_asset(holding(asset_type="BOND_FUND", income_yield=0.04, account="TRAD_IRA"), "BOND", 0.0)
@@ -198,12 +197,12 @@ def test_same_draws_and_seed_give_the_same_answer_and_why_adds_up():
     assert why["memo_switch_cost_paid_on_day_one"] >= 0
 
 
-def test_capped_score_is_flagged_and_still_ranks_by_the_uncapped_score():
+def test_score_is_the_plain_weighted_sum_with_no_cap():
     out = score_portfolios(SAMPLE["client"], SAMPLE["current_portfolio"], _options(), SAMPLE["scenarios"][1],
                            n_draws=10, seed=3)
     now = out["current"]
-    assert now["capped"] == (now["prob_money_lasts"] < C.FAIL_CAP_BELOW)
-    assert now["score"] == min(now["uncapped_score"], C.FAIL_CAP) if now["capped"] else now["score"] == now["uncapped_score"]
+    assert now["score"] == pytest.approx(C.ASSET_SHARE * now["asset_part"] + C.SIMULATION_SHARE * now["simulation_part"])
+    assert "uncapped_score" not in now and "capped" not in now
 
 
 def test_endpoint_checks_and_route_registered():
@@ -225,7 +224,7 @@ def test_score_intake_returns_every_field_the_results_card_reads():
     out = score_intake({**form, "compare": {"n_draws": 10}})
     assert out["ranking"][-1] != "" and set(out["options"]) <= set(out["ranking"])
     for entry in (out["current"], *out["options"].values()):
-        for key in ("score", "uncapped_score", "capped", "asset_part", "simulation_part", "score_range", "prob_money_lasts",
+        for key in ("score", "asset_part", "simulation_part", "score_range", "prob_money_lasts",
                     "average_failure_age", "p10_after_tax_wealth", "assets"):
             assert key in entry
         for asset in entry["assets"]:
@@ -285,13 +284,85 @@ def test_new_purchases_are_marked_so_a_pi_s_kept_and_bought_holdings_can_be_told
 
 
 def test_options_can_be_told_apart_when_the_money_runs_out_in_every_one():
-    out = score({"client": {**SAMPLE["client"], "annual_income_need": 80000}, "current_portfolio": SAMPLE["current_portfolio"],
+    out = score({"client": {**SAMPLE["client"], "annual_income_need": 200000}, "current_portfolio": SAMPLE["current_portfolio"],
                  "proposed_options": [{"name": "PI", "holdings": SAMPLE["proposed_portfolio"]}],
                  "scenario": SAMPLE["scenarios"][1], "n_draws": 20})
     ci, pi = out["current"], out["options"]["PI"]
-    assert ci["capped"] and pi["capped"] and ci["score"] == pi["score"] == C.FAIL_CAP   # the headline hides the difference...
-    assert pi["points_above_current"] == 0 and pi["points_above_current_before_cap"] != 0   # ...the score before the cap does not
-    assert pi["points_above_current_before_cap"] == pytest.approx(pi["uncapped_score"] - ci["uncapped_score"])
-    low, high = pi["score_range_before_cap"]
-    assert low <= pi["uncapped_score"] <= high
+    assert ci["prob_money_lasts"] == pi["prob_money_lasts"] == 0   # the money runs out in every run of both
+    assert ci["simulation_detail"]["wealth"] == pi["simulation_detail"]["wealth"] == 0   # and nothing is left at the last age
+    assert pi["points_above_current"] != 0                                                # yet the score tells them apart
+    assert pi["points_above_current"] == pytest.approx(pi["score"] - ci["score"])
+    low, high = pi["score_range"]
+    assert low <= pi["score"] <= high
     assert 0 <= pi["batches_better_than_current"] <= pi["batches"]
+
+
+# --- the reviewer's points: risk tolerance, costs charged once, wealth in the score, no cliff at 40
+def test_risk_tolerance_moves_points_between_return_and_risk():
+    from scoring.asset_score import return_and_risk_points
+    assert return_and_risk_points(5) == (25, 25)
+    assert return_and_risk_points(10) == (35, 15) and return_and_risk_points(1) == (17, 33)
+    assert return_and_risk_points(0) == return_and_risk_points(1) and return_and_risk_points(99) == return_and_risk_points(10)
+    steady = lambda tol: score_asset(holding(asset_type="BOND_FUND", income_yield=0.04), "BOND", 0.0, tolerance=tol)  # noqa: E731
+    assert steady(1)["points_of"]["risk"] == 33 and steady(1)["points_of"]["return"] == 17
+    assert steady(1)["score"] > steady(10)["score"]   # a calm, low-return holding suits a cautious client better
+    assert sum(steady(1)["points_of"][k] for k in ("return", "risk", "cost", "access", "transition", "concentration")) == 100
+
+
+def test_costs_are_charged_once_in_the_cost_part():
+    cheap = score_asset(holding(asset_type="ETF", expense_ratio=0.0003), "EQUITY", 0.08)
+    dear = score_asset(holding(asset_type="ETF", expense_ratio=0.0150), "EQUITY", 0.08)
+    assert cheap["points"]["return"] == dear["points"]["return"]          # the return part is before costs
+    assert cheap["measures"]["gross_return"] == dear["measures"]["gross_return"]
+    assert cheap["points"]["cost"] > dear["points"]["cost"]              # the cost part charges them
+    assert dear["measures"]["net_return"] == pytest.approx(dear["measures"]["gross_return"] - 0.015)
+
+
+def test_an_income_annuity_keeps_half_its_access_points_for_paying_every_year():
+    paying = score_asset(holding(asset_type="INCOME_ANNUITY", income_yield=0.06), "INCOME_ANNUITY", 0.0)
+    assert paying["points"]["access"] == pytest.approx(C.ANNUITY_ACCESS_SHARE * C.ACCESS_POINTS)
+    assert paying["points"]["return"] > 0
+
+
+def test_wealth_credit_rises_with_money_and_never_saturates():
+    from scoring.portfolio import _wealth_credit
+    need = 100000.0
+    a, b, c = (_wealth_credit(years * need, need, 0.0) for years in (10, 25, 60))
+    assert 0 < a < b < c < 1 and b == pytest.approx(1 - math.exp(-1))
+    assert _wealth_credit(0.0, need, 0.0) == 0.0 and _wealth_credit(-5.0, need, 0.0) == 0.0
+    assert _wealth_credit(500000.0, 0.0, 500000.0) == pytest.approx(1 - math.exp(-1))   # no need: kept its real value
+
+
+def test_more_after_tax_wealth_scores_higher_all_else_equal():
+    out = score_portfolios(SAMPLE["client"], SAMPLE["current_portfolio"], _options(), SAMPLE["scenarios"][1], n_draws=10, seed=3)
+    rows = [out["current"], *out["options"].values()]
+    assert all("median_after_tax_wealth" in r and set(r["simulation_detail"]) == {"lasting", "liquidity", "wealth"} for r in rows)
+    assert all(0 <= r["simulation_detail"]["wealth"] <= 1 for r in rows)
+    assert out["settings"]["risk_tolerance"] == 5 and out["settings"]["WEALTH_SHARE"] == C.WEALTH_SHARE
+
+
+# --- edge cases found in the December 2026 review ---
+def test_cash_is_taxed_at_the_rate_it_earns_and_contracts_defer():
+    from scoring.asset_score import tax_drag, lock
+    cash = holding(asset_type="MONEY_MARKET", income_yield=0.0)
+    assert tax_drag(cash, "CASH", rate=0.05) > 0                       # the engine credits and taxes the scenario rate
+    assert tax_drag({**cash, "account": "TRAD_IRA"}, "CASH", rate=0.05) == 0
+    assert tax_drag(holding(asset_type="VARIABLE_ANNUITY", income_yield=0.02), "EQUITY") == 0   # deferred inside the contract
+    cd = holding(asset_type="CD", income_yield=0.04, maturity_years=3, early_withdrawal_months=24)
+    _, charge = lock(cd)
+    assert charge == pytest.approx(0.08)                               # two years of interest to leave early
+    _, matured = lock({**cd, "maturity_years": 0})
+    assert matured == 0
+
+
+def test_an_sp500_holding_named_by_ticker_uses_the_index_history():
+    from scoring.asset_stats import history_rows
+    by_name = history_rows("SP500_INDEX", "ETF")
+    assert by_name is not None and history_rows("SP500", "ETF")[1] == by_name[1] and history_rows("^GSPC", "ETF")[1] == by_name[1]
+
+
+def test_a_retiree_on_social_security_gets_their_own_tax_rates():
+    from scoring.rates import client_rates
+    client = {"current_age": 70, "retirement_age": 65, "filing_status": "SINGLE", "state": "", "social_security": 30000}
+    rates = client_rates(client, [])
+    assert "Flat" not in rates["note"]

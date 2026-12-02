@@ -11,15 +11,42 @@ from backtest.units import check_rate_units
 from backtest.annuity_terms import contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
 
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
-# separately); CASH is the interest rate. The same rates as projections/new/sample_input.json, but without its
-# per-scenario inflation: the client's own inflation assumption applies.
+# separately); CASH is the interest rate. The client's own inflation assumption applies.
+#
+# Base is the long-run historical average of each class (server/history_mc.py: US stocks since 1872, REITs since 1972,
+# gold since 1961, T-bills and Treasury yields since 1962), rounded to half a percent, so the fixed Base projection, the
+# Monte Carlo and the backtest all describe the same average future. Crypto keeps a cautious 4%: 13 years of data do
+# not measure its average. Bear and Bull are fixed distances below and above Base. If the history files are missing the
+# older assumptions (stocks 5.5%) are used instead.
+_FALLBACK_BASE = {"EQUITY": 0.055, "BOND": 0.0, "CASH": 0.03, "REAL_ESTATE": 0.03, "GOLD": 0.03, "CRYPTO": 0.04}
+_BEAR_OFFSET = {"EQUITY": -0.035, "BOND": -0.005, "CASH": -0.01, "REAL_ESTATE": -0.02, "GOLD": -0.02, "CRYPTO": -0.14}
+_BULL_OFFSET = {"EQUITY": 0.03, "BOND": 0.005, "CASH": 0.005, "REAL_ESTATE": 0.02, "GOLD": 0.01, "CRYPTO": 0.06}
+
+
+def _historical_base() -> tuple[dict, str]:
+    """{class: Base price rate} from the return histories, rounded to 0.5%, and where it came from."""
+    try:
+        import math
+        import numpy as np
+        from server import history_mc
+        rates = dict(_FALLBACK_BASE)
+        for key in ("EQUITY", "BOND", "CASH", "REAL_ESTATE", "GOLD"):
+            data = history_mc.load(key)
+            if data is None:
+                return dict(_FALLBACK_BASE), "built-in assumptions (a history file is missing)"
+            geo = math.expm1(float(np.log1p(np.maximum(data["returns"], -0.99)).mean()))
+            price = geo - (history_mc.ASSUMED_YIELD.get(key, 0.0) if data["kind"] == "total" else 0.0)
+            rates[key] = round(price * 200) / 200
+        return rates, "the long-run historical average of each class (server/history_mc.py)"
+    except Exception as error:  # noqa: BLE001  (no numpy, unreadable file: keep the assumptions)
+        return dict(_FALLBACK_BASE), f"built-in assumptions ({error})"
+
+
+BASE_RATES, BASE_SOURCE = _historical_base()
 DEFAULT_SCENARIOS = [
-    {"name": "Bear", "rates": {"EQUITY": 0.02, "BOND": -0.005, "CASH": 0.02, "REAL_ESTATE": 0.01, "GOLD": 0.01,
-                               "CRYPTO": -0.1}},
-    {"name": "Base", "rates": {"EQUITY": 0.055, "BOND": 0.0, "CASH": 0.03, "REAL_ESTATE": 0.03, "GOLD": 0.03,
-                               "CRYPTO": 0.04}},
-    {"name": "Bull", "rates": {"EQUITY": 0.085, "BOND": 0.005, "CASH": 0.035, "REAL_ESTATE": 0.05, "GOLD": 0.04,
-                               "CRYPTO": 0.1}},
+    {"name": "Bear", "rates": {k: round(v + _BEAR_OFFSET[k], 4) for k, v in BASE_RATES.items()}},
+    {"name": "Base", "rates": dict(BASE_RATES)},
+    {"name": "Bull", "rates": {k: round(v + _BULL_OFFSET[k], 4) for k, v in BASE_RATES.items()}},
 ]
 
 # form asset class -> (projections/new asset_type, yearly income yield assumed when the form has none)
@@ -35,7 +62,7 @@ ASSET_MAP = {
     "REIT": ("REAL_ESTATE", 0.038),  # Nareit All Equity REITs dividend yield, about 3.8% (data/history source file)
 }
 NON_QUALIFIED_DIVIDENDS = {"REIT"}  # REIT dividends are mostly ordinary income, not qualified dividends
-BASE_EQUITY_RATE = 0.055  # the Base scenario's equity price rate (see DEFAULT_SCENARIOS)
+BASE_EQUITY_RATE = BASE_RATES["EQUITY"]  # the Base scenario's equity price rate (see DEFAULT_SCENARIOS)
 SWITCH_AT, KEEP_AT = 0.65, 0.35  # share of simulations in which the option ends ahead of the current portfolio
 
 
@@ -84,13 +111,58 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
         spec["funded_from"] = str(row["funded_from"]).upper()
     if row.get("cost_basis") is not None:
         spec["cost_basis"] = float(row["cost_basis"])
+    if row.get("purchase_date"):  # bought within the last year: the gain is short term (ordinary income), as in the backtest
+        try:
+            bought = date.fromisoformat(str(row["purchase_date"])[:10])
+        except ValueError:
+            raise ValueError(f"{where}: purchase_date must be a date such as 2024-03-31") from None
+        spec["short_term_gain"] = (date.today() - bought).days <= 365
     if row.get("exit_surrender_pct") is not None:
         spec["exit_fee_pct"] = float(row["exit_surrender_pct"])
     return spec
 
 
+def _account(spec: dict) -> str:
+    """The engine's account pool of a converted holding (TAXABLE, TRAD_IRA, ROTH_IRA)."""
+    import recommend  # noqa: F401  (puts projections/new on sys.path)
+    from assets import ACCOUNTS
+    account = str(spec.get("account") or "TAXABLE").upper()
+    if account not in ACCOUNTS:
+        raise ValueError(f"{spec['id']}: account_tax_wrapper must be one of {sorted(ACCOUNTS)}")
+    return ACCOUNTS[account]
+
+
+def _conversion(plan, where: str, client: dict) -> dict:
+    """{years, bracket} for a Roth conversion plan on a kept traditional IRA holding. The form sends a bracket rate
+    ("0.22": fill that bracket each year until the holding is converted) or "all" (everything in the first year);
+    an export may send the object {years, bracket} itself."""
+    horizon = max(1, min(60, max(90, *client["eval_ages"]) - int(client["current_age"])))
+    if isinstance(plan, dict):
+        years, bracket = plan.get("years"), plan.get("bracket")
+        return {"years": int(years) if years is not None else horizon, "bracket": None if bracket in (None, "") else float(bracket)}
+    text = str(plan).strip().lower()
+    if text in ("all", "now"):
+        return {"years": 1, "bracket": None}
+    try:
+        rate = float(text)
+    except ValueError:
+        raise ValueError(f"{where}: roth_conversion must be 'all' or a federal bracket rate such as 0.22") from None
+    return {"years": horizon, "bracket": rate / 100 if rate > 1 else rate}
+
+
 def _ticker(row: dict) -> str:
     return str(row.get("ticker") or "").strip().upper()
+
+
+def _num(container: dict, key: str, where: str) -> float:
+    """A number from the form or a file (a numeric string is accepted), with a clear message when it is not one."""
+    value = container.get(key)
+    try:
+        if isinstance(value, bool):
+            raise TypeError
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{where}.{key} must be a number, not {value!r}") from None
 
 
 def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
@@ -101,13 +173,21 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     for key in ("current_age", "retirement_age", "annual_income_need"):
         if form.get(key) is None:
             raise ValueError(f"client.{key} is required for the after-tax comparison")
-    ages = [a for a in (form.get("eval_ages") or [60, 70, 80, 90]) if a >= form["current_age"]] or [90]
+    form = {**form, "current_age": int(_num(form, "current_age", "client")), "retirement_age": int(_num(form, "retirement_age", "client")),
+            "annual_income_need": _num(form, "annual_income_need", "client")}
+    # evaluation ages below the client's age are dropped; a client past 90 is evaluated at their own age
+    ages = [int(a) for a in (form.get("eval_ages") or [60, 70, 80, 90]) if int(a) >= form["current_age"]] or [max(90, form["current_age"])]
     client = {"current_age": form["current_age"], "retirement_age": form["retirement_age"],
               "annual_income_need": form["annual_income_need"], "eval_ages": ages,
               "filing_status": form.get("filing_status") or "SINGLE", "state": form.get("state_code") or "",
               "earned_income": form.get("current_earned_income") or 0.0}
     if form.get("inflation_assumption") is not None:
         client["inflation"] = form["inflation_assumption"]
+    if form.get("risk_tolerance") not in (None, ""):
+        try:
+            client["risk_tolerance"] = max(1.0, min(10.0, float(form["risk_tolerance"])))
+        except (TypeError, ValueError):
+            raise ValueError("client.risk_tolerance must be a number from 1 (very cautious) to 10 (very aggressive)") from None
     if form.get("social_security_income"):  # yearly benefit in today's dollars; the engine taxes it by the IRS formula
         client.update(social_security=form["social_security_income"],
                       social_security_start_age=form.get("social_security_start_age") or 67)
@@ -117,13 +197,14 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     if not rows:
         raise ValueError("current_holdings is required")
     refuse_annuitised_sales(payload)
-    current, by_id = [], {}
+    current, by_id, account_of = [], {}, {}
     for n, row in enumerate(rows, 1):
         hid = row.get("holding_id") or f"h{n}"
         if row.get("current_market_value") is None:
             raise ValueError(f"holding {hid}: current_market_value is required")
         by_id[hid] = row
-        current.append(_holding(row, hid, float(row["current_market_value"]), f"holding {hid}"))
+        current.append(_holding(row, hid, _num(row, "current_market_value", f"holding {hid}"), f"holding {hid}"))
+        account_of[hid] = _account(current[-1])
     options = {}
     for k, option in enumerate(payload.get("proposed_options") or [], 1):
         name = option.get("option_name") or option.get("option_id") or f"Option {k}"
@@ -131,20 +212,32 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
             name = f"{name} ({k})"
         listed, plan = set(), []
         for n, row in enumerate(option.get("holdings") or [], 1):
-            value = row.get("proposed_value")
-            if value is None:
+            if row.get("proposed_value") is None:
                 raise ValueError(f"{name}: every proposed holding needs proposed_value")
+            value = _num(row, "proposed_value", f"{name} holding {n}")
             old = row.get("replaces")
+            if old in by_id and not row.get("account_tax_wrapper") and by_id[old].get("account_tax_wrapper"):
+                # a row that names the holding it replaces and says nothing about the account stays in that account
+                # (otherwise an IRA holding would read as a sale into a taxable account: a full distribution)
+                row = {**row, "account_tax_wrapper": by_id[old]["account_tax_wrapper"]}
             # the same holding only if the class AND the ticker match: AAPL -> NVDA is a sale and a purchase
             same = (old in by_id and row.get("asset_class") == by_id[old].get("asset_class")
                     and _ticker(row) == _ticker(by_id[old])
                     and str(row.get("transition_action") or "").upper() != "LIQUIDATE_AND_REBUY")
             if old in by_id:
                 listed.add(old)
-            if same:
-                if value > 0:  # same kind of holding: keep it (a part of it if the amount is lower)
-                    plan.append({**{k_: v for k_, v in _holding(row, old, float(value), name).items()
-                                    if k_ in _fees(row) or k_ == "id" or k_ == "value"}, "keep": old})
+            if same and value > 0:
+                spec = _holding(row, old, float(value), name)
+                if _account(spec) != account_of[old]:
+                    # the same holding in another account: sold and bought back there, paid from the old account
+                    # (a traditional IRA -> Roth row is a conversion of the whole amount on day one)
+                    plan.append({**_holding(row, f"{name[:12]}-new{n}", float(value), name), "funded_from": account_of[old]})
+                else:  # same kind of holding: keep it (a part of it if the amount is lower)
+                    kept = {**{k_: v for k_, v in spec.items() if k_ in _fees(row) or k_ == "id" or k_ == "value"}, "keep": old}
+                    plan_ = row.get("roth_conversion") if row.get("roth_conversion") is not None else row.get("roth_conversion_bracket")
+                    if plan_ not in (None, ""):  # a plan to convert it to a Roth over the years (or all at once)
+                        kept["roth_conversion"] = _conversion(plan_, name, client)
+                    plan.append(kept)
             elif value > 0:  # a different holding or a forced sale and rebuy: sell the old one, buy this
                 plan.append(_holding(row, f"{name[:12]}-new{n}", float(value), name))
         plan += [{"id": hid, "keep": hid} for hid in by_id if hid not in listed]  # not mentioned: left as is
@@ -152,26 +245,30 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     return client, current, options
 
 
-def verdict(result: dict, day1_notes: list[str]) -> dict:
+def verdict(result: dict, day1_notes: list[str], current_age: int | None = None, sold: dict[str, set] | None = None) -> dict:
     """One verdict per option and scenario from a monte_carlo_options result, then one overall.
 
-    Switch: the option ends ahead of the current portfolio in at least 65% of simulations and its money lasts
-    at least as often. Keep: it is ahead in at most 35%. Otherwise Can't tell yet. A Switch is held back to
-    Can't tell yet while a cost basis is missing, because the tax on selling is then understated."""
+    Switch: the option ends ahead of the current portfolio in at least 65% of simulations (averaged over the
+    evaluation ages after the current age; the day-one snapshot says nothing) and its money lasts at least as often,
+    within 2 points. Keep: it is ahead in at most 35%. Otherwise Can't tell yet. A Switch is held back to Can't tell
+    yet while the option sells a holding whose cost basis is missing, because the tax on that sale is understated.
+    `sold` = {option name: ids of the holdings it sells on day one}; without it any missing basis holds back."""
     ci_lasts = result["CI"]["prob_money_lasts"]
+    no_basis = {n.split(":", 1)[0] for n in day1_notes if "no cost basis" in n}
     out = {}
     for name, o in result["options"].items():
-        ahead = sum(v["prob_ahead_of_ci"] for v in o["ages"].values()) / len(o["ages"])
+        ages = {a: v for a, v in o["ages"].items() if current_age is None or int(a) > current_age} or o["ages"]
+        ahead = sum(v["prob_ahead_of_ci"] for v in ages.values()) / len(ages)
         lasts = o["prob_money_lasts"]
-        gain = sum(v["pi_minus_ci"]["median"] for v in o["ages"].values()) / len(o["ages"])
+        gain = sum(v["pi_minus_ci"]["median"] for v in ages.values()) / len(ages)
         reasons = [f"Ahead of the current portfolio in {ahead:.0%} of simulations.",
                    f"Money lasts in {lasts:.0%} of simulations (current: {ci_lasts:.0%}).",
                    f"Typical difference after tax: {gain:+,.0f} dollars."]
         if ahead >= SWITCH_AT and lasts >= ci_lasts - 0.02:
             label = "Switch"
-            if any("no cost basis" in n for n in day1_notes):
+            if no_basis and (sold is None or no_basis & sold.get(name, set())):
                 label = "Can't tell yet"
-                reasons.append("A cost basis is missing, so the tax on selling is understated. Enter it to firm this up.")
+                reasons.append("A cost basis is missing on a holding this option sells, so the tax on selling is understated. Enter it to firm this up.")
         elif ahead <= KEEP_AT:
             label = "Keep"
         else:

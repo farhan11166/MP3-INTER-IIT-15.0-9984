@@ -608,8 +608,9 @@ class Proposal:
         self.heading(f"Out of 100 possible futures, how many keep paying to {self.horizon}?", M, 426)
         stat = self.mc.get(self.base_name) or {}
         settings = stat.get("settings") or {}
+        how = "Each path is a run of real market years, so every asset keeps its own ups and downs."
         self.paragraph(f"{safe(self.base_name, 20)} case · {safe(stat.get('draws'))} simulated paths. "
-                       f"Chance of a bad year: {pct(settings.get('bad_year_probability'))}. Both portfolios see the same random years.",
+                       f"{how} Both portfolios see the same random years.",
                        M, 432, 355, 7, color=MUTED)
         probabilities = [("Today's portfolio", stat.get("current"), GREY),
                          ("As proposed", stat.get("prob_lasts"), AMBER)]
@@ -630,25 +631,21 @@ class Proposal:
         ], x, 447.5, min_row=15)
         self.break_even_timeline()
         x = 334.5
-        self.heading("If the first two years are bad", x, 597.75)
-        stress = next((b for b in self.compare.get("stress") or [] if b.get("name", "").startswith(f"{self.base_name}:")), None)
-        if stress:
-            self.paragraph(safe(stress["name"], 90), x, 604.5, 241.5, 7, color=MUTED)
-            rows = []
-            strategies = stress.get("strategies") or {}
-            portfolios = [(strategies.get("CI", {}), "Today's portfolio"), (strategies.get("PI", {}), "As proposed")]
-            other = next((b["strategy"] for b in self.other.get("stress") or [] if b.get("name") == stress["name"]), None)
+        self.heading("In a bad run of markets", x, 597.75)
+        stat = self.mc.get(self.base_name) or {}
+        if stat:
+            self.paragraph(f"{safe(self.base_name, 20)} case, {safe(stat.get('draws'))} runs of real market years. "
+                           "How often each portfolio keeps paying, and the typical after-tax difference.",
+                           x, 604.5, 241.5, 7, color=MUTED)
+            rows = [("Today's portfolio", pct(stat.get("current")), "—"),
+                    ("As proposed", pct(stat.get("prob_lasts")), money(stat.get("typical_gain")))]
+            other = self.other_cases.get(self.base_name) or {}
             if other:
-                portfolios.append((other, "Other proposal"))
-            for strategy, label in portfolios:
-                age = strategy.get("first_shortfall_age")
-                points = age_rows(strategy.get("ages"))
-                rows.append((label, f"Age {age}" if age is not None else "None modeled",
-                             money(points[-1][1].get("after_tax_wealth")) if points else "—"))
-            self.table([("Portfolio", 114), ("Runs short", 65), (f"Wealth at {self.horizon}", 63)],
+                rows.append(("Other proposal", pct(other.get("prob_lasts")), "—"))
+            self.table([("Portfolio", 114), ("Money lasts", 65), ("Typical difference", 63)],
                        rows, x, 620.5, size=6.7, min_row=15.75)
         else:
-            self.paragraph("Early-loss stress results were unavailable.", x, 608.5, 242, 7.4, color=MUTED)
+            self.paragraph("Simulation results were unavailable.", x, 608.5, 242, 7.4, color=MUTED)
 
     def break_even_timeline(self):
         self.heading("When does each option pull ahead?", M, 597.75)
@@ -683,7 +680,7 @@ class Proposal:
     def scenario_card(self, block, x, width):
         self.rule(x, 133.5, x + width, color=INK, weight=.75)
         self.title(clipped(block.get("name"), 30), x, 151.5, width, 15.75)
-        self.text(f"stocks {pct(block.get('rates', {}).get('EQUITY'))} a year, inflation {pct(block.get('inflation'))}",
+        self.text(f"stocks {pct(block.get('rates', {}).get('EQUITY'))} a year plus dividends, inflation {pct(block.get('inflation'))}",
                   x, 161.25, 6.6, color=MUTED)
         paths = []
         marks = []

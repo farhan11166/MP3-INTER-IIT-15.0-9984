@@ -8,6 +8,7 @@ from core.asset_projection import (
     ASSET_MODELS, Market, ProjectionResult, build_market, build_replay_market, load_sp500_monthly, project, project_portfolio,
 )
 from core.inflation import load_monthly_cpi
+from core import asset_projection as core
 
 NOISY = np.random.default_rng(1).normal(0.007, 0.04, 400)
 
@@ -74,12 +75,12 @@ def test_zero_volatility_equity_equals_scenario_growth():
     flat = np.full(120, 0.01)
     m = build_market(flat, 10, scenario="base", n_paths=50)
     result = project(m, "EQUITY_ETF", 5000)
-    assert np.allclose(result.paths[:, 10], 5000 * 1.055 ** 10)
+    assert np.allclose(result.paths[:, 10], 5000 * (1 + core.SCENARIOS['base']) ** 10)
 
 
 def test_equity_median_hits_scenario_target():
     result = project(market(years=10), "EQUITY_MUTUAL_FUND", 1000)
-    assert result.nominal(50)[10] == pytest.approx(1000 * 1.055 ** 10, rel=0.01)
+    assert result.nominal(50)[10] == pytest.approx(1000 * (1 + core.SCENARIOS['base']) ** 10, rel=0.01)
 
 
 def test_base_scenario_beats_low_scenario():
@@ -192,7 +193,7 @@ HIST = np.random.default_rng(3).normal(0.006, 0.04, 144)
 
 def test_fixed_market_grows_by_the_scenario_rate_and_assets_follow_their_own_rate():
     m = build_fixed_market(HIST, 10, scenario="base")
-    assert np.allclose(project(m, "EQUITY_ETF", 1000).paths[0, 10], 1000 * 1.055 ** 10)
+    assert np.allclose(project(m, "EQUITY_ETF", 1000).paths[0, 10], 1000 * (1 + core.SCENARIOS['base']) ** 10)
     assert np.allclose(project(m, "BOND_FUND", 1000).paths[0, 10], 1000 * 1.035 ** 10)  # no noise
 
 
@@ -215,7 +216,7 @@ def test_stress_starts_with_the_real_crash_months_then_steady_growth():
     in_window = [i for i, m in enumerate(MONTHS) if first <= m <= last]
     m = build_stress_market(HIST, MONTHS, 5, "gfc", scenario="base")
     assert np.array_equal(m.equity_log[0, :len(in_window)], HIST[in_window])
-    assert np.allclose(m.equity_log[0, len(in_window):], np.log1p(0.055) / 12)
+    assert np.allclose(m.equity_log[0, len(in_window):], np.log1p(core.SCENARIOS['base']) / 12)
 
 
 def test_stress_hurts_correlated_assets_more_than_uncorrelated_ones():
@@ -293,7 +294,7 @@ def test_stub_adds_one_short_first_step_and_still_pins_the_median_to_the_target(
     assert m.equity_log.shape == (500, 121) and m.stub_steps == 1 and m.years == 10
     assert m.weights[0] == 0.6 and m.weights[1:].sum() == 120
     # total time is 120.6 months, so the horizon median equals the target compounded for 10.05 years
-    assert np.median(m.equity_log.sum(axis=1)) == pytest.approx(np.log(1.055) / 12 * 120.6)
+    assert np.median(m.equity_log.sum(axis=1)) == pytest.approx(np.log1p(core.SCENARIOS['base']) / 12 * 120.6)
 
 
 def test_first_step_is_shorter_in_drift_and_in_volatility():
@@ -308,7 +309,7 @@ def test_fixed_growth_reads_each_year_after_the_stub_plus_whole_months():
     result = project(m, "EQUITY_ETF", 1000)
     assert result.paths.shape == (1, 11)
     for year in (1, 5, 10):
-        assert result.paths[0, year] == pytest.approx(1000 * 1.055 ** (year + 0.5 / 12))
+        assert result.paths[0, year] == pytest.approx(1000 * (1 + core.SCENARIOS['base']) ** (year + 0.5 / 12))
 
 
 def test_replay_and_stress_get_a_scaled_first_step():
@@ -320,7 +321,7 @@ def test_replay_and_stress_get_a_scaled_first_step():
     first, last = STRESS_EPISODES["gfc"]
     crash = [i for i, mo in enumerate(MONTHS) if first <= mo <= last]
     stress = build_stress_market(HIST, MONTHS, 5, "gfc", stub=stub)
-    base = np.log1p(0.055) / 12
+    base = np.log1p(core.SCENARIOS['base']) / 12
     assert stress.equity_log[0, 0] == pytest.approx(stub * base + np.sqrt(stub) * (HIST[crash[0]] - base))
     assert np.array_equal(stress.equity_log[0, 1:len(crash)], HIST[crash[1:]])
 
@@ -371,7 +372,7 @@ def test_every_asset_kind_and_fee_and_inflation_use_the_same_elapsed_time():
     assert annuity.paths[0, 0] == 1000 and annuity.real(50)[0] == 1000
     # the S&P path reaches the same date, so a 0% fee ETF and a 4% fixed rate are on one time axis
     etf = project(m, "EQUITY_ETF", 1000)
-    assert etf.paths[0, 5] == pytest.approx(1000 * 1.055 ** elapsed(5))
+    assert etf.paths[0, 5] == pytest.approx(1000 * (1 + core.SCENARIOS['base']) ** elapsed(5))
     total, parts = project_portfolio(m, [{"asset_type": "EQUITY_ETF", "amount": 1000}])
     assert total.offset == pytest.approx(stub / 12) and total.real(50)[5] == pytest.approx(parts[0].real(50)[5])
 
@@ -411,7 +412,7 @@ def test_bad_years_market_keeps_the_average_and_varies_by_path():
     from core.asset_projection import build_bad_years_market
     market = build_bad_years_market(HIST, 20, scenario="base", n_paths=4000, seed=3)
     growth = market.equity_log.sum(axis=1)
-    assert abs(growth.mean() - 20 * np.log1p(0.055)) < 0.1  # the average path grows at the scenario rate
+    assert abs(growth.mean() - 20 * np.log1p(core.SCENARIOS['base'])) < 0.1  # the average path grows at the scenario rate
     assert growth.std() > 0.3  # but single paths differ: some have no bad year, some several
     assert not market.deterministic and market.equity_log.shape == (4000, 240)
     same = build_bad_years_market(HIST, 20, n_paths=50, seed=3).equity_log
@@ -456,3 +457,50 @@ def test_exit_charge_is_a_one_time_deduction_and_expense_ratio_is_yearly():
     base = {"asset_type": "EQUITY_ETF", "amount": 1000, "years": 5, "n_paths": 100}
     median = lambda out: next(r for r in out["table"] if r["method"] == "fixed_base")["median_y5"]  # noqa: E731
     assert median(service.project({**base, "exit_charge": 0.03})) == pytest.approx(median(service.project(base)) * 0.97)
+
+
+# --- edge cases found in the December 2026 review (engine) ---
+def _client(**kw):
+    return {"current_age": 74, "retirement_age": 65, "annual_income_need": 10000, "filing_status": "SINGLE", "state": "",
+            "eval_ages": [74, 80, 90], **kw}
+
+
+def test_rmd_is_not_taken_from_an_annuitised_ira_contract():
+    import recommend  # noqa: F401
+    from projection import run
+    current = [{"id": "ann", "asset_type": "INCOME_ANNUITY", "account": "TRAD_IRA", "value": 500000, "payout_rate": 0.06},
+               {"id": "cash", "asset_type": "MONEY_MARKET", "value": 100000, "income_yield": 0.04}]
+    out = run(_client(), current, None, [{"name": "Base", "rates": {"CASH": 0.04}}])
+    ci = out["scenarios"][0]["strategies"]["CI"]
+    rows = ci["yearly"]
+    assert all(abs(r["guaranteed_income"] - 30000) < 1 for r in rows[:5])   # the payment never shrinks
+    assert ci["ages"][74]["traditional_balance"] == 0.0                        # the premium is not a balance
+    assert ci["ages"][74]["guaranteed_income_this_year"] == pytest.approx(30000, abs=1)   # this year's, not last year's
+
+
+def test_a_kept_term_policy_keeps_its_death_benefit_and_a_kept_fee_can_be_zero():
+    import recommend  # noqa: F401
+    from projection import build_portfolio
+    current = [{"id": "t", "asset_type": "TERM_LIFE", "value": 0, "death_benefit": 500000, "term_years": 10, "annual_premium": 1000},
+               {"id": "f", "asset_type": "ETF", "value": 100000, "advisory_fee": 0.01}]
+    positions, _ = build_portfolio(current, [{"id": "t2", "keep": "t"}, {"id": "f2", "keep": "f", "advisory_fee": 0.0}], 60, gross=False)
+    by = {p.spec["id"]: p for p in positions}
+    assert by["t2"].death_benefit == 500000
+    assert by["f2"].spec["advisory_fee"] == 0.0
+
+
+def test_bracket_fill_uses_the_unused_deduction_and_the_payout_cola_applies():
+    import recommend  # noqa: F401
+    from projection import run
+    from taxes import bracket_top
+    client = {"current_age": 62, "retirement_age": 62, "annual_income_need": 0, "filing_status": "SINGLE", "state": "", "eval_ages": [62, 90]}
+    current = [{"id": "ira", "asset_type": "ETF", "account": "TRAD_IRA", "value": 400000},
+               {"id": "cash", "asset_type": "MONEY_MARKET", "value": 300000, "income_yield": 0.03}]
+    pi = [{"id": "ira", "keep": "ira", "roth_conversion": {"years": 3, "bracket": 0.12}}, {"id": "cash", "keep": "cash"}]
+    out = run(client, current, pi, [{"name": "Base", "rates": {"EQUITY": 0.07, "CASH": 0.03}}])
+    first = out["scenarios"][0]["strategies"]["PI"]["yearly"][0]
+    top = bracket_top("SINGLE", 0.12, 1.0)
+    assert first["roth_converted"] > top - 9000   # more than the bracket top less the interest: the deduction is used
+    paying = [{"id": "a", "asset_type": "INCOME_ANNUITY", "value": 100000, "payout_rate": 0.06, "cola": 0.03}]
+    rows = run(_client(current_age=70, eval_ages=[70, 80]), paying, None, [{"name": "Base", "rates": {}}])["scenarios"][0]["strategies"]["CI"]["yearly"]
+    assert rows[1]["guaranteed_income"] > rows[0]["guaranteed_income"] * 1.02

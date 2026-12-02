@@ -19,16 +19,16 @@ def load(name, **extra):
 @pytest.mark.parametrize("name", FUNDED)
 def test_funded_demo_scores_are_not_capped_and_options_differ(name):
     out = score_intake(load(name, compare={"n_draws": 30}))
-    assert not out["current"]["capped"] and out["current"]["prob_money_lasts"] >= 0.7
+    assert out["current"]["prob_money_lasts"] >= 0.7 and out["current"]["score"] > 50
     assert 55 <= out["current"]["score"] <= 95
     assert len({round(o["score"], 1) for o in out["options"].values()} | {round(out["current"]["score"], 1)}) > 1
 
 
 def test_underfunded_demo_shows_the_warning_and_still_separates_options():
     out = score_intake(load("d304_underfunded_on_purpose", compare={"n_draws": 30}))
-    assert out["current"]["capped"] and out["current"]["score"] == 40 and out["current"]["prob_money_lasts"] < 0.5
+    assert out["current"]["score"] < 50 and out["current"]["prob_money_lasts"] < 0.5
     option = next(iter(out["options"].values()))
-    assert option["points_above_current"] == 0 and option["points_above_current_before_cap"] != 0
+    assert option["points_above_current"] != 0
 
 
 @pytest.mark.slow

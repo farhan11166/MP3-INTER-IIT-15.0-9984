@@ -203,6 +203,15 @@ class TaxContext:
     year: int
     index: float  # (1 + inflation) ** years since 2026
 
+def bracket_top(status: str, rate: float, index: float) -> float:
+    """Taxable ordinary income at the top of the federal bracket with this rate, in the year's dollars."""
+    brackets = FED_BRACKETS[status]
+    for i, (lower, r) in enumerate(brackets):
+        if abs(r - rate) < 1e-9:
+            return brackets[i + 1][0] * index if i + 1 < len(brackets) else float("inf")
+    raise ValueError(f"no federal bracket at {rate:.0%}; the rates are {[r for _, r in brackets]}")
+
+
 def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
     """Federal income tax, NIIT, 10% penalty and state tax for one year.
 
@@ -241,7 +250,8 @@ def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
     penalty = EARLY_PENALTY * max(0.0, inc.penalty_base)
     state = _state_tax(replace(inc, ordinary=inc.ordinary - offset, ltcg=ltcg, collectibles=coll), ctx, ss)
     return {"federal": federal, "niit": niit, "penalty": penalty, "state": state,
-            "total": federal + niit + penalty + state, "loss_carryforward": loss - offset, "taxable_social_security": ss}
+            "total": federal + niit + penalty + state, "loss_carryforward": loss - offset, "taxable_social_security": ss,
+            "taxable_ordinary": taxable_ord}
 
 def _state_tax(inc: Income, ctx: TaxContext, ss_taxable: float) -> float:
     if not ctx.state:

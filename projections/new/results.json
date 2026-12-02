@@ -41,7 +41,8 @@
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
             "tax_total": 0.0,
-            "total": 0.0
+            "total": 0.0,
+            "items": []
           },
           "notes": [],
           "ages": {
@@ -134,7 +135,11 @@
               "taxes": 3370.1569189038382,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 714974.8430810961
+              "wealth_end": 714974.8430810961,
+              "growth": 18345.0,
+              "taken_from_portfolio": 3375.23600000015,
+              "return_after_fees": 0.026207142857142856,
+              "withdrawal_rate": 0.004821765714285929
             },
             {
               "age": 51,
@@ -143,7 +148,11 @@
               "taxes": 3437.440525574246,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 730755.1951971437
+              "wealth_end": 730755.1951971437,
+              "growth": 19217.792641621898,
+              "taken_from_portfolio": 3447.6016509876354,
+              "return_after_fees": 0.02687897739003681,
+              "withdrawal_rate": 0.004821990150213706
             },
             {
               "age": 52,
@@ -152,7 +161,11 @@
               "taxes": 3506.1536516380766,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 747325.3465662331
+              "wealth_end": 747325.3465662331,
+              "growth": 20076.30502072745,
+              "taken_from_portfolio": 3521.4021501403768,
+              "return_after_fees": 0.027473366118610006,
+              "withdrawal_rate": 0.004818853390690394
             },
             {
               "age": 53,
@@ -161,7 +174,11 @@
               "taxes": 3576.3137536167415,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 764672.9976257356
+              "wealth_end": 764672.9976257356,
+              "growth": 20923.964813119266,
+              "taken_from_portfolio": 3596.6572378674755,
+              "return_after_fees": 0.02799846801565005,
+              "withdrawal_rate": 0.004812706078273922
             },
             {
               "age": 54,
@@ -170,7 +187,11 @@
               "taxes": 3647.93830776661,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 782788.9707599854
+              "wealth_end": 782788.9707599854,
+              "growth": 21763.911442016368,
+              "taken_from_portfolio": 3673.3865968501195,
+              "return_after_fees": 0.028461723520500953,
+              "withdrawal_rate": 0.004803865977033016
             },
             {
               "age": 55,
@@ -179,7 +200,11 @@
               "taxes": 3721.044782837307,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 801666.9523718619
+              "wealth_end": 801666.9523718619,
+              "growth": 22599.026394713786,
+              "taken_from_portfolio": 3751.609828589135,
+              "return_after_fees": 0.02886988350483924,
+              "withdrawal_rate": 0.004792619682603363
             },
             {
               "age": 56,
@@ -188,7 +213,11 @@
               "taxes": 3795.650611938938,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 821303.2623079164
+              "wealth_end": 821303.2623079164,
+              "growth": 23431.960547993425,
+              "taken_from_portfolio": 3831.346428678138,
+              "return_after_fees": 0.029229046399712702,
+              "withdrawal_rate": 0.004779224611096263
             },
             {
               "age": 57,
@@ -197,7 +226,11 @@
               "taxes": 3871.773163429447,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 841696.6479469957
+              "wealth_end": 841696.6479469957,
+              "growth": 24265.15880250861,
+              "taken_from_portfolio": 3912.615760737215,
+              "return_after_fees": 0.02954470037574417,
+              "withdrawal_rate": 0.004763911140134165
             },
             {
               "age": 58,
@@ -206,7 +239,11 @@
               "taxes": 3949.4297107339917,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 862848.100532629
+              "wealth_end": 862848.100532629,
+              "growth": 25100.8822963672,
+              "taken_from_portfolio": 3995.4370289450744,
+              "return_after_fees": 0.02982176816028841,
+              "withdrawal_rate": 0.004746884805458653
             },
             {
               "age": 59,
@@ -215,7 +252,11 @@
               "taxes": 4028.63740100804,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 884760.6915727676
+              "wealth_end": 884760.6915727676,
+              "growth": 25941.228441146668,
+              "taken_from_portfolio": 4079.829249096103,
+              "return_after_fees": 0.0300646526603389,
+              "withdrawal_rate": 0.004728328481661672
             },
             {
               "age": 60,
@@ -224,7 +265,11 @@
               "taxes": 645.297144612531,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 802730.6611918989
+              "wealth_end": 802730.6611918989,
+              "growth": 26788.148999281577,
+              "taken_from_portfolio": 108818.17938015028,
+              "return_after_fees": 0.030277282042969665,
+              "withdrawal_rate": 0.1229916523378915
             },
             {
               "age": 61,
@@ -233,7 +278,11 @@
               "taxes": 156.90561790219184,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 718166.1389164891
+              "wealth_end": 718166.1389164891,
+              "growth": 26331.092725940165,
+              "taken_from_portfolio": 110895.61500134994,
+              "return_after_fees": 0.03280190230536805,
+              "withdrawal_rate": 0.13814797461042727
             },
             {
               "age": 62,
@@ -242,7 +291,11 @@
               "taxes": 86.4664090671764,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 627764.955434162
+              "wealth_end": 627764.955434162,
+              "growth": 23746.153733212384,
+              "taken_from_portfolio": 114147.33721553942,
+              "return_after_fees": 0.03306498656291239,
+              "withdrawal_rate": 0.15894280032160202
             },
             {
               "age": 63,
@@ -251,7 +304,11 @@
               "taxes": 44.461711303454905,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 530776.3918841399
+              "wealth_end": 530776.3918841399,
+              "growth": 20538.595169614186,
+              "taken_from_portfolio": 117527.15871963638,
+              "return_after_fees": 0.03271701453199104,
+              "withdrawal_rate": 0.18721522713601405
             },
             {
               "age": 64,
@@ -260,7 +317,11 @@
               "taxes": 1540.6508438835913,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 424509.5527589008
+              "wealth_end": 424509.5527589008,
+              "growth": 17099.11303642858,
+              "taken_from_portfolio": 123365.95216166764,
+              "return_after_fees": 0.032215285566357756,
+              "withdrawal_rate": 0.2324254696478597
             },
             {
               "age": 65,
@@ -269,7 +330,11 @@
               "taxes": 292.31819295332554,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 311623.52883650124
+              "wealth_end": 311623.52883650124,
+              "growth": 13608.0743488695,
+              "taken_from_portfolio": 126494.09827126906,
+              "return_after_fees": 0.03205599087330356,
+              "withdrawal_rate": 0.29797703596816605
             },
             {
               "age": 66,
@@ -278,7 +343,11 @@
               "taxes": 12090.04851782925,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 181347.05894553728
+              "wealth_end": 181347.05894553728,
+              "growth": 10190.089392953552,
+              "taken_from_portfolio": 140466.5592839175,
+              "return_after_fees": 0.032699999999999875,
+              "withdrawal_rate": 0.45075723199840845
             },
             {
               "age": 67,
@@ -287,7 +356,11 @@
               "taxes": 8903.888881021554,
               "guaranteed_income": 59502.514761783066,
               "shortfall": 0.0,
-              "wealth_end": 105647.93114395399
+              "wealth_end": 105647.93114395399,
+              "growth": 5930.048827519058,
+              "taken_from_portfolio": 81629.17662910235,
+              "return_after_fees": 0.03269999999999994,
+              "withdrawal_rate": 0.45012682920662905
             },
             {
               "age": 68,
@@ -296,7 +369,11 @@
               "taxes": 9171.005547452201,
               "guaranteed_income": 61287.590204636566,
               "shortfall": 0.0,
-              "wealth_end": 25024.566564385837
+              "wealth_end": 25024.566564385837,
+              "growth": 3454.6873484072858,
+              "taken_from_portfolio": 84078.05192797544,
+              "return_after_fees": 0.03269999999999991,
+              "withdrawal_rate": 0.7958324504567172
             },
             {
               "age": 69,
@@ -305,7 +382,11 @@
               "taxes": 64.14022822946968,
               "guaranteed_income": 63126.21791077566,
               "shortfall": 51375.53667258068,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 818.3033266554157,
+              "taken_from_portfolio": 25842.869891041253,
+              "return_after_fees": 0.03269999999999995,
+              "withdrawal_rate": 1.0327
             },
             {
               "age": 70,
@@ -314,7 +395,11 @@
               "taxes": 0.0,
               "guaranteed_income": 65020.00444809893,
               "shortfall": 79468.89432545427,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 71,
@@ -323,7 +408,11 @@
               "taxes": 0.0,
               "guaranteed_income": 66970.6045815419,
               "shortfall": 81852.96115521787,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 72,
@@ -332,7 +421,11 @@
               "taxes": 0.0,
               "guaranteed_income": 68979.72271898817,
               "shortfall": 84308.54998987442,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 73,
@@ -341,7 +434,11 @@
               "taxes": 0.0,
               "guaranteed_income": 71049.11440055781,
               "shortfall": 86837.80648957066,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 74,
@@ -350,7 +447,11 @@
               "taxes": 0.0,
               "guaranteed_income": 73180.58783257454,
               "shortfall": 89442.94068425779,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 75,
@@ -359,7 +460,11 @@
               "taxes": 0.0,
               "guaranteed_income": 75376.00546755177,
               "shortfall": 92126.22890478552,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 76,
@@ -368,7 +473,11 @@
               "taxes": 0.0,
               "guaranteed_income": 77637.28563157834,
               "shortfall": 94890.01577192907,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 77,
@@ -377,7 +486,11 @@
               "taxes": 0.0,
               "guaranteed_income": 79966.40420052569,
               "shortfall": 97736.71624508695,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 78,
@@ -386,7 +499,11 @@
               "taxes": 0.0,
               "guaranteed_income": 82365.39632654146,
               "shortfall": 100668.81773243955,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 79,
@@ -395,7 +512,11 @@
               "taxes": 0.0,
               "guaranteed_income": 84836.35821633771,
               "shortfall": 103688.88226441276,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 80,
@@ -404,7 +525,11 @@
               "taxes": 0.0,
               "guaranteed_income": 87381.44896282784,
               "shortfall": 106799.54873234512,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 81,
@@ -413,7 +538,11 @@
               "taxes": 0.0,
               "guaranteed_income": 90002.89243171267,
               "shortfall": 110003.5351943155,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 82,
@@ -422,7 +551,11 @@
               "taxes": 0.0,
               "guaranteed_income": 92702.97920466407,
               "shortfall": 113303.64125014495,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 83,
@@ -431,7 +564,11 @@
               "taxes": 0.0,
               "guaranteed_income": 95484.06858080399,
               "shortfall": 116702.75048764932,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 84,
@@ -440,7 +577,11 @@
               "taxes": 0.0,
               "guaranteed_income": 98348.5906382281,
               "shortfall": 120203.8330022788,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 85,
@@ -449,7 +590,11 @@
               "taxes": 0.0,
               "guaranteed_income": 101299.04835737495,
               "shortfall": 123809.94799234717,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 86,
@@ -458,7 +603,11 @@
               "taxes": 0.0,
               "guaranteed_income": 104338.01980809621,
               "shortfall": 127524.24643211758,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 87,
@@ -467,7 +616,11 @@
               "taxes": 0.0,
               "guaranteed_income": 107468.1604023391,
               "shortfall": 131349.9738250811,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 88,
@@ -476,7 +629,11 @@
               "taxes": 0.0,
               "guaranteed_income": 110692.20521440927,
               "shortfall": 135290.47303983357,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 89,
@@ -485,7 +642,11 @@
               "taxes": 0.0,
               "guaranteed_income": 114012.97137084155,
               "shortfall": 139349.18723102857,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             }
           ],
           "first_shortfall_age": 69
@@ -499,7 +660,86 @@
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
             "tax_total": 76612.05634749806,
-            "total": 78612.05634749806
+            "total": 78612.05634749806,
+            "items": [
+              {
+                "step": "sell",
+                "holding": "h1",
+                "name": "S&P 500 mutual fund",
+                "account": "TAXABLE",
+                "amount": 50000.0,
+                "charge": 500.0,
+                "gain": 40000.0,
+                "tax": 9720.0,
+                "total": 10220.0
+              },
+              {
+                "step": "sell",
+                "holding": "h2",
+                "name": "Vanguard fixed annuity",
+                "account": "CONTRACT",
+                "amount": 100000.0,
+                "charge": 1500.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 1500.0
+              },
+              {
+                "step": "sell",
+                "holding": "h3",
+                "name": "Traditional IRA (index ETF)",
+                "account": "TRAD_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "buy",
+                "holding": "p1",
+                "name": "Nasdaq-oriented mutual fund",
+                "account": "TAXABLE",
+                "amount": 49500.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "buy",
+                "holding": "p2",
+                "name": "Fidelity fixed annuity",
+                "account": "CONTRACT",
+                "amount": 98500.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "roth_conversion",
+                "holding": "p3",
+                "name": "",
+                "account": "TRAD_IRA -> ROTH_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 200000.0,
+                "tax": 66892.05634749806,
+                "total": 66892.05634749806
+              },
+              {
+                "step": "buy",
+                "holding": "p3",
+                "name": "Roth IRA (index ETF)",
+                "account": "ROTH_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              }
+            ]
           },
           "notes": [
             "TAXABLE: sale proceeds after costs cover 99.0% of the proposed purchases; each purchase is scaled down",
@@ -595,7 +835,11 @@
               "taxes": 80034.97372755148,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 636523.280877611
+              "wealth_end": 636523.280877611,
+              "growth": 18558.25,
+              "taken_from_portfolio": 80034.96912238898,
+              "return_after_fees": 0.02658775071633238,
+              "withdrawal_rate": 0.1146632795449699
             },
             {
               "age": 51,
@@ -604,7 +848,11 @@
               "taxes": 2791.3145415108374,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 650649.6000268442
+              "wealth_end": 650649.6000268442,
+              "growth": 16917.63142781786,
+              "taken_from_portfolio": 2791.3122785846936,
+              "return_after_fees": 0.026578181719437752,
+              "withdrawal_rate": 0.004385247739463908
             },
             {
               "age": 52,
@@ -613,7 +861,11 @@
               "taxes": 2898.3450135081875,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 665520.998225865
+              "wealth_end": 665520.998225865,
+              "growth": 17769.73561336042,
+              "taken_from_portfolio": 2898.3374143396504,
+              "return_after_fees": 0.027310760834444968,
+              "withdrawal_rate": 0.004454528849660512
             },
             {
               "age": 53,
@@ -622,7 +874,11 @@
               "taxes": 3009.2101829610037,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 681123.9891585978
+              "wealth_end": 681123.9891585978,
+              "growth": 18612.200788741233,
+              "taken_from_portfolio": 3009.2098560084123,
+              "return_after_fees": 0.02796636144968729,
+              "withdrawal_rate": 0.004521585140108749
             },
             {
               "age": 54,
@@ -631,7 +887,11 @@
               "taxes": 3124.0413393430426,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 697448.1977075057
+              "wealth_end": 697448.1977075057,
+              "growth": 19448.249103686772,
+              "taken_from_portfolio": 3124.0405547788832,
+              "return_after_fees": 0.02855317007364764,
+              "withdrawal_rate": 0.004586595986199304
             },
             {
               "age": 55,
@@ -640,7 +900,11 @@
               "taxes": 3220.555486970279,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 714508.4916209015
+              "wealth_end": 714508.4916209015,
+              "growth": 20280.849212634028,
+              "taken_from_portfolio": 3220.5552992381854,
+              "return_after_fees": 0.029078645954347088,
+              "withdrawal_rate": 0.004617626527423926
             },
             {
               "age": 56,
@@ -649,7 +913,11 @@
               "taxes": 3218.915276013562,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 732626.3650572419
+              "wealth_end": 732626.3650572419,
+              "growth": 21336.78871235391,
+              "taken_from_portfolio": 3265.290970933391,
+              "return_after_fees": 0.02986219053037458,
+              "withdrawal_rate": 0.00456998203551913
             },
             {
               "age": 57,
@@ -658,7 +926,11 @@
               "taxes": 3211.8582135257493,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 751983.478724088
+              "wealth_end": 751983.478724088,
+              "growth": 22568.97188037203,
+              "taken_from_portfolio": 3380.3731270368444,
+              "return_after_fees": 0.030805568782129023,
+              "withdrawal_rate": 0.004614047880699363
             },
             {
               "age": 58,
@@ -667,7 +939,11 @@
               "taxes": 3197.2610204540397,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 772574.6051100403
+              "wealth_end": 772574.6051100403,
+              "growth": 23788.387406406226,
+              "taken_from_portfolio": 3499.962477155146,
+              "return_after_fees": 0.03163418888772485,
+              "withdrawal_rate": 0.0046543076758729235
             },
             {
               "age": 59,
@@ -676,7 +952,11 @@
               "taxes": 3711.98982840353,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 793853.9769474932
+              "wealth_end": 793853.9769474932,
+              "growth": 24991.35999731254,
+              "taken_from_portfolio": 3711.9881598596694,
+              "return_after_fees": 0.03234815101611182,
+              "withdrawal_rate": 0.004804698646975277
             },
             {
               "age": 60,
@@ -685,7 +965,11 @@
               "taxes": 193.33897520260146,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 712098.201578251
+              "wealth_end": 712098.201578251,
+              "growth": 25950.873591166805,
+              "taken_from_portfolio": 107706.64896040899,
+              "return_after_fees": 0.0326897317954524,
+              "withdrawal_rate": 0.13567564323927658
             },
             {
               "age": 61,
@@ -694,7 +978,11 @@
               "taxes": 93.81704946483401,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 625183.6816936556
+              "wealth_end": 625183.6816936556,
+              "growth": 23918.006658691214,
+              "taken_from_portfolio": 110832.52654328663,
+              "return_after_fees": 0.033588073394485204,
+              "withdrawal_rate": 0.15564219414912744
             },
             {
               "age": 62,
@@ -703,7 +991,11 @@
               "taxes": 53.177592453954894,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 531912.8241450592
+              "wealth_end": 531912.8241450592,
+              "growth": 20843.19090469915,
+              "taken_from_portfolio": 114114.04845329549,
+              "return_after_fees": 0.033339307334820135,
+              "withdrawal_rate": 0.1825288339966816
             },
             {
               "age": 63,
@@ -712,7 +1004,11 @@
               "taxes": 331.7643111273643,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 431643.1981070262
+              "wealth_end": 431643.1981070262,
+              "growth": 17544.83280083735,
+              "taken_from_portfolio": 117814.45883887034,
+              "return_after_fees": 0.03298441399497572,
+              "withdrawal_rate": 0.2214920443556384
             },
             {
               "age": 64,
@@ -721,7 +1017,11 @@
               "taxes": 249.02018266252475,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 324478.1661193973
+              "wealth_end": 324478.1661193973,
+              "growth": 14091.166183442576,
+              "taken_from_portfolio": 121256.19817107148,
+              "return_after_fees": 0.03264540306725432,
+              "withdrawal_rate": 0.28091766232583126
             },
             {
               "age": 65,
@@ -730,7 +1030,11 @@
               "taxes": 0.0,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 210451.1277605911
+              "wealth_end": 210451.1277605911,
+              "growth": 10610.354969254986,
+              "taken_from_portfolio": 124637.39332806121,
+              "return_after_fees": 0.03269975017471814,
+              "withdrawal_rate": 0.38411642551689823
             },
             {
               "age": 66,
@@ -739,7 +1043,11 @@
               "taxes": 0.0,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 88956.36451045936
+              "wealth_end": 88956.36451045936,
+              "growth": 6881.751877771312,
+              "taken_from_portfolio": 128376.51512790305,
+              "return_after_fees": 0.03269999999999992,
+              "withdrawal_rate": 0.6100063064235227
             },
             {
               "age": 67,
@@ -748,7 +1056,11 @@
               "taxes": 0.0,
               "guaranteed_income": 59502.514761783066,
               "shortfall": 0.0,
-              "wealth_end": 19139.9418099943
+              "wealth_end": 19139.9418099943,
+              "growth": 2908.873119492011,
+              "taken_from_portfolio": 72725.29581995707,
+              "return_after_fees": 0.03269999999999989,
+              "withdrawal_rate": 0.8175389835249633
             },
             {
               "age": 68,
@@ -757,7 +1069,11 @@
               "taxes": 0.0,
               "guaranteed_income": 61287.590204636566,
               "shortfall": 55141.23678737467,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 625.8760971868141,
+              "taken_from_portfolio": 19765.817907181114,
+              "return_after_fees": 0.03270000000000003,
+              "withdrawal_rate": 1.0327
             },
             {
               "age": 69,
@@ -766,7 +1082,11 @@
               "taxes": 0.0,
               "guaranteed_income": 63126.21791077566,
               "shortfall": 77154.26633539249,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 70,
@@ -775,7 +1095,11 @@
               "taxes": 0.0,
               "guaranteed_income": 65020.00444809893,
               "shortfall": 79468.89432545427,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 71,
@@ -784,7 +1108,11 @@
               "taxes": 0.0,
               "guaranteed_income": 66970.6045815419,
               "shortfall": 81852.96115521787,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 72,
@@ -793,7 +1121,11 @@
               "taxes": 0.0,
               "guaranteed_income": 68979.72271898817,
               "shortfall": 84308.54998987442,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 73,
@@ -802,7 +1134,11 @@
               "taxes": 0.0,
               "guaranteed_income": 71049.11440055781,
               "shortfall": 86837.80648957066,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 74,
@@ -811,7 +1147,11 @@
               "taxes": 0.0,
               "guaranteed_income": 73180.58783257454,
               "shortfall": 89442.94068425779,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 75,
@@ -820,7 +1160,11 @@
               "taxes": 0.0,
               "guaranteed_income": 75376.00546755177,
               "shortfall": 92126.22890478552,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 76,
@@ -829,7 +1173,11 @@
               "taxes": 0.0,
               "guaranteed_income": 77637.28563157834,
               "shortfall": 94890.01577192907,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 77,
@@ -838,7 +1186,11 @@
               "taxes": 0.0,
               "guaranteed_income": 79966.40420052569,
               "shortfall": 97736.71624508695,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 78,
@@ -847,7 +1199,11 @@
               "taxes": 0.0,
               "guaranteed_income": 82365.39632654146,
               "shortfall": 100668.81773243955,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 79,
@@ -856,7 +1212,11 @@
               "taxes": 0.0,
               "guaranteed_income": 84836.35821633771,
               "shortfall": 103688.88226441276,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 80,
@@ -865,7 +1225,11 @@
               "taxes": 0.0,
               "guaranteed_income": 87381.44896282784,
               "shortfall": 106799.54873234512,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 81,
@@ -874,7 +1238,11 @@
               "taxes": 0.0,
               "guaranteed_income": 90002.89243171267,
               "shortfall": 110003.5351943155,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 82,
@@ -883,7 +1251,11 @@
               "taxes": 0.0,
               "guaranteed_income": 92702.97920466407,
               "shortfall": 113303.64125014495,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 83,
@@ -892,7 +1264,11 @@
               "taxes": 0.0,
               "guaranteed_income": 95484.06858080399,
               "shortfall": 116702.75048764932,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 84,
@@ -901,7 +1277,11 @@
               "taxes": 0.0,
               "guaranteed_income": 98348.5906382281,
               "shortfall": 120203.8330022788,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 85,
@@ -910,7 +1290,11 @@
               "taxes": 0.0,
               "guaranteed_income": 101299.04835737495,
               "shortfall": 123809.94799234717,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 86,
@@ -919,7 +1303,11 @@
               "taxes": 0.0,
               "guaranteed_income": 104338.01980809621,
               "shortfall": 127524.24643211758,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 87,
@@ -928,7 +1316,11 @@
               "taxes": 0.0,
               "guaranteed_income": 107468.1604023391,
               "shortfall": 131349.9738250811,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 88,
@@ -937,7 +1329,11 @@
               "taxes": 0.0,
               "guaranteed_income": 110692.20521440927,
               "shortfall": 135290.47303983357,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 89,
@@ -946,7 +1342,11 @@
               "taxes": 0.0,
               "guaranteed_income": 114012.97137084155,
               "shortfall": 139349.18723102857,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             }
           ],
           "first_shortfall_age": 68
@@ -1005,7 +1405,8 @@
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
             "tax_total": 0.0,
-            "total": 0.0
+            "total": 0.0,
+            "items": []
           },
           "notes": [],
           "ages": {
@@ -1098,7 +1499,11 @@
               "taxes": 3375.236000000001,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 733719.764
+              "wealth_end": 733719.764,
+              "growth": 37095.0,
+              "taken_from_portfolio": 3375.2360000000335,
+              "return_after_fees": 0.05299285714285714,
+              "withdrawal_rate": 0.004821765714285762
             },
             {
               "age": 51,
@@ -1107,7 +1512,11 @@
               "taxes": 3511.1144259399953,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 769246.96445406
+              "wealth_end": 769246.96445406,
+              "growth": 39038.31487999996,
+              "taken_from_portfolio": 3511.1144259399734,
+              "return_after_fees": 0.05320602878021964,
+              "withdrawal_rate": 0.004785361657424256
             },
             {
               "age": 52,
@@ -1116,7 +1525,11 @@
               "taxes": 3652.8903955304377,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 806686.2704693121
+              "wealth_end": 806686.2704693121,
+              "growth": 41092.196410782635,
+              "taken_from_portfolio": 3652.8903955304995,
+              "return_after_fees": 0.053418730667265046,
+              "withdrawal_rate": 0.004748657536949765
             },
             {
               "age": 53,
@@ -1125,7 +1538,11 @@
               "taxes": 3800.839100436311,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 846148.7222210445
+              "wealth_end": 846148.7222210445,
+              "growth": 43263.29085216869,
+              "taken_from_portfolio": 3800.8391004363075,
+              "return_after_fees": 0.05363087539223777,
+              "withdrawal_rate": 0.004711669504707281
             },
             {
               "age": 54,
@@ -1134,7 +1551,11 @@
               "taxes": 3955.2493651357727,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 887752.1307877734
+              "wealth_end": 887752.1307877734,
+              "growth": 45558.65793186461,
+              "taken_from_portfolio": 3955.249365135678,
+              "return_after_fees": 0.05384237632868877,
+              "withdrawal_rate": 0.004674413919521851
             },
             {
               "age": 55,
@@ -1143,7 +1564,11 @@
               "taxes": 4116.42435245416,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 931621.5035576912
+              "wealth_end": 931621.5035576912,
+              "growth": 47985.797122371965,
+              "taken_from_portfolio": 4116.424352454138,
+              "return_after_fees": 0.054053147785508925,
+              "withdrawal_rate": 0.004636907318714409
             },
             {
               "age": 56,
@@ -1152,7 +1577,11 @@
               "taxes": 4284.682306694387,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 977889.4968620344
+              "wealth_end": 977889.4968620344,
+              "growth": 50552.675611037645,
+              "taken_from_portfolio": 4284.682306694449,
+              "return_after_fees": 0.05426310515374137,
+              "withdrawal_rate": 0.004599166389281521
             },
             {
               "age": 57,
@@ -1161,7 +1590,11 @@
               "taxes": 4460.357336404333,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1026696.8975990099
+              "wealth_end": 1026696.8975990099,
+              "growth": 53267.75807337975,
+              "taken_from_portfolio": 4460.357336404268,
+              "return_after_fees": 0.054472165049641634,
+              "withdrawal_rate": 0.004561207938849105
             },
             {
               "age": 58,
@@ -1170,7 +1603,11 @@
               "taxes": 4643.800238934462,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1078193.135727115
+              "wealth_end": 1078193.135727115,
+              "growth": 56140.03836703964,
+              "taken_from_portfolio": 4643.800238934578,
+              "return_after_fees": 0.054680245453479374,
+              "withdrawal_rate": 0.004523048866510042
             },
             {
               "age": 59,
@@ -1179,7 +1616,11 @@
               "taxes": 4835.3793690564125,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1132536.829629454
+              "wealth_end": 1132536.829629454,
+              "growth": 59179.07327139564,
+              "taken_from_portfolio": 4835.379369056551,
+              "return_after_fees": 0.054887265843597016,
+              "withdrawal_rate": 0.004484706133651699
             },
             {
               "age": 60,
@@ -1188,7 +1629,11 @@
               "taxes": 1359.966441598157,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1090262.2842586853
+              "wealth_end": 1090262.2842586853,
+              "growth": 62395.01840607519,
+              "taken_from_portfolio": 104669.56377684395,
+              "return_after_fees": 0.05509314732527483,
+              "withdrawal_rate": 0.09242045030102021
             },
             {
               "age": 61,
@@ -1197,7 +1642,11 @@
               "taxes": 955.5910687075045,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1044205.6617344856
+              "wealth_end": 1044205.6617344856,
+              "growth": 59920.251822293736,
+              "taken_from_portfolio": 105976.8743464934,
+              "return_after_fees": 0.05495948331647188,
+              "withdrawal_rate": 0.09720310046178611
             },
             {
               "age": 62,
@@ -1206,7 +1655,11 @@
               "taxes": 336.67232769509286,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 995719.5328590734
+              "wealth_end": 995719.5328590734,
+              "growth": 59441.649334198446,
+              "taken_from_portfolio": 107927.77820961073,
+              "return_after_fees": 0.05692523179338297,
+              "withdrawal_rate": 0.10335873685106867
             },
             {
               "age": 63,
@@ -1215,7 +1668,11 @@
               "taxes": 296.92030028058383,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 942187.1214856242
+              "wealth_end": 942187.1214856242,
+              "growth": 57045.390088092885,
+              "taken_from_portfolio": 110577.80146154203,
+              "return_after_fees": 0.05729062070751469,
+              "withdrawal_rate": 0.11105316086753153
             },
             {
               "age": 64,
@@ -1224,7 +1681,11 @@
               "taxes": 274.1146145174389,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 883269.0314905902
+              "wealth_end": 883269.0314905902,
+              "growth": 54393.9279934091,
+              "taken_from_portfolio": 113312.01798844314,
+              "return_after_fees": 0.05773155539171636,
+              "withdrawal_rate": 0.12026487669431814
             },
             {
               "age": 65,
@@ -1233,7 +1694,11 @@
               "taxes": 248.70204303752516,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 818626.7080769391
+              "wealth_end": 818626.7080769391,
+              "growth": 51470.22980355192,
+              "taken_from_portfolio": 116112.553217203,
+              "return_after_fees": 0.058272426597694264,
+              "withdrawal_rate": 0.1314577428592208
             },
             {
               "age": 66,
@@ -1242,7 +1707,11 @@
               "taxes": 497.1424798456812,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 747225.6242492435
+              "wealth_end": 747225.6242492435,
+              "growth": 48257.42276376102,
+              "taken_from_portfolio": 119658.5065914566,
+              "return_after_fees": 0.058949240585032946,
+              "withdrawal_rate": 0.14616980537142507
             },
             {
               "age": 67,
@@ -1251,7 +1720,11 @@
               "taxes": 6557.996127473366,
               "guaranteed_income": 54778.25740237474,
               "shortfall": 0.0,
-              "wealth_end": 717977.3764439112
+              "wealth_end": 717977.3764439112,
+              "growth": 45363.588516715565,
+              "taken_from_portfolio": 74611.83632204786,
+              "return_after_fees": 0.06070935878610093,
+              "withdrawal_rate": 0.09985181704255962
             },
             {
               "age": 68,
@@ -1260,7 +1733,11 @@
               "taxes": 0.0,
               "guaranteed_income": 56147.7138374341,
               "shortfall": 0.0,
-              "wealth_end": 694321.089489731
+              "wealth_end": 694321.089489731,
+              "growth": 45998.07137859217,
+              "taken_from_portfolio": 69654.35833277239,
+              "return_after_fees": 0.06406618493526524,
+              "withdrawal_rate": 0.09701469798082674
             },
             {
               "age": 69,
@@ -1269,7 +1746,11 @@
               "taxes": 8186.346630180084,
               "guaranteed_income": 57551.40668336995,
               "shortfall": 0.0,
-              "wealth_end": 662658.5503573086
+              "wealth_end": 662658.5503573086,
+              "growth": 46905.432722525904,
+              "taken_from_portfolio": 78567.97185494832,
+              "return_after_fees": 0.0675558231379628,
+              "withdrawal_rate": 0.11315797985149685
             },
             {
               "age": 70,
@@ -1278,7 +1759,11 @@
               "taxes": 8827.225461131886,
               "guaranteed_income": 58990.19185045419,
               "shortfall": 0.0,
-              "wealth_end": 626594.1933849656
+              "wealth_end": 626594.1933849656,
+              "growth": 44861.98385918967,
+              "taken_from_portfolio": 80926.34083153261,
+              "return_after_fees": 0.06769999999999982,
+              "withdrawal_rate": 0.12212374048127311
             },
             {
               "age": 71,
@@ -1287,7 +1772,11 @@
               "taxes": 9047.906097660187,
               "guaranteed_income": 60464.94664671555,
               "shortfall": 0.0,
-              "wealth_end": 586065.1209248068
+              "wealth_end": 586065.1209248068,
+              "growth": 42420.42689216207,
+              "taken_from_portfolio": 82949.49935232091,
+              "return_after_fees": 0.06769999999999983,
+              "withdrawal_rate": 0.13238153214317863
             },
             {
               "age": 72,
@@ -1296,7 +1785,11 @@
               "taxes": 9274.103750101687,
               "guaranteed_income": 61976.57031288343,
               "shortfall": 0.0,
-              "wealth_end": 540718.492775287
+              "wealth_end": 540718.492775287,
+              "growth": 39676.60868660931,
+              "taken_from_portfolio": 85023.2368361291,
+              "return_after_fees": 0.06769999999999982,
+              "withdrawal_rate": 0.14507472599966878
             },
             {
               "age": 73,
@@ -1305,7 +1798,11 @@
               "taxes": 9505.956343854232,
               "guaranteed_income": 63525.984570705514,
               "shortfall": 0.0,
-              "wealth_end": 490176.3169791417
+              "wealth_end": 490176.3169791417,
+              "growth": 36606.64196088689,
+              "taken_from_portfolio": 87148.81775703223,
+              "return_after_fees": 0.06769999999999993,
+              "withdrawal_rate": 0.1611722530696758
             },
             {
               "age": 74,
@@ -1314,7 +1811,11 @@
               "taxes": 9743.605252450585,
               "guaranteed_income": 65114.13418497314,
               "shortfall": 0.0,
-              "wealth_end": 434033.7154376715
+              "wealth_end": 434033.7154376715,
+              "growth": 33184.93665948784,
+              "taken_from_portfolio": 89327.53820095799,
+              "return_after_fees": 0.06769999999999989,
+              "withdrawal_rate": 0.1822355244567214
             },
             {
               "age": 75,
@@ -1323,7 +1824,11 @@
               "taxes": 9987.195383761848,
               "guaranteed_income": 66741.98753959747,
               "shortfall": 0.0,
-              "wealth_end": 371857.0713168198
+              "wealth_end": 371857.0713168198,
+              "growth": 29384.08253513032,
+              "taken_from_portfolio": 91560.72665598203,
+              "return_after_fees": 0.0676999999999999,
+              "withdrawal_rate": 0.21095302830024137
             },
             {
               "age": 76,
@@ -1332,7 +1837,11 @@
               "taxes": 10236.875268355892,
               "guaranteed_income": 68410.53722808739,
               "shortfall": 0.0,
-              "wealth_end": 303182.0502225871
+              "wealth_end": 303182.0502225871,
+              "growth": 25174.723728148674,
+              "taken_from_portfolio": 93849.74482238141,
+              "return_after_fees": 0.06769999999999993,
+              "withdrawal_rate": 0.2523812294063437
             },
             {
               "age": 77,
@@ -1341,7 +1850,11 @@
               "taxes": 10492.797150064791,
               "guaranteed_income": 70120.80065878958,
               "shortfall": 0.0,
-              "wealth_end": 227511.48657971522
+              "wealth_end": 227511.48657971522,
+              "growth": 20525.42480006913,
+              "taken_from_portfolio": 96195.98844294099,
+              "return_after_fees": 0.06769999999999995,
+              "withdrawal_rate": 0.31728787496593813
             },
             {
               "age": 78,
@@ -1350,7 +1863,11 @@
               "taxes": 10755.117078816409,
               "guaranteed_income": 71873.82067525931,
               "shortfall": 0.0,
-              "wealth_end": 144313.12606714733
+              "wealth_end": 144313.12606714733,
+              "growth": 15402.527641446679,
+              "taken_from_portfolio": 98600.88815401457,
+              "return_after_fees": 0.06769999999999982,
+              "withdrawal_rate": 0.43338861538960977
             },
             {
               "age": 79,
@@ -1359,7 +1876,11 @@
               "taxes": 11023.995005786817,
               "guaranteed_income": 73670.66619214078,
               "shortfall": 0.0,
-              "wealth_end": 53017.21434402828
+              "wealth_end": 53017.21434402828,
+              "growth": 9769.998634745862,
+              "taken_from_portfolio": 101065.91035786491,
+              "return_after_fees": 0.06769999999999991,
+              "withdrawal_rate": 0.700323755102083
             },
             {
               "age": 80,
@@ -1368,7 +1889,11 @@
               "taxes": 3428.7665547407346,
               "guaranteed_income": 75512.43284694428,
               "shortfall": 39115.260279220325,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 3589.2654110907097,
+              "taken_from_portfolio": 56606.47975511899,
+              "return_after_fees": 0.0676999999999999,
+              "withdrawal_rate": 1.0676999999999999
             },
             {
               "age": 81,
@@ -1377,7 +1902,11 @@
               "taxes": 0.0,
               "guaranteed_income": 77400.24366811791,
               "shortfall": 94600.29781658854,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 82,
@@ -1386,7 +1915,11 @@
               "taxes": 0.0,
               "guaranteed_income": 79335.24975982084,
               "shortfall": 96965.30526200324,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 83,
@@ -1395,7 +1928,11 @@
               "taxes": 0.0,
               "guaranteed_income": 81318.63100381635,
               "shortfall": 99389.43789355332,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 84,
@@ -1404,7 +1941,11 @@
               "taxes": 0.0,
               "guaranteed_income": 83351.59677891176,
               "shortfall": 101874.17384089214,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 85,
@@ -1413,7 +1954,11 @@
               "taxes": 0.0,
               "guaranteed_income": 85435.38669838454,
               "shortfall": 104421.02818691442,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 86,
@@ -1422,7 +1967,11 @@
               "taxes": 0.0,
               "guaranteed_income": 87571.27136584414,
               "shortfall": 107031.55389158729,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 87,
@@ -1431,7 +1980,11 @@
               "taxes": 0.0,
               "guaranteed_income": 89760.55314999024,
               "shortfall": 109707.34273887696,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 88,
@@ -1440,7 +1993,11 @@
               "taxes": 0.0,
               "guaranteed_income": 92004.56697874,
               "shortfall": 112450.02630734887,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 89,
@@ -1449,7 +2006,11 @@
               "taxes": 0.0,
               "guaranteed_income": 94304.68115320847,
               "shortfall": 115261.27696503258,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             }
           ],
           "first_shortfall_age": 80
@@ -1463,7 +2024,86 @@
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
             "tax_total": 76667.30758279828,
-            "total": 78667.30758279828
+            "total": 78667.30758279828,
+            "items": [
+              {
+                "step": "sell",
+                "holding": "h1",
+                "name": "S&P 500 mutual fund",
+                "account": "TAXABLE",
+                "amount": 50000.0,
+                "charge": 500.0,
+                "gain": 40000.0,
+                "tax": 9720.0,
+                "total": 10220.0
+              },
+              {
+                "step": "sell",
+                "holding": "h2",
+                "name": "Vanguard fixed annuity",
+                "account": "CONTRACT",
+                "amount": 100000.0,
+                "charge": 1500.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 1500.0
+              },
+              {
+                "step": "sell",
+                "holding": "h3",
+                "name": "Traditional IRA (index ETF)",
+                "account": "TRAD_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "buy",
+                "holding": "p1",
+                "name": "Nasdaq-oriented mutual fund",
+                "account": "TAXABLE",
+                "amount": 49500.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "buy",
+                "holding": "p2",
+                "name": "Fidelity fixed annuity",
+                "account": "CONTRACT",
+                "amount": 98500.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "roth_conversion",
+                "holding": "p3",
+                "name": "",
+                "account": "TRAD_IRA -> ROTH_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 200000.0,
+                "tax": 66947.30758279828,
+                "total": 66947.30758279828
+              },
+              {
+                "step": "buy",
+                "holding": "p3",
+                "name": "Roth IRA (index ETF)",
+                "account": "ROTH_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              }
+            ]
           },
           "notes": [
             "TAXABLE: sale proceeds after costs cover 99.0% of the proposed purchases; each purchase is scaled down",
@@ -1559,7 +2199,11 @@
               "taxes": 80443.54207279795,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 654847.2096416281
+              "wealth_end": 654847.2096416281,
+              "growth": 37290.75,
+              "taken_from_portfolio": 80443.54035837192,
+              "return_after_fees": 0.05342514326647564,
+              "withdrawal_rate": 0.11524862515526063
             },
             {
               "age": 51,
@@ -1568,7 +2212,11 @@
               "taxes": 2893.4260099113962,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 687116.6968067108
+              "wealth_end": 687116.6968067108,
+              "growth": 35162.91216313932,
+              "taken_from_portfolio": 2893.424998056609,
+              "return_after_fees": 0.05369636099141751,
+              "withdrawal_rate": 0.004418473432359994
             },
             {
               "age": 52,
@@ -1577,7 +2225,11 @@
               "taxes": 3086.4423044479117,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 721023.0137205999
+              "wealth_end": 721023.0137205999,
+              "growth": 36992.75440599688,
+              "taken_from_portfolio": 3086.4374921077397,
+              "return_after_fees": 0.053837658985607675,
+              "withdrawal_rate": 0.004491867984654678
             },
             {
               "age": 53,
@@ -1586,7 +2238,11 @@
               "taxes": 3290.396669748956,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 756651.9932080826
+              "wealth_end": 756651.9932080826,
+              "growth": 38919.37549629237,
+              "taken_from_portfolio": 3290.396008809679,
+              "return_after_fees": 0.05397799342833989,
+              "withdrawal_rate": 0.004563510382048255
             },
             {
               "age": 54,
@@ -1595,7 +2251,11 @@
               "taxes": 3505.8365640723277,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 794094.1900067405
+              "wealth_end": 794094.1900067405,
+              "growth": 40948.03151657432,
+              "taken_from_portfolio": 3505.834717916441,
+              "return_after_fees": 0.05411739066854402,
+              "withdrawal_rate": 0.004633351592787414
             },
             {
               "age": 55,
@@ -1604,7 +2264,11 @@
               "taxes": 3733.338678611064,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 833445.1322950217
+              "wealth_end": 833445.1322950217,
+              "growth": 43084.27675630408,
+              "taken_from_portfolio": 3733.33446802292,
+              "return_after_fees": 0.05425587707163349,
+              "withdrawal_rate": 0.00470137486837831
             },
             {
               "age": 56,
@@ -1613,7 +2277,11 @@
               "taxes": 4316.60241325849,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 874462.5163345893
+              "wealth_end": 874462.5163345893,
+              "growth": 45333.98010831862,
+              "taken_from_portfolio": 4316.5960687509505,
+              "return_after_fees": 0.0543934787686436,
+              "withdrawal_rate": 0.005179220444739448
             },
             {
               "age": 57,
@@ -1622,7 +2290,11 @@
               "taxes": 4591.182005394945,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 917641.1366835138
+              "wealth_end": 917641.1366835138,
+              "growth": 47769.794297032175,
+              "taken_from_portfolio": 4591.173948107753,
+              "return_after_fees": 0.05462760656370359,
+              "withdrawal_rate": 0.005250281015305481
             },
             {
               "age": 58,
@@ -1631,7 +2303,11 @@
               "taxes": 4866.923542370969,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 963121.3438780041
+              "wealth_end": 963121.3438780041,
+              "growth": 50347.12082085223,
+              "taken_from_portfolio": 4866.913626361871,
+              "return_after_fees": 0.05486580625931169,
+              "withdrawal_rate": 0.005303722154339759
             },
             {
               "age": 59,
@@ -1640,7 +2316,11 @@
               "taxes": 5158.393982076719,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1011034.8117963928
+              "wealth_end": 1011034.8117963928,
+              "growth": 53071.85995431652,
+              "taken_from_portfolio": 5158.392035927856,
+              "return_after_fees": 0.055104022241499594,
+              "withdrawal_rate": 0.005355910829634002
             },
             {
               "age": 60,
@@ -1649,7 +2329,11 @@
               "taxes": 678.1486447917637,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 963902.7644725705
+              "wealth_end": 963902.7644725705,
+              "growth": 55952.864748331485,
+              "taken_from_portfolio": 103084.91207215376,
+              "return_after_fees": 0.05534217427084949,
+              "withdrawal_rate": 0.10195980481522086
             },
             {
               "age": 61,
@@ -1658,7 +2342,11 @@
               "taxes": 291.7590620543198,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 913729.2758214936
+              "wealth_end": 913729.2758214936,
+              "growth": 55085.195729798754,
+              "taken_from_portfolio": 105258.68438087567,
+              "return_after_fees": 0.05714808356208039,
+              "withdrawal_rate": 0.10920052131863243
             },
             {
               "age": 62,
@@ -1667,7 +2355,11 @@
               "taxes": 270.78142133704097,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 858444.1255124246
+              "wealth_end": 858444.1255124246,
+              "growth": 52576.73490386538,
+              "taken_from_portfolio": 107861.88521293434,
+              "return_after_fees": 0.05754082340920505,
+              "withdrawal_rate": 0.11804578015294573
             },
             {
               "age": 63,
@@ -1676,7 +2368,11 @@
               "taxes": 247.88354499372596,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 797723.0956995577
+              "wealth_end": 797723.0956995577,
+              "growth": 49807.73529419955,
+              "taken_from_portfolio": 110528.76510706649,
+              "return_after_fees": 0.05802094022656185,
+              "withdrawal_rate": 0.12875475738282835
             },
             {
               "age": 64,
@@ -1685,7 +2381,11 @@
               "taxes": 222.39595877345042,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 731224.6727916246
+              "wealth_end": 731224.6727916246,
+              "growth": 46761.87685946922,
+              "taken_from_portfolio": 113260.29976740235,
+              "return_after_fees": 0.05861918391426504,
+              "withdrawal_rate": 0.14197946678236703
             },
             {
               "age": 65,
@@ -1694,7 +2394,11 @@
               "taxes": 4263.099537561965,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 654519.7178571211
+              "wealth_end": 654519.7178571211,
+              "growth": 43421.99445786176,
+              "taken_from_portfolio": 120126.94939236518,
+              "return_after_fees": 0.05938256198616485,
+              "withdrawal_rate": 0.16428186009335805
             },
             {
               "age": 66,
@@ -1703,7 +2407,11 @@
               "taxes": 0.0,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 577111.0126636191
+              "wealth_end": 577111.0126636191,
+              "growth": 41351.74445934303,
+              "taken_from_portfolio": 118760.44965284504,
+              "return_after_fees": 0.06317876044243168,
+              "withdrawal_rate": 0.18144671033236914
             },
             {
               "age": 67,
@@ -1712,7 +2420,11 @@
               "taxes": 0.0,
               "guaranteed_income": 54778.25740237474,
               "shortfall": 0.0,
-              "wealth_end": 549230.2247291547
+              "wealth_end": 549230.2247291547,
+              "growth": 39070.41555732698,
+              "taken_from_portfolio": 66951.20349179138,
+              "return_after_fees": 0.06769999999999994,
+              "withdrawal_rate": 0.11601096153542863
             },
             {
               "age": 68,
@@ -1721,7 +2433,11 @@
               "taxes": 0.0,
               "guaranteed_income": 56147.7138374341,
               "shortfall": 0.0,
-              "wealth_end": 517788.1273642323
+              "wealth_end": 517788.1273642323,
+              "growth": 37182.88621416374,
+              "taken_from_portfolio": 68624.98357908614,
+              "return_after_fees": 0.06769999999999993,
+              "withdrawal_rate": 0.12494757296528537
             },
             {
               "age": 69,
@@ -1730,7 +2446,11 @@
               "taxes": 0.0,
               "guaranteed_income": 57551.40668336995,
               "shortfall": 0.0,
-              "wealth_end": 482501.7754182275
+              "wealth_end": 482501.7754182275,
+              "growth": 35054.25622255844,
+              "taken_from_portfolio": 70340.60816856328,
+              "return_after_fees": 0.06769999999999983,
+              "withdrawal_rate": 0.13584824458341233
             },
             {
               "age": 70,
@@ -1739,7 +2459,11 @@
               "taxes": 0.0,
               "guaranteed_income": 58990.19185045419,
               "shortfall": 0.0,
-              "wealth_end": 443068.0222412641
+              "wealth_end": 443068.0222412641,
+              "growth": 32665.370195813943,
+              "taken_from_portfolio": 72099.1233727773,
+              "return_after_fees": 0.06769999999999989,
+              "withdrawal_rate": 0.14942768513189936
             },
             {
               "age": 71,
@@ -1748,7 +2472,11 @@
               "taxes": 0.0,
               "guaranteed_income": 60464.94664671555,
               "shortfall": 0.0,
-              "wealth_end": 399162.12588990084
+              "wealth_end": 399162.12588990084,
+              "growth": 29995.705105733534,
+              "taken_from_portfolio": 73901.60145709681,
+              "return_after_fees": 0.0676999999999999,
+              "withdrawal_rate": 0.16679515954066107
             },
             {
               "age": 72,
@@ -1757,7 +2485,11 @@
               "taxes": 0.0,
               "guaranteed_income": 61976.57031288343,
               "shortfall": 0.0,
-              "wealth_end": 350436.26031912287
+              "wealth_end": 350436.26031912287,
+              "growth": 27023.275922746223,
+              "taken_from_portfolio": 75749.14149352419,
+              "return_after_fees": 0.06769999999999984,
+              "withdrawal_rate": 0.18977036291869473
             },
             {
               "age": 73,
@@ -1766,7 +2498,11 @@
               "taxes": 0.0,
               "guaranteed_income": 63525.984570705514,
               "shortfall": 0.0,
-              "wealth_end": 296517.92511186516
+              "wealth_end": 296517.92511186516,
+              "growth": 23724.53482360457,
+              "taken_from_portfolio": 77642.87003086228,
+              "return_after_fees": 0.06769999999999986,
+              "withdrawal_rate": 0.22156060551541448
             },
             {
               "age": 74,
@@ -1775,7 +2511,11 @@
               "taxes": 0.0,
               "guaranteed_income": 65114.13418497314,
               "shortfall": 0.0,
-              "wealth_end": 237008.24686030456
+              "wealth_end": 237008.24686030456,
+              "growth": 20074.26353007322,
+              "taken_from_portfolio": 79583.94178163382,
+              "return_after_fees": 0.06769999999999983,
+              "withdrawal_rate": 0.2683950447569393
             },
             {
               "age": 75,
@@ -1784,7 +2524,11 @@
               "taxes": 0.0,
               "guaranteed_income": 66741.98753959747,
               "shortfall": 0.0,
-              "wealth_end": 171480.16484657247
+              "wealth_end": 171480.16484657247,
+              "growth": 16045.458312442584,
+              "taken_from_portfolio": 81573.54032617467,
+              "return_after_fees": 0.06769999999999986,
+              "withdrawal_rate": 0.34418017687905633
             },
             {
               "age": 76,
@@ -1793,7 +2537,11 @@
               "taxes": 0.0,
               "guaranteed_income": 68410.53722808739,
               "shortfall": 0.0,
-              "wealth_end": 99476.49317235638
+              "wealth_end": 99476.49317235638,
+              "growth": 11609.207160112943,
+              "taken_from_portfolio": 83612.87883432904,
+              "return_after_fees": 0.06769999999999993,
+              "withdrawal_rate": 0.48759504581267193
             },
             {
               "age": 77,
@@ -1802,7 +2550,11 @@
               "taxes": 0.0,
               "guaranteed_income": 70120.80065878958,
               "shortfall": 0.0,
-              "wealth_end": 20507.850954937632
+              "wealth_end": 20507.850954937632,
+              "growth": 6734.558587768508,
+              "taken_from_portfolio": 85703.20080518725,
+              "return_after_fees": 0.06769999999999982,
+              "withdrawal_rate": 0.8615422405039446
             },
             {
               "age": 78,
@@ -1811,7 +2563,11 @@
               "taxes": 0.0,
               "guaranteed_income": 71873.82067525931,
               "shortfall": 65949.54836073003,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 1388.3815096492763,
+              "taken_from_portfolio": 21896.23246458691,
+              "return_after_fees": 0.06769999999999993,
+              "withdrawal_rate": 1.0676999999999999
             },
             {
               "age": 79,
@@ -1820,7 +2576,11 @@
               "taxes": 0.0,
               "guaranteed_income": 73670.66619214078,
               "shortfall": 90041.92534594986,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 80,
@@ -1829,7 +2589,11 @@
               "taxes": 0.0,
               "guaranteed_income": 75512.43284694428,
               "shortfall": 92292.97347959859,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 81,
@@ -1838,7 +2602,11 @@
               "taxes": 0.0,
               "guaranteed_income": 77400.24366811791,
               "shortfall": 94600.29781658854,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 82,
@@ -1847,7 +2615,11 @@
               "taxes": 0.0,
               "guaranteed_income": 79335.24975982084,
               "shortfall": 96965.30526200324,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 83,
@@ -1856,7 +2628,11 @@
               "taxes": 0.0,
               "guaranteed_income": 81318.63100381635,
               "shortfall": 99389.43789355332,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 84,
@@ -1865,7 +2641,11 @@
               "taxes": 0.0,
               "guaranteed_income": 83351.59677891176,
               "shortfall": 101874.17384089214,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 85,
@@ -1874,7 +2654,11 @@
               "taxes": 0.0,
               "guaranteed_income": 85435.38669838454,
               "shortfall": 104421.02818691442,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 86,
@@ -1883,7 +2667,11 @@
               "taxes": 0.0,
               "guaranteed_income": 87571.27136584414,
               "shortfall": 107031.55389158729,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 87,
@@ -1892,7 +2680,11 @@
               "taxes": 0.0,
               "guaranteed_income": 89760.55314999024,
               "shortfall": 109707.34273887696,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 88,
@@ -1901,7 +2693,11 @@
               "taxes": 0.0,
               "guaranteed_income": 92004.56697874,
               "shortfall": 112450.02630734887,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             },
             {
               "age": 89,
@@ -1910,7 +2706,11 @@
               "taxes": 0.0,
               "guaranteed_income": 94304.68115320847,
               "shortfall": 115261.27696503258,
-              "wealth_end": 0.0
+              "wealth_end": 0.0,
+              "growth": 0.0,
+              "taken_from_portfolio": 0.0,
+              "return_after_fees": null,
+              "withdrawal_rate": null
             }
           ],
           "first_shortfall_age": 78
@@ -1969,7 +2769,8 @@
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
             "tax_total": 0.0,
-            "total": 0.0
+            "total": 0.0,
+            "items": []
           },
           "notes": [],
           "ages": {
@@ -2062,7 +2863,11 @@
               "taxes": 3379.1461496006923,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 748515.8583697714
+              "wealth_end": 748515.8583697714,
+              "growth": 51895.0,
+              "taken_from_portfolio": 3379.141630228609,
+              "return_after_fees": 0.07413571428571429,
+              "withdrawal_rate": 0.00482734518604087
             },
             {
               "age": 51,
@@ -2071,7 +2876,11 @@
               "taxes": 3581.9064195480787,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 800913.6954099203
+              "wealth_end": 800913.6954099203,
+              "growth": 55979.743418488535,
+              "taken_from_portfolio": 3581.906378339627,
+              "return_after_fees": 0.07478765184803099,
+              "withdrawal_rate": 0.004785344676785917
             },
             {
               "age": 52,
@@ -2080,7 +2889,11 @@
               "taxes": 3797.7963859416705,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 857529.9441844389
+              "wealth_end": 857529.9441844389,
+              "growth": 60414.04502334597,
+              "taken_from_portfolio": 3797.7962488273624,
+              "return_after_fees": 0.07543140461897721,
+              "withdrawal_rate": 0.004741829576136278
             },
             {
               "age": 53,
@@ -2089,7 +2902,11 @@
               "taxes": 4027.732999013766,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 918731.3988267344
+              "wealth_end": 918731.3988267344,
+              "growth": 65229.18732059933,
+              "taken_from_portfolio": 4027.7326783038443,
+              "return_after_fees": 0.07606636685163934,
+              "withdrawal_rate": 0.004696900330558664
             },
             {
               "age": 54,
@@ -2098,7 +2915,11 @@
               "taxes": 4272.700274210914,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 984918.0205206189
+              "wealth_end": 984918.0205206189,
+              "growth": 70459.3213494427,
+              "taken_from_portfolio": 4272.699655558215,
+              "return_after_fees": 0.0766919705143666,
+              "withdrawal_rate": 0.004650651606132832
             },
             {
               "age": 55,
@@ -2107,7 +2928,11 @@
               "taxes": 4533.754406421071,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1056526.0011252908
+              "wealth_end": 1056526.0011252908,
+              "growth": 76141.73395430949,
+              "taken_from_portfolio": 4533.753349637613,
+              "return_after_fees": 0.07730768690176025,
+              "withdrawal_rate": 0.004603178391680874
             },
             {
               "age": 56,
@@ -2116,7 +2941,11 @@
               "taxes": 4812.029203339534,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1134031.1135409283
+              "wealth_end": 1134031.1135409283,
+              "growth": 82317.1399585784,
+              "taken_from_portfolio": 4812.027542940807,
+              "return_after_fees": 0.0779130280474911,
+              "withdrawal_rate": 0.004554575597586415
             },
             {
               "age": 57,
@@ -2125,7 +2954,11 @@
               "taxes": 5108.741934540587,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1217952.3759002816
+              "wealth_end": 1217952.3759002816,
+              "growth": 89030.001839387,
+              "taken_from_portfolio": 5108.73948003375,
+              "return_after_fees": 0.07850754778799446,
+              "withdrawal_rate": 0.004504937667964054
             },
             {
               "age": 58,
@@ -2134,7 +2967,11 @@
               "taxes": 5425.199628394206,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1308856.0592479878
+              "wealth_end": 1308856.0592479878,
+              "growth": 96328.87951202551,
+              "taken_from_portfolio": 5425.196164319292,
+              "return_after_fees": 0.0790908424812764,
+              "withdrawal_rate": 0.004454358209457176
             },
             {
               "age": 59,
@@ -2143,7 +2980,11 @@
               "taxes": 5762.805851472414,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1407360.0711920797
+              "wealth_end": 1407360.0711920797,
+              "growth": 104266.81308130198,
+              "taken_from_portfolio": 5762.801137210103,
+              "return_after_fees": 0.07966255138950053,
+              "withdrawal_rate": 0.004402929639582491
             },
             {
               "age": 60,
@@ -2152,7 +2993,11 @@
               "taxes": 1711.1028702838044,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1420146.519022998
+              "wealth_end": 1420146.519022998,
+              "growth": 112901.74169003824,
+              "taken_from_portfolio": 100115.29385911999,
+              "return_after_fees": 0.08022235673803563,
+              "withdrawal_rate": 0.07113694349330167
             },
             {
               "age": 61,
@@ -2161,7 +3006,11 @@
               "taxes": 2086.6243723661782,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1432110.88539068
+              "wealth_end": 1432110.88539068,
+              "growth": 113970.32618349674,
+              "taken_from_portfolio": 102005.95981581463,
+              "return_after_fees": 0.0802525124392824,
+              "withdrawal_rate": 0.07182777160626391
             },
             {
               "age": 62,
@@ -2170,7 +3019,11 @@
               "taxes": 2132.674133981467,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1442520.5796350818
+              "wealth_end": 1442520.5796350818,
+              "growth": 114001.70342450798,
+              "taken_from_portfolio": 103592.00918010622,
+              "return_after_fees": 0.07960396404179855,
+              "withdrawal_rate": 0.07233518733561355
             },
             {
               "age": 63,
@@ -2179,7 +3032,11 @@
               "taxes": 722.4982248685935,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1455142.7792766367
+              "wealth_end": 1455142.7792766367,
+              "growth": 116833.22794284369,
+              "taken_from_portfolio": 104211.02830128884,
+              "return_after_fees": 0.0809924167407021,
+              "withdrawal_rate": 0.07224231652046958
             },
             {
               "age": 64,
@@ -2188,7 +3045,11 @@
               "taxes": 705.7140338339776,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1467950.583118331
+              "wealth_end": 1467950.583118331,
+              "growth": 119071.81853450276,
+              "taken_from_portfolio": 106264.0146928085,
+              "return_after_fees": 0.08182827158287129,
+              "withdrawal_rate": 0.07302652097523599
             },
             {
               "age": 65,
@@ -2197,7 +3058,11 @@
               "taxes": 683.9775372775491,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1481061.1111633305
+              "wealth_end": 1481061.1111633305,
+              "growth": 121463.97223797836,
+              "taken_from_portfolio": 108353.44419297879,
+              "return_after_fees": 0.08274391088830488,
+              "withdrawal_rate": 0.07381273282565566
             },
             {
               "age": 66,
@@ -2206,7 +3071,11 @@
               "taxes": 656.963263664846,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1494613.8107284454
+              "wealth_end": 1494613.8107284454,
+              "growth": 124032.51880467171,
+              "taken_from_portfolio": 110479.81923955679,
+              "return_after_fees": 0.08374571303627557,
+              "withdrawal_rate": 0.07459504432789954
             },
             {
               "age": 67,
@@ -2215,7 +3084,11 @@
               "taxes": 242.4665701900364,
               "guaranteed_income": 50408.69109092729,
               "shortfall": 0.0,
-              "wealth_end": 1559564.0733275244
+              "wealth_end": 1559564.0733275244,
+              "growth": 126803.34688389371,
+              "taken_from_portfolio": 61853.08428481477,
+              "return_after_fees": 0.08484020820207211,
+              "withdrawal_rate": 0.04138399086160511
             },
             {
               "age": 68,
@@ -2224,7 +3097,11 @@
               "taxes": 236.42007242735482,
               "guaranteed_income": 51416.86491274584,
               "shortfall": 0.0,
-              "wealth_end": 1630099.8840085473
+              "wealth_end": 1630099.8840085473,
+              "growth": 133615.06090244022,
+              "taken_from_portfolio": 63079.250221417286,
+              "return_after_fees": 0.08567462099672239,
+              "withdrawal_rate": 0.040446719246891756
             },
             {
               "age": 69,
@@ -2233,7 +3110,11 @@
               "taxes": 228.9320538968807,
               "guaranteed_income": 52445.20221100076,
               "shortfall": 0.0,
-              "wealth_end": 1706821.6437169649
+              "wealth_end": 1706821.6437169649,
+              "growth": 141050.37863848475,
+              "taken_from_portfolio": 64328.61893006717,
+              "return_after_fees": 0.08652867227475072,
+              "withdrawal_rate": 0.03946299215228327
             },
             {
               "age": 70,
@@ -2242,7 +3123,11 @@
               "taxes": 219.90098533423136,
               "guaranteed_income": 53494.10625522077,
               "shortfall": 0.0,
-              "wealth_end": 1790394.8432756506
+              "wealth_end": 1790394.8432756506,
+              "growth": 149174.78132859315,
+              "taken_from_portfolio": 65601.58176990738,
+              "return_after_fees": 0.08739916199078278,
+              "withdrawal_rate": 0.038434936662184616
             },
             {
               "age": 71,
@@ -2251,7 +3136,11 @@
               "taxes": 209.21656649627118,
               "guaranteed_income": 54563.98838032519,
               "shortfall": 0.0,
-              "wealth_end": 1881556.9557133075
+              "wealth_end": 1881556.9557133075,
+              "growth": 158060.64362460398,
+              "taken_from_portfolio": 66898.53118694713,
+              "return_after_fees": 0.08828256192663131,
+              "withdrawal_rate": 0.037365238979660854
             },
             {
               "age": 72,
@@ -2260,7 +3149,11 @@
               "taxes": 196.75911355060344,
               "guaranteed_income": 55655.268147931696,
               "shortfall": 0.0,
-              "wealth_end": 1981125.0428813924
+              "wealth_end": 1981125.0428813924,
+              "growth": 167787.9474667213,
+              "taken_from_portfolio": 68219.86029863637,
+              "return_after_fees": 0.08917505630495892,
+              "withdrawal_rate": 0.03625713273865467
             },
             {
               "age": 73,
@@ -2269,7 +3162,11 @@
               "taxes": 182.3988983470971,
               "guaranteed_income": 56768.373510890335,
               "shortfall": 0.0,
-              "wealth_end": 2090004.149229475
+              "wealth_end": 2090004.149229475,
+              "growth": 178445.06878234632,
+              "taken_from_portfolio": 69565.96243426367,
+              "return_after_fees": 0.09007259255216513,
+              "withdrawal_rate": 0.03511437235333989
             },
             {
               "age": 74,
@@ -2278,7 +3175,11 @@
               "taxes": 6727.5800936824835,
               "guaranteed_income": 57903.74098110814,
               "shortfall": 0.0,
-              "wealth_end": 2201686.8466175823
+              "wealth_end": 2201686.8466175823,
+              "growth": 190129.64435738907,
+              "taken_from_portfolio": 78446.94696928188,
+              "return_after_fees": 0.09097094109955928,
+              "withdrawal_rate": 0.03753434987112492
             },
             {
               "age": 75,
@@ -2287,7 +3188,11 @@
               "taxes": 9192.570324688386,
               "guaranteed_income": 59061.81580073031,
               "shortfall": 0.0,
-              "wealth_end": 2325516.799247075
+              "wealth_end": 2325516.799247075,
+              "growth": 205209.18671062868,
+              "taken_from_portfolio": 83557.64990939246,
+              "return_after_fees": 0.09320543792405737,
+              "withdrawal_rate": 0.03795165058907483
             },
             {
               "age": 76,
@@ -2296,7 +3201,11 @@
               "taxes": 10290.07845927284,
               "guaranteed_income": 60243.052116744904,
               "shortfall": 0.0,
-              "wealth_end": 2458470.241620206
+              "wealth_end": 2458470.241620206,
+              "growth": 216873.91786398087,
+              "taken_from_portfolio": 91678.67783995392,
+              "return_after_fees": 0.09325837505633046,
+              "withdrawal_rate": 0.039422926495149994
             },
             {
               "age": 77,
@@ -2305,7 +3214,11 @@
               "taxes": 11463.046986048104,
               "guaranteed_income": 61447.913159079806,
               "shortfall": 0.0,
-              "wealth_end": 2600970.6644224604
+              "wealth_end": 2600970.6644224604,
+              "growth": 229066.47476051142,
+              "taken_from_portfolio": 100147.90605758037,
+              "return_after_fees": 0.09317439393106086,
+              "withdrawal_rate": 0.04073586263610004
             },
             {
               "age": 78,
@@ -2314,7 +3227,11 @@
               "taxes": 12841.311608740134,
               "guaranteed_income": 62676.87142226141,
               "shortfall": 0.0,
-              "wealth_end": 2753324.5504904916
+              "wealth_end": 2753324.5504904916,
+              "growth": 241800.26274842443,
+              "taken_from_portfolio": 109877.41169640096,
+              "return_after_fees": 0.09296539405688208,
+              "withdrawal_rate": 0.04224477161521504
             },
             {
               "age": 79,
@@ -2323,7 +3240,11 @@
               "taxes": 14569.939832625652,
               "guaranteed_income": 63930.40885070663,
               "shortfall": 0.0,
-              "wealth_end": 2915644.7118617147
+              "wealth_end": 2915644.7118617147,
+              "growth": 255027.26757693477,
+              "taken_from_portfolio": 120549.58077368047,
+              "return_after_fees": 0.09262521104949392,
+              "withdrawal_rate": 0.04378328038087814
             },
             {
               "age": 80,
@@ -2332,7 +3253,11 @@
               "taxes": 16508.20185745375,
               "guaranteed_income": 65209.01702772077,
               "shortfall": 0.0,
-              "wealth_end": 3088143.4735833406
+              "wealth_end": 3088143.4735833406,
+              "growth": 268706.87327962695,
+              "taken_from_portfolio": 132255.24345685588,
+              "return_after_fees": 0.09216036240164895,
+              "withdrawal_rate": 0.04536054853281746
             },
             {
               "age": 81,
@@ -2341,7 +3266,11 @@
               "taxes": 18557.797922765454,
               "guaranteed_income": 66513.19736827518,
               "shortfall": 0.0,
-              "wealth_end": 3271083.6670365287
+              "wealth_end": 3271083.6670365287,
+              "growth": 282791.8992705117,
+              "taken_from_portfolio": 144345.96327543724,
+              "return_after_fees": 0.09157343293456922,
+              "withdrawal_rate": 0.04674198738180541
             },
             {
               "age": 82,
@@ -2350,7 +3279,11 @@
               "taxes": 20967.079676471523,
               "guaranteed_income": 67843.46131564068,
               "shortfall": 0.0,
-              "wealth_end": 3464469.0568306316
+              "wealth_end": 3464469.0568306316,
+              "growth": 297272.2555230241,
+              "taken_from_portfolio": 158354.38789951615,
+              "return_after_fees": 0.09087882970365627,
+              "withdrawal_rate": 0.04841037528183402
             },
             {
               "age": 83,
@@ -2359,7 +3292,11 @@
               "taxes": 23499.280733493877,
               "guaranteed_income": 69200.3305419535,
               "shortfall": 0.0,
-              "wealth_end": 3668422.3989443807
+              "wealth_end": 3668422.3989443807,
+              "growth": 312030.80462074187,
+              "taken_from_portfolio": 172735.56082771253,
+              "return_after_fees": 0.09006598110770662,
+              "withdrawal_rate": 0.04985917264498088
             },
             {
               "age": 84,
@@ -2368,7 +3305,11 @@
               "taxes": 27159.753640858704,
               "guaranteed_income": 70584.33715279258,
               "shortfall": 0.0,
-              "wealth_end": 3882032.8868623814
+              "wealth_end": 3882032.8868623814,
+              "growth": 327039.98696782766,
+              "taken_from_portfolio": 189487.72284562793,
+              "return_after_fees": 0.08915003546536412,
+              "withdrawal_rate": 0.05165373619465267
             },
             {
               "age": 85,
@@ -2377,7 +3318,11 @@
               "taxes": 31576.67350942613,
               "guaranteed_income": 71996.02389584844,
               "shortfall": 0.0,
-              "wealth_end": 4104568.7408782598
+              "wealth_end": 4104568.7408782598,
+              "growth": 342107.6678424524,
+              "taken_from_portfolio": 206557.72435817588,
+              "return_after_fees": 0.08812590666097059,
+              "withdrawal_rate": 0.05320864876163487
             },
             {
               "age": 86,
@@ -2386,7 +3331,11 @@
               "taxes": 37270.18050696687,
               "guaranteed_income": 73435.9443737654,
               "shortfall": 0.0,
-              "wealth_end": 4334704.5727720745
+              "wealth_end": 4334704.5727720745,
+              "growth": 357161.0555242719,
+              "taken_from_portfolio": 225082.69079535082,
+              "return_after_fees": 0.0870154888544636,
+              "withdrawal_rate": 0.05483711079161744
             },
             {
               "age": 87,
@@ -2395,7 +3344,11 @@
               "taxes": 43621.252224296404,
               "guaranteed_income": 74904.66326124071,
               "shortfall": 0.0,
-              "wealth_end": 4571563.85305424
+              "wealth_end": 4571563.85305424,
+              "growth": 372030.67649242375,
+              "taken_from_portfolio": 245168.82003005128,
+              "return_after_fees": 0.08582607424489543,
+              "withdrawal_rate": 0.056559522319017945
             },
             {
               "age": 88,
@@ -2404,7 +3357,11 @@
               "taxes": 50372.1340648568,
               "guaranteed_income": 76402.75652646551,
               "shortfall": 0.0,
-              "wealth_end": 4814354.657143767
+              "wealth_end": 4814354.657143767,
+              "growth": 386544.08502006344,
+              "taken_from_portfolio": 264977.0290457336,
+              "return_after_fees": 0.08455401640333977,
+              "withdrawal_rate": 0.057962009842365804
             },
             {
               "age": 89,
@@ -2413,7 +3370,11 @@
               "taxes": 58368.41624543004,
               "guaranteed_income": 77930.81165699483,
               "shortfall": 0.0,
-              "wealth_end": 5061370.729293051
+              "wealth_end": 5061370.729293051,
+              "growth": 400633.25819770806,
+              "taken_from_portfolio": 288362.58701459225,
+              "return_after_fees": 0.0832163990252005,
+              "withdrawal_rate": 0.059896415522006925
             }
           ],
           "first_shortfall_age": null
@@ -2427,7 +3388,86 @@
             "tax_distribution_tax": 0.0,
             "tax_early_withdrawal_penalty": 0.0,
             "tax_total": 76713.6152104204,
-            "total": 78713.6152104204
+            "total": 78713.6152104204,
+            "items": [
+              {
+                "step": "sell",
+                "holding": "h1",
+                "name": "S&P 500 mutual fund",
+                "account": "TAXABLE",
+                "amount": 50000.0,
+                "charge": 500.0,
+                "gain": 40000.0,
+                "tax": 9719.999999999996,
+                "total": 10219.999999999996
+              },
+              {
+                "step": "sell",
+                "holding": "h2",
+                "name": "Vanguard fixed annuity",
+                "account": "CONTRACT",
+                "amount": 100000.0,
+                "charge": 1500.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 1500.0
+              },
+              {
+                "step": "sell",
+                "holding": "h3",
+                "name": "Traditional IRA (index ETF)",
+                "account": "TRAD_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "buy",
+                "holding": "p1",
+                "name": "Nasdaq-oriented mutual fund",
+                "account": "TAXABLE",
+                "amount": 49500.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "buy",
+                "holding": "p2",
+                "name": "Fidelity fixed annuity",
+                "account": "CONTRACT",
+                "amount": 98500.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              },
+              {
+                "step": "roth_conversion",
+                "holding": "p3",
+                "name": "",
+                "account": "TRAD_IRA -> ROTH_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 200000.0,
+                "tax": 66993.6152104204,
+                "total": 66993.6152104204
+              },
+              {
+                "step": "buy",
+                "holding": "p3",
+                "name": "Roth IRA (index ETF)",
+                "account": "ROTH_IRA",
+                "amount": 200000.0,
+                "charge": 0.0,
+                "gain": 0.0,
+                "tax": 0.0,
+                "total": 0.0
+              }
+            ]
           },
           "notes": [
             "TAXABLE: sale proceeds after costs cover 99.0% of the proposed purchases; each purchase is scaled down",
@@ -2523,7 +3563,11 @@
               "taxes": 80785.97479284558,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 669289.7844988683
+              "wealth_end": 669289.7844988683,
+              "growth": 52075.75,
+              "taken_from_portfolio": 80785.96550113172,
+              "return_after_fees": 0.07460709169054441,
+              "withdrawal_rate": 0.11573920558901393
             },
             {
               "age": 51,
@@ -2532,7 +3576,11 @@
               "taxes": 2988.211309536804,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 717015.9434457768
+              "wealth_end": 717015.9434457768,
+              "growth": 50714.365264397,
+              "taken_from_portfolio": 2988.2063174884534,
+              "return_after_fees": 0.07577340404555771,
+              "withdrawal_rate": 0.004464742159072213
             },
             {
               "age": 52,
@@ -2541,7 +3589,11 @@
               "taxes": 3267.0357574620903,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 768402.3654029936
+              "wealth_end": 768402.3654029936,
+              "growth": 54653.45651560312,
+              "taken_from_portfolio": 3267.034558386309,
+              "return_after_fees": 0.07622348849448729,
+              "withdrawal_rate": 0.004556432235921924
             },
             {
               "age": 53,
@@ -2550,7 +3602,11 @@
               "taxes": 3567.3684763188176,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 823744.9563182137
+              "wealth_end": 823744.9563182137,
+              "growth": 58909.954973422806,
+              "taken_from_portfolio": 3567.3640582027147,
+              "return_after_fees": 0.07666550446201073,
+              "withdrawal_rate": 0.004642572978457435
             },
             {
               "age": 54,
@@ -2559,7 +3615,11 @@
               "taxes": 3890.655557356942,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 883364.6604763826
+              "wealth_end": 883364.6604763826,
+              "growth": 63510.35876796453,
+              "taken_from_portfolio": 3890.65460979566,
+              "return_after_fees": 0.07709954189198143,
+              "withdrawal_rate": 0.004723130114429126
             },
             {
               "age": 55,
@@ -2568,7 +3628,11 @@
               "taxes": 4238.446622089061,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 947609.6789190881
+              "wealth_end": 947609.6789190881,
+              "growth": 68483.46267364058,
+              "taken_from_portfolio": 4238.444230935071,
+              "return_after_fees": 0.07752569888488485,
+              "withdrawal_rate": 0.004798068589985651
             },
             {
               "age": 56,
@@ -2577,7 +3641,11 @@
               "taxes": 4808.341820423859,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1016661.9060910314
+              "wealth_end": 1016661.9060910314,
+              "growth": 73860.56552581186,
+              "taken_from_portfolio": 4808.338353868574,
+              "return_after_fees": 0.0779440809533125,
+              "withdrawal_rate": 0.00507417606725304
             },
             {
               "age": 57,
@@ -2586,7 +3654,11 @@
               "taxes": 5464.352122364486,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1090834.9055507435
+              "wealth_end": 1090834.9055507435,
+              "growth": 79637.34512469382,
+              "taken_from_portfolio": 5464.345664981753,
+              "return_after_fees": 0.0783321816698059,
+              "withdrawal_rate": 0.005374791395491195
             },
             {
               "age": 58,
@@ -2595,7 +3667,11 @@
               "taxes": 5918.24570417609,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1170748.4876120966
+              "wealth_end": 1170748.4876120966,
+              "growth": 85831.81912116893,
+              "taken_from_portfolio": 5918.237059815787,
+              "return_after_fees": 0.07868451833032786,
+              "withdrawal_rate": 0.005425419584302514
             },
             {
               "age": 59,
@@ -2604,7 +3680,11 @@
               "taxes": 6405.993896706077,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1256864.1171037098
+              "wealth_end": 1256864.1171037098,
+              "growth": 92521.6211742959,
+              "taken_from_portfolio": 6405.991682682652,
+              "return_after_fees": 0.07902775203494522,
+              "withdrawal_rate": 0.005471706135404503
             },
             {
               "age": 60,
@@ -2613,7 +3693,11 @@
               "taxes": 1473.3816569720937,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1257618.481428157
+              "wealth_end": 1257618.481428157,
+              "growth": 99747.29925806844,
+              "taken_from_portfolio": 98992.9349336212,
+              "return_after_fees": 0.07936203914224549,
+              "withdrawal_rate": 0.07876184353304505
             },
             {
               "age": 61,
@@ -2622,7 +3706,11 @@
               "taxes": 645.7382974310383,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1258295.2410665336
+              "wealth_end": 1258295.2410665336,
+              "growth": 100792.44232248235,
+              "taken_from_portfolio": 100115.68268410582,
+              "return_after_fees": 0.08014548435072456,
+              "withdrawal_rate": 0.0796073564141758
             },
             {
               "age": 62,
@@ -2631,7 +3719,11 @@
               "taxes": 612.0513052144222,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1258346.2567049596
+              "wealth_end": 1258346.2567049596,
+              "growth": 102122.41020862595,
+              "taken_from_portfolio": 102071.3945702,
+              "return_after_fees": 0.0811593391405238,
+              "withdrawal_rate": 0.0811187956839796
             },
             {
               "age": 63,
@@ -2640,7 +3732,11 @@
               "taxes": 590.7903871644173,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1257551.0129215594
+              "wealth_end": 1257551.0129215594,
+              "growth": 103284.0767170873,
+              "taken_from_portfolio": 104079.32050048746,
+              "return_after_fees": 0.08207921799484798,
+              "withdrawal_rate": 0.08271119331893925
             },
             {
               "age": 64,
@@ -2649,7 +3745,11 @@
               "taxes": 564.1969575315188,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1255936.9307970984
+              "wealth_end": 1255936.9307970984,
+              "growth": 104508.4155449036,
+              "taken_from_portfolio": 106122.49766936456,
+              "return_after_fees": 0.08310471262880084,
+              "withdrawal_rate": 0.08438822487432883
             },
             {
               "age": 65,
@@ -2658,7 +3758,11 @@
               "taxes": 531.9224780235716,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1253545.7720850082
+              "wealth_end": 1253545.7720850082,
+              "growth": 105810.2304998415,
+              "taken_from_portfolio": 108201.38921193173,
+              "return_after_fees": 0.08424804455163805,
+              "withdrawal_rate": 0.08615192893743491
             },
             {
               "age": 66,
@@ -2667,7 +3771,11 @@
               "taxes": 493.5873373984716,
               "guaranteed_income": 0.0,
               "shortfall": 0.0,
-              "wealth_end": 1250435.9887618062
+              "wealth_end": 1250435.9887618062,
+              "growth": 107206.66009735968,
+              "taken_from_portfolio": 110316.44342056173,
+              "return_after_fees": 0.08552273278305911,
+              "withdrawal_rate": 0.08800352238999112
             },
             {
               "age": 67,
@@ -2676,7 +3784,11 @@
               "taxes": 155.08789424939715,
               "guaranteed_income": 50408.69109092729,
               "shortfall": 0.0,
-              "wealth_end": 1297387.7586919535
+              "wealth_end": 1297387.7586919535,
+              "growth": 108717.47724353406,
+              "taken_from_portfolio": 61765.70731338672,
+              "return_after_fees": 0.08694365662906677,
+              "withdrawal_rate": 0.04939533720118511
             },
             {
               "age": 68,
@@ -2685,7 +3797,11 @@
               "taxes": 185.8339551387384,
               "guaranteed_income": 51416.86491274584,
               "shortfall": 0.0,
-              "wealth_end": 1348527.1924812137
+              "wealth_end": 1348527.1924812137,
+              "growth": 114168.10245377943,
+              "taken_from_portfolio": 63028.66866451921,
+              "return_after_fees": 0.08799844278543639,
+              "withdrawal_rate": 0.048581211162394264
             },
             {
               "age": 69,
@@ -2694,7 +3810,11 @@
               "taxes": 7847.840628231348,
               "guaranteed_income": 52445.20221100076,
               "shortfall": 0.0,
-              "wealth_end": 1397048.86855042
+              "wealth_end": 1397048.86855042,
+              "growth": 120469.20117415185,
+              "taken_from_portfolio": 71947.52510494553,
+              "return_after_fees": 0.08933390579428757,
+              "withdrawal_rate": 0.05335266912383587
             },
             {
               "age": 70,
@@ -2703,7 +3823,11 @@
               "taxes": 137.15311149681585,
               "guaranteed_income": 53494.10625522077,
               "shortfall": 0.0,
-              "wealth_end": 1461064.1156490652
+              "wealth_end": 1461064.1156490652,
+              "growth": 129534.08563318965,
+              "taken_from_portfolio": 65518.838534544455,
+              "return_after_fees": 0.09271979567013601,
+              "withdrawal_rate": 0.0468980291308828
             },
             {
               "age": 71,
@@ -2712,7 +3836,11 @@
               "taxes": 0.0,
               "guaranteed_income": 54563.98838032519,
               "shortfall": 0.0,
-              "wealth_end": 1534208.8784279502
+              "wealth_end": 1534208.8784279502,
+              "growth": 139834.08191039343,
+              "taken_from_portfolio": 66689.31913150847,
+              "return_after_fees": 0.09570701272631922,
+              "withdrawal_rate": 0.045644348127653736
             },
             {
               "age": 72,
@@ -2721,7 +3849,11 @@
               "taxes": 0.0,
               "guaranteed_income": 55655.268147931696,
               "shortfall": 0.0,
-              "wealth_end": 1616077.980336222
+              "wealth_end": 1616077.980336222,
+              "growth": 149892.2074224106,
+              "taken_from_portfolio": 68023.1055141387,
+              "return_after_fees": 0.09769999999999991,
+              "withdrawal_rate": 0.04433757780351238
             },
             {
               "age": 73,
@@ -2730,7 +3862,11 @@
               "taxes": 0.0,
               "guaranteed_income": 56768.373510890335,
               "shortfall": 0.0,
-              "wealth_end": 1704585.2313906492
+              "wealth_end": 1704585.2313906492,
+              "growth": 157890.81867884868,
+              "taken_from_portfolio": 69383.56762442156,
+              "return_after_fees": 0.09769999999999987,
+              "withdrawal_rate": 0.04293330425180747
             },
             {
               "age": 74,
@@ -2739,7 +3875,11 @@
               "taxes": 0.0,
               "guaranteed_income": 57903.74098110814,
               "shortfall": 0.0,
-              "wealth_end": 1800351.9695206054
+              "wealth_end": 1800351.9695206054,
+              "growth": 166537.9771068662,
+              "taken_from_portfolio": 70771.23897691001,
+              "return_after_fees": 0.09769999999999986,
+              "withdrawal_rate": 0.04151815800913212
             },
             {
               "age": 75,
@@ -2748,7 +3888,11 @@
               "taxes": 0.0,
               "guaranteed_income": 59061.81580073031,
               "shortfall": 0.0,
-              "wealth_end": 1904059.6931863204
+              "wealth_end": 1904059.6931863204,
+              "growth": 175894.38742216304,
+              "taken_from_portfolio": 72186.66375644808,
+              "return_after_fees": 0.09769999999999994,
+              "withdrawal_rate": 0.04009586179732945
             },
             {
               "age": 76,
@@ -2757,7 +3901,11 @@
               "taxes": 0.0,
               "guaranteed_income": 60243.052116744904,
               "shortfall": 0.0,
-              "wealth_end": 2016455.9281790466
+              "wealth_end": 2016455.9281790466,
+              "growth": 186026.6320243033,
+              "taken_from_portfolio": 73630.39703157707,
+              "return_after_fees": 0.0976999999999999,
+              "withdrawal_rate": 0.03867021464456368
             },
             {
               "age": 77,
@@ -2766,7 +3914,11 @@
               "taxes": 0.0,
               "guaranteed_income": 61447.913159079806,
               "shortfall": 0.0,
-              "wealth_end": 2138360.6673899307
+              "wealth_end": 2138360.6673899307,
+              "growth": 197007.74418309284,
+              "taken_from_portfolio": 75103.00497220876,
+              "return_after_fees": 0.0977,
+              "withdrawal_rate": 0.037245051539524725
             },
             {
               "age": 78,
@@ -2775,7 +3927,11 @@
               "taxes": 0.0,
               "guaranteed_income": 62676.87142226141,
               "shortfall": 0.0,
-              "wealth_end": 2270673.439522274
+              "wealth_end": 2270673.439522274,
+              "growth": 208917.8372039958,
+              "taken_from_portfolio": 76605.06507165264,
+              "return_after_fees": 0.0976999999999998,
+              "withdrawal_rate": 0.03582420226853326
             },
             {
               "age": 79,
@@ -2784,7 +3940,11 @@
               "taxes": 0.0,
               "guaranteed_income": 63930.40885070663,
               "shortfall": 0.0,
-              "wealth_end": 2414381.068190514
+              "wealth_end": 2414381.068190514,
+              "growth": 221844.79504132597,
+              "taken_from_portfolio": 78137.1663730857,
+              "return_after_fees": 0.09769999999999991,
+              "withdrawal_rate": 0.03441145037109561
             },
             {
               "age": 80,
@@ -2793,7 +3953,11 @@
               "taxes": 0.0,
               "guaranteed_income": 65209.01702772077,
               "shortfall": 0.0,
-              "wealth_end": 2570566.1888521793
+              "wealth_end": 2570566.1888521793,
+              "growth": 235885.03036221303,
+              "taken_from_portfolio": 79699.90970054781,
+              "return_after_fees": 0.09769999999999991,
+              "withdrawal_rate": 0.03301049314484554
             },
             {
               "age": 81,
@@ -2802,7 +3966,11 @@
               "taxes": 0.0,
               "guaranteed_income": 66513.19736827518,
               "shortfall": 0.0,
-              "wealth_end": 2740416.5976084783
+              "wealth_end": 2740416.5976084783,
+              "growth": 251144.31665085768,
+              "taken_from_portfolio": 81293.90789455874,
+              "return_after_fees": 0.09769999999999991,
+              "withdrawal_rate": 0.031624903590153595
             },
             {
               "age": 82,
@@ -2811,7 +3979,11 @@
               "taxes": 0.0,
               "guaranteed_income": 67843.46131564068,
               "shortfall": 0.0,
-              "wealth_end": 2925235.5131423767
+              "wealth_end": 2925235.5131423767,
+              "growth": 267738.701586348,
+              "taken_from_portfolio": 82919.7860524496,
+              "return_after_fees": 0.09769999999999988,
+              "withdrawal_rate": 0.03025809511036114
             },
             {
               "age": 83,
@@ -2820,7 +3992,11 @@
               "taxes": 0.0,
               "guaranteed_income": 69200.3305419535,
               "shortfall": 0.0,
-              "wealth_end": 3126452.841002888
+              "wealth_end": 3126452.841002888,
+              "growth": 285795.50963401,
+              "taken_from_portfolio": 84578.18177349865,
+              "return_after_fees": 0.09769999999999994,
+              "withdrawal_rate": 0.028913289679928098
             },
             {
               "age": 84,
@@ -2829,7 +4005,11 @@
               "taxes": 0.0,
               "guaranteed_income": 70584.33715279258,
               "shortfall": 0.0,
-              "wealth_end": 3345637.5381599013
+              "wealth_end": 3345637.5381599013,
+              "growth": 305454.44256598176,
+              "taken_from_portfolio": 86269.74540896853,
+              "return_after_fees": 0.09769999999999987,
+              "withdrawal_rate": 0.027593490065660274
             },
             {
               "age": 85,
@@ -2838,7 +4018,11 @@
               "taxes": 0.0,
               "guaranteed_income": 71996.02389584844,
               "shortfall": 0.0,
-              "wealth_end": 3584511.1853209753
+              "wealth_end": 3584511.1853209753,
+              "growth": 326868.78747822205,
+              "taken_from_portfolio": 87995.14031714806,
+              "return_after_fees": 0.09769999999999991,
+              "withdrawal_rate": 0.026301456542583312
             },
             {
               "age": 86,
@@ -2847,7 +4031,11 @@
               "taxes": 0.0,
               "guaranteed_income": 73435.9443737654,
               "shortfall": 0.0,
-              "wealth_end": 3844962.885003343
+              "wealth_end": 3844962.885003343,
+              "growth": 350206.7428058591,
+              "taken_from_portfolio": 89755.04312349111,
+              "return_after_fees": 0.09769999999999994,
+              "withdrawal_rate": 0.025039688393510756
             },
             {
               "age": 87,
@@ -2856,7 +4044,11 @@
               "taxes": 0.0,
               "guaranteed_income": 74904.66326124071,
               "shortfall": 0.0,
-              "wealth_end": 4129065.614882208
+              "wealth_end": 4129065.614882208,
+              "growth": 375652.8738648258,
+              "taken_from_portfolio": 91550.1439859611,
+              "return_after_fees": 0.09769999999999979,
+              "withdrawal_rate": 0.02381041032750606
             },
             {
               "age": 88,
@@ -2865,7 +4057,11 @@
               "taxes": 0.0,
               "guaranteed_income": 76402.75652646551,
               "shortfall": 0.0,
-              "wealth_end": 4439094.178590519
+              "wealth_end": 4439094.178590519,
+              "growth": 403409.7105739913,
+              "taken_from_portfolio": 93381.14686567988,
+              "return_after_fees": 0.0976999999999999,
+              "withdrawal_rate": 0.022615563804341196
             },
             {
               "age": 89,
@@ -2874,7 +4070,11 @@
               "taxes": 0.0,
               "guaranteed_income": 77930.81165699483,
               "shortfall": 0.0,
-              "wealth_end": 4777544.910035819
+              "wealth_end": 4777544.910035819,
+              "growth": 433699.50124829356,
+              "taken_from_portfolio": 95248.7698029941,
+              "return_after_fees": 0.09769999999999995,
+              "withdrawal_rate": 0.021456803115908897
             }
           ],
           "first_shortfall_age": null

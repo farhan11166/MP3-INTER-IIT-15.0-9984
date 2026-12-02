@@ -13,16 +13,23 @@ def recommend_intake(payload: dict) -> dict:
     Optional: payload["recommend"] = {seed, draws_screen, draws_final}; payload["options"] is passed on to the backtest.
 
     Adds to the result:
-      winner_option  the winning portfolio as an intake-form proposed option (paste it into proposed_options)
-      backtest       the history backtest (/api/analyze) of that option against the current portfolio, or
-                     {"unavailable": reason} when history for it cannot be built"""
+      winner_option     the winning portfolio as an intake-form proposed option (paste it into proposed_options)
+      suggested_option  when the advisor gave no proposal: the winner, or else the best generated candidate, as a
+                        proposed option the page can compare and load into the form (None when nothing was found);
+                        suggested_is_recommended says whether it is the winner or only the best thing tried
+      backtest          the history backtest (/api/analyze) of the winner against the current portfolio, or
+                        {"unavailable": reason} when history for it cannot be built"""
     from server import compare_intake as intake, service
     client, current, advisor = intake.convert(payload)
     settings = payload.get("recommend") or {}
     scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
     kwargs = {k: int(settings[k]) for k in ("seed", "draws_screen", "draws_final") if k in settings}
+    # the same real-history paths as the comparison; generated moves only buy equity and bond index funds
+    kwargs["sampler"] = service.history_model(current, list(advisor.values()) + [[{"asset_type": "ETF"}, {"asset_type": "BOND_FUND"}]],
+                                              [scenario]).sampler(scenario)
     out = recommend(client, current, advisor, scenario, **kwargs)
     moves = out.pop("_winner_moves", [])
+    candidate_moves = out.pop("_candidate_moves", {})
     option = None
     if out["winner"]:
         if out["winner_is_advisor_option"]:
@@ -30,6 +37,14 @@ def recommend_intake(payload: dict) -> dict:
         else:
             option = option_from_moves(payload, moves, f"{NAME}: {out['winner']}")
     out["winner_option"] = option
+    out["suggested_option"], out["suggested_is_recommended"] = None, bool(option)
+    if not payload.get("proposed_options"):
+        if option is not None:
+            out["suggested_option"] = option
+        else:   # the best thing tried, so the advisor has something concrete to compare and edit
+            best = next((c for c in out["candidates"] if c["name"] in candidate_moves), None)
+            if best is not None:
+                out["suggested_option"] = option_from_moves(payload, candidate_moves[best["name"]], f"Suggested (not recommended): {best['name']}")
     out["backtest"] = None
     if option is not None:
         body = {k: v for k, v in payload.items() if k not in ("recommend", "proposed_options", "compare")}

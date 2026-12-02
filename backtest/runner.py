@@ -139,11 +139,26 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
                   None if _optional_number(row, "planning_age") is None else int(_number(row, "planning_age")))
 
 
+def wrapper_code(text: str | None, default: str = TAXABLE) -> str:
+    """The backtest's account code for what a file or the page sends: TAXABLE / TAXABLE_BROKERAGE / blank -> TAXABLE
+    (the engine's taxable constant), anything Roth -> ROTH_IRA, any other IRA or workplace plan -> TRAD_IRA."""
+    code = str(text or "").strip().upper().replace(" ", "_").replace("-", "_")
+    if not code:
+        return default
+    if code in ("TAXABLE", "TAXABLE_BROKERAGE", "BROKERAGE"):
+        return TAXABLE
+    if "ROTH" in code:
+        return "ROTH_IRA"
+    if any(k in code for k in ("IRA", "401", "403", "457", "SEP", "SIMPLE", "PRE_TAX")) or code == "QUALIFIED":
+        return "TRAD_IRA"
+    return code
+
+
 def _annuity_wrapper(row: Record, asset_class: str, base: Holding) -> str:
     """A qualified annuity sits in an IRA; a non-qualified one keeps the holding's own account."""
     if asset_class in ANNUITY_REQUIRED and _text(row, "annuity_wrapper").lower() == "qualified":
-        return "TRADITIONAL_IRA"
-    return _text(row, "account_tax_wrapper", base.wrapper).upper()
+        return "TRAD_IRA"
+    return wrapper_code(_text(row, "account_tax_wrapper", base.wrapper))
 
 
 def _holding(row: Record, value: float, *, default: Holding | None = None) -> Holding:
@@ -265,10 +280,10 @@ def _load_csv(path: Path) -> list[Client]:
         sleeves = []
         for index, row in enumerate(rows, 1):
             value = _number(row, "current_market_value")
-            wrapper = _text(row, "account_tax_wrapper", TAXABLE)
+            wrapper = wrapper_code(_text(row, "account_tax_wrapper", TAXABLE))
             old = _csv_holding(row, "ci", value, wrapper)
             new = _csv_holding(row, "pi", _number(row, "proposed_value", value),
-                               _text(row, "pi_target_wrapper", wrapper))
+                               wrapper_code(_text(row, "pi_target_wrapper", wrapper)))
             sleeves.append(_sleeve(_text(row, "sleeve_id", f"sleeve_{index}"), old, new, row))
         clients.append(_client(rows[0], [Proposal("pi1", "Proposed portfolio", sleeves)]))
     return clients

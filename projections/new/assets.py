@@ -59,6 +59,10 @@ HOLDING_DEFAULTS = {
     "term_years": 0,  # term life: years of cover left
     "keep": None,  # PI only: id of the CI holding kept
     "funded_from": None,  # PI only: pool that pays for a new purchase (POOLS)
+    # PI only, on a kept TRAD_IRA holding: {"years": N, "bracket": 0.22 or None}. Each year for N years, money is
+    # moved to a Roth twin of the holding: up to the top of that federal bracket (after the year's other income),
+    # or with bracket None, the whole holding in equal parts. The tax is ordinary income that year.
+    "roth_conversion": None,
 }
 WITHDRAWAL_ORDER = {"TAXABLE": 0, "CONTRACT": 1, "TRAD_IRA": 2, "ROTH_IRA": 3}
 TAXABLE_ORDER = {"CASH": 0, "CD": 1, "BOND": 2, "EQUITY": 3, "OTHER": 4, "GOLD": 4, "CRYPTO": 4, "REAL_ESTATE": 5}
@@ -98,7 +102,23 @@ def normalise(raw: dict, *, proposed: bool = False) -> dict:
             raise ValueError(f"{spec['id']}: funded_from must be one of {POOLS}")
     if spec["asset_type"] == "TERM_LIFE":
         spec["value"] = 0.0
+    if spec["roth_conversion"] is not None:
+        spec["roth_conversion"] = check_conversion(spec["id"], spec["roth_conversion"], spec["account"])
     return spec
+
+
+def check_conversion(hid: str, plan, account: str) -> dict:
+    if account != "TRAD_IRA":
+        raise ValueError(f"{hid}: roth_conversion is only for a traditional IRA holding")
+    if not isinstance(plan, dict) or set(plan) - {"years", "bracket"}:
+        raise ValueError(f"{hid}: roth_conversion must be {{'years': N, 'bracket': rate or null}}")
+    years = plan.get("years")
+    if not isinstance(years, int) or isinstance(years, bool) or not 1 <= years <= 60:
+        raise ValueError(f"{hid}: roth_conversion years must be a whole number from 1 to 60")
+    bracket = plan.get("bracket")
+    if bracket is not None and not (isinstance(bracket, (int, float)) and 0 < bracket < 1):
+        raise ValueError(f"{hid}: roth_conversion bracket must be a federal rate such as 0.22, or null")
+    return {"years": years, "bracket": None if bracket is None else float(bracket)}
 
 def pool_of(spec: dict) -> str:
     if spec["account"] in ("TRAD_IRA", "ROTH_IRA"):
@@ -146,6 +166,10 @@ def scenario_rate(spec: dict, scenario: dict, year: int = 0) -> float:
     cls = ASSET_TYPES[spec["asset_type"]]
     if spec["id"] in rates:
         return float(rates[spec["id"]])
+    if spec["asset_type"] in ("STOCK", "CRYPTO") and spec["name"]:  # its own price history (server/history_mc.py)
+        own = f"{spec['asset_type']}:{str(spec['name']).strip().upper()}"
+        if own in rates:
+            return float(rates[own]) + spec["return_adjustment"]
     if spec["asset_type"] in rates:
         return float(rates[spec["asset_type"]]) + spec["return_adjustment"]
     if cls in rates and cls not in CONTRACT_RATE_CLASSES and rates[cls] is not None:
