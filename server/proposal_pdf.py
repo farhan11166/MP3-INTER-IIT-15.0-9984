@@ -135,7 +135,7 @@ class Proposal:
         self.base = next((s for s in self.scenarios if s.get("name") == "Base"), next(iter(self.scenarios), {}))
         self.base_name = self.base.get("name") or "Base"
         self.strategies = self.base.get("strategies") or {}
-        self.charges = self.strategies.get("PI", {}).get("day1_charges") or {}
+        self.charges = self.strategies.get("PI", {}).get("day1_charges") or self.series.get("commodity_day1_charges") or {}
         self.mc = self.compare.get("scenarios") or {}
         self.other = self.compare.get("other") or {}
         self.other_cases = {case["name"]: case for case in self.other.get("scenarios") or [] if case.get("strategy")}
@@ -771,9 +771,10 @@ class Proposal:
             y += row_heights[key]
         y = top + 43 + body
         self.rule(x + 10, y, x + width - 10, color=INK, dash=(2, 1.5))
-        self.text("Paid on day one", x + 9.5, y + 11, 8, BOLD)
+        self.text("Known day-one costs" if item.get("unpriced_costs") else "Paid on day one", x + 9.5, y + 11, 8, BOLD)
         self.text(money(charges.get("total")), x + width - 9.5, y + 11, 8.25, BOLD, align="right")
-        self.paragraph("Taken from the portfolio at the start of the model.", x + 9.5, y + 21, width - 19,
+        self.paragraph("Some costs still need review." if item.get("unpriced_costs")
+                       else "Taken from the portfolio at the start of the model.", x + 9.5, y + 21, width - 19,
                        6.4, color=MUTED, leading=8.35)
         return height
 

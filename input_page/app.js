@@ -72,6 +72,10 @@ const COMMODITY_TAX_NOTE = 'The after-tax comparison requires an investable prod
 const selectChoices = {
   assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
   commodity: [['', 'Select commodity'], ...COMMODITIES],
+  commoditytax: [['', 'Select if known'], ['collectibles', 'Precious metal treated as a collectible'],
+    ['standard_capital', 'Standard capital gain on shares or notes'], ['section_1256', 'Direct contract subject to Section 1256']],
+  commodityaccount: [['', 'Taxable brokerage (default)'], ['TAXABLE_BROKERAGE', 'Taxable brokerage'],
+    ['TRAD_IRA', 'Traditional IRA'], ['ROTH_IRA', 'Roth IRA']],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
@@ -92,21 +96,27 @@ const selectChoices = {
 // Cost basis (and a stock's purchase date, for short or long term) price the tax on a sale. Current holdings only.
 const FUND_FIELDS = ['expense_ratio', 'exit_surrender_pct', 'cost_basis', 'purchase_date'];
 const STOCK_FIELDS = ['cost_basis', 'purchase_date'];
-const HOLDING_ONLY_TERMS = new Set(['cost_basis', 'purchase_date']);
+const COMMODITY_SALE_TERMS = ['commodity_tax_treatment', 'account_tax_wrapper', 'commodity_exit_fee'];
+const HOLDING_ONLY_TERMS = new Set(['cost_basis', 'purchase_date', ...COMMODITY_SALE_TERMS]);
 const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_status', 'annuity_term_years', 'surrender_schedule',
   'free_withdrawal_pct', 'payout_rate', 'payout_amount', 'payout_frequency', 'payout_start_date'];
 const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON];
 const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON];
 // A REIT takes the fund terms: a REIT fund has an expense ratio and maybe a CDSC; for a listed REIT leave them blank.
 // A coin is taxed like a stock on a sale (short or long term), so it takes the stock's cost basis and purchase date.
-const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
+const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS,
+  COMMODITY: [...STOCK_FIELDS, 'commodity_product', ...COMMODITY_SALE_TERMS] };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
-const OPTIONAL_TERMS = new Set(['payout_amount', 'cost_basis', 'purchase_date']); // payout: the rate OR the amount is required
+const OPTIONAL_TERMS = new Set(['payout_amount', ...HOLDING_ONLY_TERMS, 'commodity_product']);
 const contractFields = [
   ['expense_ratio', 'Expense ratio (% a year)', 'percent', false, 'any'],
   ['exit_surrender_pct', 'CDSC: one-time charge when sold (%)', 'percent', false, 'any'],
   ['cost_basis', 'Cost basis ($ paid; needed to tax a sale)', 'money', false, 'any'],
   ['purchase_date', 'Purchase date (short or long term)', 'date'],
+  ['commodity_product', 'Product name or ticker', 'text'],
+  ['commodity_tax_treatment', 'Tax treatment on sale', 'commoditytax'],
+  ['account_tax_wrapper', 'Account type', 'commodityaccount'],
+  ['commodity_exit_fee', 'Product sale fee (% of proceeds)', 'percent', false, 'any'],
   ['annuity_index', 'Index benchmark', 'annuityindex'],
   ['fixed_rate', 'Guaranteed rate of compounding (% a year)', 'percent', false, 'any'],
   ['cap_rate', 'Cap: most it credits in a year (%)', 'percent', false, 'any'],
@@ -258,7 +268,13 @@ function annuityImport(asset, entry, notes) {
     surrender_schedule: take('surrender_schedule', 'text'), free_withdrawal_pct: take('free_withdrawal_pct', 'percent'),
     payout_rate: take('payout_rate', 'percent'), payout_amount: take('payout_amount', 'text'),
     payout_frequency: choice('payout_frequency', 'payoutfrequency'),
-    cost_basis: take('cost_basis', 'money'), purchase_date: take('purchase_date', 'text')
+    cost_basis: take('cost_basis', 'money'), purchase_date: take('purchase_date', 'text'),
+    commodity_product: take('commodity_product', 'text'),
+    commodity_tax_treatment: choice('commodity_tax_treatment', 'commoditytax'),
+    account_tax_wrapper: choice('account_tax_wrapper', 'commodityaccount',
+      value => value === 'traditional_ira' ? 'trad_ira' : value).toUpperCase(),
+    commodity_exit_fee: importedValue('percent',
+      asset === 'COMMODITY' ? entry.commodity_exit_fee ?? entry.exit_surrender_pct : null, notes)
   };
 }
 
@@ -400,10 +416,12 @@ function proposalDocument(run, index) {
       const optionName = names[position];
       const blocks = comparison?.plain?.[optionName]?.scenarios || [];
       const base = blocks.find(block => block.name === 'Base') || blocks[0];
+      const history = analysis.series?.find(row => row.option_id === item.option_id);
       return {
         name: item.option_name,
         selected: position === index,
-        charges: base?.strategies?.PI?.day1_charges,
+        charges: base?.strategies?.PI?.day1_charges || history?.commodity_day1_charges,
+        unpriced_costs: history?.unpriced_costs?.PI,
         checkpoints: Object.fromEntries(Object.entries(base?.comparison || {}).map(([age, result]) =>
           [age, { difference_after_tax: result.difference_after_tax }])),
         outcomes: blocks.map(({ name: scenario, rates, comparison: checkpoints }) => ({
@@ -575,6 +593,20 @@ function renderStrategies(payload, analysis) {
     ? 'Strategy comparison (full backtest: ' + dates[0] + ' to ' + dates.at(-1) + ')'
     : 'Strategy comparison';
   block.append(title, table);
+  const commodityCosts = (analysis.series || []).filter(row => row.commodity_day1_charges);
+  if (commodityCosts.length) {
+    const costs = document.createElement('details');
+    costs.append(textBlock('summary', '', 'Estimated day-one costs by proposal'));
+    costs.append(makeTable(['Proposal', 'Gain tax', 'Sale and exit fees', 'Transaction costs', 'Total known costs'],
+      commodityCosts.map(row => {
+        const c = row.commodity_day1_charges;
+        const partial = row.unpriced_costs?.PI?.length;
+        return { cells: [row.option_name,
+          c.tax_capital_gains_tax == null ? 'Unpriced' : [money(c.tax_capital_gains_tax), partial ? 'Known portion' : null],
+          money(c.exit_and_surrender), money(c.purchase_fees), money(c.total)] };
+      })));
+    block.append(costs);
+  }
   const winner = rows.findIndex(row => row.recommendation_verdict === 'RECOMMENDED');
   const has = code => rows.some(row => row.recommendation_verdict === code);
   setText('resultsHeadline', rows.length === 1

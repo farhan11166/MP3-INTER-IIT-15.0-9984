@@ -27,6 +27,27 @@ def _taxes():
     return taxes
 
 
+def commodity_sale_tax(form: dict, gain: float, treatment: str, term: str | None) -> float:
+    """Incremental household tax from one commodity sale, using the shared tax engine."""
+    taxes = _taxes()
+    status = str(form.get("filing_status") or "").upper()
+    state = str(form.get("state_code") or form.get("state") or "").upper()
+    age = int(form.get("current_age") or 0)
+    retired = form.get("retirement_age") is not None and age >= int(form["retirement_age"])
+    income = form.get("other_retire_income") if retired else form.get("current_earned_income")
+    if status not in taxes.FED_BRACKETS or not state or not age or income is None or str(income).strip() == "":
+        raise ValueError("Enter filing status, state, current age and applicable annual income to price this sale.")
+    start = int(form.get("social_security_start_age") or 67)
+    benefit = float(form.get("social_security_income") or 0) if age >= start else 0.0
+    context = taxes.TaxContext(status, state, age, taxes.TAX_YEAR, 1.0)
+    baseline = taxes.Income(ordinary=float(income), social_security=benefit)
+    sale = taxes.commodity_sale_income(gain, treatment, term)
+    try:
+        return max(0.0, taxes.total_tax(baseline + sale, context) - taxes.total_tax(baseline, context))
+    except (ImportError, OSError, KeyError) as error:
+        raise ValueError("The shared federal or state tax tables could not be loaded.") from error
+
+
 def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0) -> dict:
     """{"gain": rate, "ordinary": rate, "note": text} for the client form (filing_status, state_code, incomes, ages).
 

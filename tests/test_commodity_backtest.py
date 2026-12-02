@@ -7,6 +7,7 @@ from backtest.contracts import AssetRequest
 from backtest.providers.benchmarks.commodity import DATA_FILE
 from backtest.registry import DATA_DIR, Registry
 from server.service import analyze, project, project_portfolios
+from server.tax_rates import _taxes
 
 
 def commodity_portfolio():
@@ -39,6 +40,50 @@ def test_commodity_holding_uses_selected_prices_and_shared_months():
         for window in [row, *row["windows"].values()]:
             assert window["ending_value"] == pytest.approx(10_000 * prices[code, window["end"]] / prices[code, window["start"]])
     assert set(shared["windows"]) == {"1yr", "3yr", "5yr", "10yr"}
+
+
+@pytest.mark.parametrize(("treatment", "term", "components"), [
+    ("collectibles", "long", {"collectibles": 3900}),
+    ("collectibles", "short", {"ordinary": 3900}),
+    ("standard_capital", "long", {"ltcg": 3900}),
+    ("section_1256", None, {"ltcg": 2340, "ordinary": 1560}),
+])
+def test_commodity_day_one_tax_uses_shared_household_rules(treatment, term, components):
+    payload = commodity_portfolio()
+    payload["client"].update(filing_status="SINGLE", state_code="CA", current_earned_income=230_000)
+    payload["current_holdings"][0].update(cost_basis=6_000, commodity_exit_fee=0.01,
+                                          commodity_tax_treatment=treatment, gain_term=term)
+    taxes = _taxes()
+    context = taxes.TaxContext("SINGLE", "CA", 50, taxes.TAX_YEAR, 1.0)
+    baseline = taxes.Income(ordinary=230_000)
+    expected = taxes.total_tax(baseline + taxes.Income(nii=3900, **components), context) - taxes.total_tax(baseline, context)
+    series = analyze(payload)["series"][0]
+    assert series["commodity_day1_charges"]["tax_capital_gains_tax"] == pytest.approx(expected)
+    assert series["commodity_day1_charges"]["exit_and_surrender"] == 100
+    assert series["values"]["PI"][0] == pytest.approx(round(15_000 - 100 - expected, 2))
+    assert not series["unpriced_costs"].get("PI")
+
+
+@pytest.mark.parametrize(("details", "missing"), [
+    ({}, "adjusted cost basis"),
+    ({"cost_basis": 6000}, "actual product's tax treatment"),
+    ({"cost_basis": 6000, "commodity_tax_treatment": "collectibles"}, "purchase date"),
+    ({"cost_basis": 6000, "commodity_tax_treatment": "section_1256"}, "filing status"),
+    ({"cost_basis": 10_000}, None),
+    ({"cost_basis": 9950, "commodity_exit_fee": .01}, None),
+    ({"account_tax_wrapper": "ROTH_IRA"}, None),
+])
+def test_commodity_sale_reports_only_inputs_needed_for_tax(details, missing):
+    payload = commodity_portfolio()
+    payload["current_holdings"][0].update(details)
+    series = analyze(payload)["series"][0]
+    tax = series["commodity_day1_charges"]["tax_capital_gains_tax"]
+    if missing:
+        assert tax is None
+        assert missing in series["unpriced_costs"]["PI"][0]
+    else:
+        assert tax == 0
+        assert not series["unpriced_costs"].get("PI")
 
 
 def test_commodity_reports_unknown_codes_and_preserves_other_asset_history():
