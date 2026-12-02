@@ -12,6 +12,7 @@
   POST /api/compare_intake  the intake form JSON -> verdict (Switch / Keep / Can't tell yet) per option, ranking, projections
   POST /api/score  {client, current_portfolio, proposed_options, scenario} -> 0-100 score per holding and portfolio (scoring/)
   POST /api/score_intake  the intake form JSON -> the same scores, Base scenario
+  POST /api/withdrawal_intake  the intake form JSON -> funding shortfalls and lower spending estimates
   POST /api/recommend_intake  the intake form JSON -> best portfolio (advisor's options vs generated moves, by score; recommend/)
   POST /api/stock_search  {q, limit, kind} -> stocks saved in data/stocks (kind "stock") or coins in data/crypto (kind "crypto")
        that match (ticker or name), for the page's dropdown
@@ -37,6 +38,7 @@ from . import service
 from scoring import api as scoring_api
 from recommend import api as recommend_api
 from . import stock_search
+from .withdrawal import estimate_intake
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "input_page"
 MAX_BODY = 1_000_000
@@ -48,6 +50,7 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/project_portfolios": service.project_portfolios, "/api/compare": service.compare,
           "/api/compare_intake": service.compare_intake,
           "/api/score": scoring_api.score, "/api/score_intake": scoring_api.score_intake,
+          "/api/withdrawal_intake": estimate_intake,
           "/api/recommend_intake": recommend_api.recommend_intake,
           "/api/stock_search": stock_search.search, "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,

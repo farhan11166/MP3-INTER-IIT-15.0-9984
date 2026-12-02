@@ -34,9 +34,9 @@ HARNESS = r"""
     out.textContent = JSON.stringify({ ...result, errors });
     document.body.append(out);
   };
-  const waitFor = (test, ms = 60000) => new Promise((resolve, reject) => {
+  const waitFor = (label, test, ms = 120000) => new Promise((resolve, reject) => {
     const start = Date.now();
-    const tick = () => test() ? resolve() : Date.now() - start > ms ? reject(new Error('timed out')) : setTimeout(tick, 50);
+    const tick = () => test() ? resolve() : Date.now() - start > ms ? reject(new Error('Timed out waiting for ' + label)) : setTimeout(tick, 50);
     tick();
   });
   const panelInfo = panel => ({
@@ -63,7 +63,7 @@ HARNESS = r"""
     renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun);
     const panel = document.querySelector('#resultsBody .switch-backtest');
     const loading = panel.textContent.includes('Replaying the switch');
-    await waitFor(() => document.querySelector('#resultsBody .switch-backtest h4'));
+    await waitFor('the switch backtest', () => document.querySelector('#resultsBody .switch-backtest h4'));
     return { loading, panel: document.querySelector('#resultsBody .switch-backtest') };
   }
   (async () => {
@@ -86,7 +86,11 @@ HARNESS = r"""
     applyDraft(draftFromGroup(groupsFromJson(sample)[0], { risk: false, untyped: 0 }));
     document.getElementById('cmpDraws').value = 20;
     await runAnalysis();
-    await waitFor(() => !generateProposalButton.disabled);
+    await waitFor('the proposal button', () => !generateProposalButton.disabled);
+    const budget = document.querySelector('.withdrawal-card');
+    budget.querySelector('button').click();
+    await waitFor('the spending results', () => !budget.querySelector('button').disabled);
+    result.withdrawal = budget.textContent;
     proposalOption.value = '1';
     const download = new Promise(resolve => {
       document.addEventListener('click', async event => {
@@ -168,7 +172,7 @@ def page_server(tmp_path, monkeypatch):
 
 def run_page(port, profile):
     out = subprocess.run([BROWSER, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                          f"--user-data-dir={profile}", "--virtual-time-budget=180000", "--dump-dom",
+                          f"--user-data-dir={profile}", "--virtual-time-budget=360000", "--dump-dom",
                           f"http://127.0.0.1:{port}/harness.html"],
                          capture_output=True, text=True, encoding="utf-8", timeout=300)
     marker = '<pre id="harness-result">'
@@ -184,6 +188,7 @@ def test_the_page_draws_the_switch_backtest_panel(page_server):
     assert result["errors"] == []
 
     assert result["download"] == {"filename": "client-proposal-P102.pdf", "type": "application/pdf", "header": "%PDF-"}
+    assert "Entered spending" in result["withdrawal"] and "Funds spending through 90" in result["withdrawal"]
     assert result["staleBlocked"]
 
     annuity = result["annuity"]

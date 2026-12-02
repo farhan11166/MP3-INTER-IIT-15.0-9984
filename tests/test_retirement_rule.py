@@ -78,6 +78,32 @@ def test_a_client_already_at_ninety_is_still_tested_for_the_current_year():
     assert ProjectionResult("t", 100, paths, inflation=0.0).retirement_funding(90, 90, 50)["probability_through_age_90"] == 1
 
 
+def test_spending_estimate_uses_the_age_90_boundary():
+    from server.withdrawal import estimate_intake
+
+    data = {
+        "client": {"current_age": 70, "retirement_age": 70, "annual_income_need": 5500,
+                   "inflation_assumption": 0.0, "eval_ages": [90, 92]},
+        "current_holdings": [{"holding_id": "h", "asset_class": "MONEY_MARKET",
+                              "current_market_value": 100000, "cost_basis": 100000}],
+        "proposed_options": [{"option_name": "Keep", "holdings": []}],
+        "compare": {"n_draws": 5, "scenarios": [{"name": "Base", "rates": {"CASH": 0.0}}]},
+    }
+    result = estimate_intake(data)
+    current, keep = result["portfolios"]
+    assert current["baseline"] == keep["baseline"] and current["suggested"] == keep["suggested"]
+    assert current["baseline"]["average_shortfall_age"] == 88
+    assert current["baseline"]["example_shortfall"]["shortfall"] == pytest.approx(4500)
+    assert current["baseline"]["example_shortfall"]["sensitivity"] == dict.fromkeys(
+        ("zero_inflation", "no_ongoing_fees", "smooth_equity"), 88)
+    assert current["baseline"]["median_initial_withdrawal_rate"] == pytest.approx(0.055)
+    assert current["suggested"]["annual_spending"] == 5000
+    assert current["suggested"]["probability"] == 1
+    for budget, expected in ((5000, 1), (5100, 0)):
+        trial = {**data, "client": {**data["client"], "annual_income_need": budget}}
+        assert estimate_intake(trial)["portfolios"][0]["baseline"]["probability"] == expected
+
+
 def test_the_copies_of_retirement_outcome_in_the_standalone_scripts_follow_the_same_rule():
     rng = np.random.default_rng(5)
     levels = np.cumprod(1 + rng.normal(0.01, 0.15, (200, 21)), axis=1)

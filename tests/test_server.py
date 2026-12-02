@@ -92,11 +92,13 @@ def test_proposal_receipts_continue_with_each_proposals_own_costs(monkeypatch):
     payload = {
         "client": INTAKE["client"], "current_holdings": INTAKE["current_holdings"],
         "option": {"option_name": alternatives[-1]["name"]}, "alternatives": alternatives,
+        "retirement_spending": {"scenario": "Base", "suggested": {"annual_spending": 12300, "probability": 0.95}},
         "comparison": {}, "historical": {},
     }
     pdf = proposal_pdf.build_proposal(payload)
     assert pdf.count(b"/Type /Page\n") == 6
     assert b"Day-one cost receipts" in pdf
+    assert b"$12,300/yr" in pdf
     for i in range(1, 6):
         assert f"(Proposal number {i})".encode() in pdf
         assert f"($1,00{i})".encode() in pdf

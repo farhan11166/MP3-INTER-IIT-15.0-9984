@@ -437,6 +437,9 @@ function proposalDocument(run, index) {
         [scenario, { draws: result.draws, settings: result.settings, current: result.CI.prob_money_lasts,
           ...comparison.verdicts[scenario][name] }]))
     } : { error: comparison?.error || 'No after-tax proposal comparison was returned.' },
+    retirement_spending: name && run.retirementSpending?.portfolios?.[index + 1]?.name === name
+      ? { scenario: run.retirementSpending.scenario,
+        suggested: run.retirementSpending.portfolios[index + 1].suggested } : undefined,
     switch_replay: {
       start: switchResult?.start, end: switchResult?.end, notes: switchResult?.notes,
       yearly: switchOption?.yearly, later_switch: switchOption?.later_switch,
@@ -928,7 +931,7 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
   const shown = run.portfolios.slice(0, colors.length);
   const liquidityByOption = new Map((analysis.series || []).map(row => [row.option_id, row.starting_liquidity]));
   const reserve = payload.client.min_liquidity_buffer;
-  panel.append(textBlock('h4', 'chart-title', 'Retirement funding and liquidity'));
+  panel.append(textBlock('h4', 'chart-title', 'Before-tax retirement funding and liquidity'));
   panel.append(makeTable(['Portfolio', 'Probability of funding spending through age 90', 'Average age of first shortfall',
     'Day-1 liquidity after known costs', 'Meets liquidity reserve'],
   run.portfolios.map((portfolio, index) => {
@@ -939,7 +942,7 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
       funding?.average_shortfall_age != null ? funding.average_shortfall_age.toFixed(1) : funding ? 'None by age 90' : '—',
       money(liquidity), liquidity == null || reserve == null ? '—' : liquidity + 1e-7 >= reserve ? 'Yes' : 'No'] };
   })));
-  panel.append(textBlock('p', 'result-note', 'The funding simulation uses the entered balances before transition costs and subtracts inflation-adjusted spending after other retirement income. The average shortfall age uses only paths with a shortfall by age 90.'));
+  panel.append(textBlock('p', 'result-note', 'This market projection uses balances before transition costs and subtracts an inflation-adjusted spending gap. Use Check retirement spending for the after-tax estimate. The average shortfall age uses only paths with a shortfall by age 90.'));
   if (payload.client.annual_income_need == null) panel.append(textBlock('p', 'result-note', 'Enter annual retirement spending to see funding probabilities.'));
   panel.append(textBlock('h4', 'chart-title', 'Whole portfolio, current vs proposals, on the same simulated markets ('
     + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
@@ -1681,7 +1684,91 @@ function slot(source, render, waiting, className = 'result-note') {
   return holder;
 }
 
-function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, scores, recommendation) {
+function renderWithdrawal(payload, compare, hasCommodity) {
+  const card = document.createElement('section');
+  card.className = 'compare-card withdrawal-card';
+  card.append(textBlock('h3', 'compare-title', 'Retirement spending through age 90'));
+  if (hasCommodity || payload.client.annual_income_need == null) {
+    card.append(textBlock('p', 'result-note', hasCommodity ? COMMODITY_TAX_NOTE : 'Enter annual retirement spending to run this estimate.'));
+    return card;
+  }
+  const target = document.createElement('input');
+  Object.assign(target, { type: 'number', min: '1', max: '100', step: '1', value: '90', required: true });
+  const label = textBlock('label', 'cmp-picker', 'Funding target (% of simulations) ');
+  label.append(target);
+  const button = textBlock('button', 'btn line', 'Check retirement spending');
+  button.type = 'button';
+  const output = document.createElement('div');
+  target.addEventListener('input', () => {
+    if (proposalRun?.payload === payload) proposalRun.retirementSpending = null;
+    output.replaceChildren();
+  });
+  button.addEventListener('click', async () => {
+    if (!target.reportValidity()) return;
+    const stale = () => runSignature(payload, compare) !== runSignature(collectInputs(), compareSettings());
+    const staleMessage = () => output.replaceChildren(textBlock('p', 'result-note', 'Run analysis again to use the updated inputs.'));
+    if (stale()) return staleMessage();
+    button.disabled = target.disabled = true;
+    output.replaceChildren(textBlock('p', 'result-note', 'Testing spending levels on the same market paths…'));
+    try {
+      const result = await postJson('/api/withdrawal_intake', { ...payload, compare, withdrawal: { success_target: Number(target.value) / 100 } });
+      if (stale()) return staleMessage();
+      output.replaceChildren();
+      if (result.unavailable) {
+        output.append(textBlock('p', 'result-note', result.unavailable));
+        return;
+      }
+      if (proposalRun?.payload === payload) proposalRun.retirementSpending = result;
+      output.append(makeTable(['Portfolio', 'Scenario', 'Annual spending (today’s dollars)', 'Initial portfolio draw',
+        'Funds spending through 90', 'Avg. first shortfall age in failed runs'],
+      result.portfolios.flatMap(({ name, baseline, suggested }) => {
+        const row = (label, run) => ({ cells: [name, label, money(run.annual_spending),
+          run.median_initial_withdrawal_rate == null ? '—' : percent2(run.median_initial_withdrawal_rate),
+          percent1(run.probability), run.average_shortfall_age == null ? 'None in these runs' : oneDecimal(run.average_shortfall_age)] });
+        return [row('Entered spending', baseline), ...(suggested ? [row('Lower spending estimate', suggested)] : [])];
+      })));
+      for (const { name, status, baseline, suggested, zero_spending } of result.portfolios) {
+        const detail = document.createElement('details');
+        detail.className = 'score-details';
+        detail.append(textBlock('summary', '', name + ' · Funding details'));
+        const message = status === 'meets_target' ? 'Entered spending meets the selected target.'
+          : suggested ? 'Annual spending is ' + money(baseline.annual_spending - suggested.annual_spending) + ' lower at the estimated level.'
+          : 'Even at $0 spending, funding succeeds in ' + percent(zero_spending.probability) + ' of runs. Review taxes, charges and other obligations.';
+        detail.append(textBlock('p', 'result-note', message));
+        const year = baseline.example_shortfall;
+        if (year) {
+          detail.append(textBlock('p', 'result-note', 'In one failed run, the first shortfall was ' + money(year.shortfall)
+            + ' at age ' + year.age + '. The portfolio opened that year with ' + money(year.wealth_start)
+            + ' and ended with ' + money(year.wealth_end) + '. The spending and other costs exceeded the cash available.'));
+          const lines = [['Spending', 'spending'], ['Guaranteed income', 'guaranteed_income'], ['Taxes', 'taxes'],
+            ['Fees and charges', 'fees_and_charges'], ['Investment gain or loss before fees', 'investment_gain_before_fees']];
+          detail.append(makeTable(['What affected funding', 'Earlier years (today’s dollars)', 'Dollars at age ' + year.age],
+            [...lines.map(([label, key]) => ({ cells: [label, money(year.previous_years[key]), money(year[key])] })),
+              { cells: ['Insurance premiums', '—', money(year.premiums)] },
+              { cells: ['Total cash available after premiums and withdrawals', '—', money(year.available_cash)] }]));
+          const checks = [['Zero inflation', 'zero_inflation'], ['No annual investment fees', 'no_ongoing_fees'],
+            ['Steady equity returns at the same compound rate', 'smooth_equity']];
+          detail.append(makeTable(['Change one assumption in that run', 'First shortfall age'],
+            checks.map(([label, key]) => ({ cells: [label, year.sensitivity[key] ?? 'No shortfall through 90'] }))));
+        }
+        baseline.notes.forEach(note => detail.append(textBlock('p', 'result-note', note)));
+        output.append(detail);
+      }
+      output.append(textBlock('p', 'result-note', result.draws + ' paired ' + result.scenario
+        + ' simulations with a ' + percent(result.target) + ' funding target and ' + money(result.spending_step)
+        + ' spending increments. The initial draw is the median of first-year spending, taxes and premiums after guaranteed income, as a share of the opening balance where that balance is positive. The estimate depends on the modeled returns, costs and income.'));
+    } catch (error) {
+      output.replaceChildren(textBlock('p', 'result-note', 'Could not estimate retirement spending. ' + error.message));
+    } finally {
+      button.disabled = target.disabled = false;
+    }
+  });
+  card.append(label, button, output);
+  return card;
+}
+
+function renderResults(payload, analysis, projections, portfolioRun, comparison, switchRun, scores, recommendation,
+  compare = compareSettings(), hasCommodity = false) {
   const body = document.getElementById('resultsBody');
   const state = { optionIndex: 0, backtestWindow: 'max', backtestReal: false, real: false, log: true, extra: {} };
   const incomplete = analysis.status === 'incomplete';
@@ -1711,7 +1798,8 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
     textBlock('h2', 'result-heading', 'Portfolio analysis'),
     slot(comparison, value => renderComparison(value, payload), 'Running the after-tax comparison…'),
     slot(recommendation, renderRecommendation, 'Looking for a better portfolio…'),
-    slot(scores, renderScores, 'Scoring the portfolios…'), summary, backtest, switchPanel, projection);
+    slot(scores, renderScores, 'Scoring the portfolios…'), renderWithdrawal(payload, compare, hasCommodity),
+    summary, backtest, switchPanel, projection);
   const each = document.createElement('section');
   each.className = 'results-part';
   each.append(textBlock('h2', 'result-heading', 'Analysis of each asset'), assets);
@@ -1777,7 +1865,7 @@ async function runAnalysis() {
     proposalRun = run;
     proposalOption.replaceChildren(...payload.proposed_options.map((option, index) => new Option(option.option_name, String(index))));
     document.getElementById('proposalPicker').hidden = payload.proposed_options.length < 2;
-    renderResults(payload, analysis, projections, portfolioRun, comparisonRun, switchRun, scoreRun, recommendRun);
+    renderResults(payload, analysis, projections, portfolioRun, comparisonRun, switchRun, scoreRun, recommendRun, compare, hasCommodity);
     updateProposalDownload();
     const done = analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.';
     // the rest (comparison, score, verdict, switch replay) arrives on its own; the proposal PDF needs the comparison and the replay

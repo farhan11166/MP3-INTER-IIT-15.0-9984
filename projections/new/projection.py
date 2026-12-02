@@ -11,8 +11,15 @@ writes results.json and results.csv next to it.
 """
 from __future__ import annotations
 import json
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# Support the documented invocation: python projections/new/projection.py.
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from core.retirement_rule import SURVIVAL_AGE, last_funded_age
 from assets import (ASSET_TYPES, HOLDING_DEFAULTS, POOLS, Position, grow, new_position, normalise, pool_of,
                     scenario_rate, surrender_rate, take, withdrawal_order)
 from taxes import (EARLY_PENALTY, FED_BRACKETS, PENALTY_FREE_AGE, RMD_DIVISOR, TAX_YEAR, Income, TaxContext,
@@ -247,10 +254,14 @@ def day1_items(day1: DayOne) -> None:
 
 # ---------- Year by year ----------
 
-def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: dict, gross: bool) -> dict:
+def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: dict, gross: bool,
+             *, funding_only: bool = False) -> dict:
     """Project one strategy in one scenario from the current age to the last evaluation age (at least 90)."""
     age0, retire = int(client["current_age"]), int(client["retirement_age"])
-    end_age = max(90, *client["eval_ages"])
+    end_age = max(SURVIVAL_AGE, *client["eval_ages"])
+    stop = last_funded_age(age0) + 1
+    if not funding_only:
+        stop = max(end_age, stop)
     inflation = float(scenario.get("inflation", client["inflation"]))
     status, state = client["filing_status"], client["state"]
     rmd_age = 75 if TAX_YEAR - age0 >= 1960 else 73
@@ -276,8 +287,8 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
 
     guaranteed_now = 0.0
     loss_carry = 0.0  # net capital loss not yet used, carried to the next year
-    for t, age in enumerate(range(age0, end_age)):
-        if age in client["eval_ages"]:
+    for t, age in enumerate(range(age0, stop)):
+        if not funding_only and age in client["eval_ages"]:
             snapshots[age] = snapshot(age, guaranteed_now)
         index = (1 + inflation) ** t
         ctx = None if gross else TaxContext(status, state, age, TAX_YEAR + t, index)
@@ -307,11 +318,14 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
             base += day1.taxable_items
         # Growth: one formula per asset. Premiums come from salary before retirement, from cash flow after it.
         start_value = sum(p.value for p in positions if p.liquid)
+        charges_before = cum["fees_and_charges"]
+        premiums = 0.0
         invest = Income()
         gross_gain = net_gain = 0.0
         for p in positions:
             if p.kind in ("WHOLE_LIFE", "TERM_LIFE") and retired and p.premiums_left > 0:
                 cash_in -= p.spec["annual_premium"]
+                premiums += p.spec["annual_premium"]
             if p.kind == "TERM_LIFE":
                 p.premiums_left -= 1
                 p.term_left -= 1
@@ -364,8 +378,8 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
         if not gross:
             cum["fees_and_charges"] += sum(p.year_start_value * (p.spec["expense_ratio"] + p.spec["advisory_fee"]
                                                                  + p.spec["contract_fee"]) for p in positions if p.liquid)
-        tax_drag = total_tax(income, ctx) - total_tax(income - invest, ctx) if ctx else 0.0
-        if start_value > 0:
+        if start_value > 0 and not funding_only:
+            tax_drag = total_tax(income, ctx) - total_tax(income - invest, ctx) if ctx else 0.0
             returns_net.append((net_gain - tax_drag) / start_value)
         if t == 0 and ctx is not None:
             day1.taxes = day_one_taxes(income, day1, ctx)
@@ -376,9 +390,22 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
             p.contract_year += 1
         yearly.append({"age": age, "wealth_start": start_value, "spending": need, "taxes": tax,
                        "guaranteed_income": guaranteed_now, "shortfall": shortfall,
+                       "available_cash": cash_in,
+                       "retired": retired, "premiums": premiums, "investment_gain_before_fees": gross_gain,
+                       "fees_and_charges": cum["fees_and_charges"] - charges_before,
                        "wealth_end": sum(p.value for p in positions if p.liquid)})
-    snapshots[end_age] = snapshot(end_age, guaranteed_now)
+        if funding_only and first_short is not None:
+            break
+    if not funding_only and end_age not in snapshots:
+        snapshots[end_age] = snapshot(end_age, guaranteed_now)
     return {"snapshots": snapshots, "yearly": yearly, "first_shortfall_age": first_short}
+
+
+def funding_shortfall_age(first_shortfall: int | None, current_age: int) -> int | None:
+    """First missed payment inside the shared age-90 funding horizon."""
+    if first_shortfall is not None and first_shortfall <= last_funded_age(current_age, SURVIVAL_AGE):
+        return first_shortfall
+    return None
 
 def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int, retire: int, end_age: int,
                     inflation: float) -> float:

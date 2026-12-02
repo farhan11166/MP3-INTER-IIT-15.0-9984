@@ -130,6 +130,7 @@ class Proposal:
         self.series = self.history.get("series") or {}
         self.compare = data["comparison"]
         self.replay = data.get("switch_replay") or {}
+        self.retirement_spending = data.get("retirement_spending") or {}
         self.plain = self.compare.get("plain") or {}
         self.scenarios = (self.plain.get("scenarios") or [])[:3]
         self.base = next((s for s in self.scenarios if s.get("name") == "Base"), next(iter(self.scenarios), {}))
@@ -1042,9 +1043,15 @@ class Proposal:
             self.paragraph("There are no proposed moves to review.", M, 122, BODY, 10)
         elif len(self.alternatives) > len(shown):
             self.text("See the Verdict and Costs pages for more proposals.", 576, 230, 6.4, color=MUTED, align="right")
+        spending_note = "Review funding and liquidity, particularly in the downside scenario."
+        suggested = self.retirement_spending.get("suggested") or {}
+        if number(suggested.get("annual_spending")) and number(suggested.get("probability")):
+            spending_note = (f"{money(suggested['annual_spending'])}/yr in today's dollars funded spending through "
+                             f"90 in {pct(suggested['probability'])} of "
+                             f"{safe(self.retirement_spending.get('scenario') or 'Base', 20)} simulations.")
         steps = [
             ("Confirm the terms in writing", "Verify tax basis, purchase fees and any exit or surrender charges."),
-            ("Keep spending flexible", "Review funding and liquidity, particularly in the downside scenario."),
+            ("Keep spending flexible", spending_note),
             ("Review each year", "Re-run the comparison when balances, spending, costs or tax inputs change."),
         ]
         width = BODY / 3
