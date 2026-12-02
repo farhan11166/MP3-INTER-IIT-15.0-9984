@@ -95,7 +95,8 @@ def _asset_backtests(clients, market, requested_start, requested_end, as_of):
     @lru_cache(maxsize=None)
     def replay(holding):
         end = requested_end or market.latest_date((holding.asset.kind,), as_of)
-        start = requested_start or (date(1, 1, 1) if holding.asset.kind == "COMMODITY" else _default_start(end))
+        start = requested_start or (date(1, 1, 1) if holding.asset.kind in ("COMMODITY", "CRYPTO")
+                                    else _default_start(end))
         try:
             if start >= end:
                 return {"status": "unavailable", "code": "no_history_in_range",
@@ -264,6 +265,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     if any(row["asset_class"] == "COMMODITY" for row in asset_backtests):
         notes.append("Commodity holdings use World Bank monthly average price changes. They represent benchmark exposure "
                      "and exclude product costs, futures rolls and collateral yield. Commodity trades require review.")
+    if any(row["asset_class"] == "CRYPTO" for row in asset_backtests):
+        notes.append("Crypto holdings replay each coin's own month-end closes (investing.com, saved in data/crypto). A coin "
+                     "pays no income, so its price change is its whole return. Exchange and custody fees are not included.")
     unpriced = list(dict.fromkeys(row["unpriced_costs"] for row in results if row["unpriced_costs"]))
     if unpriced:
         notes.append("Proposals marked Costs need review include the costs we could calculate. Their balances and break-even depend on the missing costs.")
@@ -344,6 +348,18 @@ def project(payload: dict) -> dict:
         result = project_commodity(market, _choice(payload, "commodity"), amount, years, **terms)
         start_date = month_end(date.fromisoformat(result.sample["end"] + "-01")).isoformat()
         scenario_note = "Commodity simulations center on the selected benchmark's historical growth."
+    elif kind == "CRYPTO" and _choice(payload, "ticker"):
+        from core.asset_projection import crypto_target
+        from core.crypto_projection import project_crypto
+        months, log_returns, _ = _sp500_history(market.data_dir / "S&P_500_Historical_Data.csv")
+        result, proxy_note = project_crypto(market, _choice(payload, "ticker"), amount, years,
+                                            sp500=(months, log_returns), cpi_path=market.data_dir / CPI_FILE, **terms)
+        start_date = month_end(date.fromisoformat(result.sample["end"] + "-01")).isoformat()
+        scenario_note = (f"Crypto simulations use the coin's own month-end prices for the shape and center on "
+                         f"{crypto_target('low'):+.0%} (low) or {crypto_target('base'):+.0%} (base) a year; "
+                         "'historical' keeps the coin's own past growth, which is not a forecast.")
+        if proxy_note:
+            scenario_note += " " + proxy_note
     else:
         data_dir = market.data_dir
         months, log_returns, last_date = _sp500_history(data_dir / "S&P_500_Historical_Data.csv")
@@ -666,7 +682,10 @@ def switch_backtest(payload: dict, assets: str = "all") -> dict:
                     "return is understated by its yield. Annuity caps, floors and participation are not applied.",
                     "T-bill holdings grow with the 1-year Treasury yield (FRED DGS1); their interest is taxed as "
                     "ordinary income.",
+                    "Crypto holdings grow with their coin's month-end closes (data/crypto); a coin pays no income.",
                     "Holdings without a history source grow at the projection's scenario rate."]
+    if out.get("start_note"):
+        out["notes"].insert(0, out["start_note"])
     if not switch.SEC_DATA.is_dir():
         out["notes"].insert(0, "The SEC mutual fund / ETF archive is not on this server, so fund holdings have no "
                                "history; set MP3_SEC_DATA to its folder and restart the server.")
@@ -731,7 +750,25 @@ def project_portfolios(payload: dict) -> dict:
             funding_args = (current_age, retirement_age, max(0.0, spending - income))
     all_holdings = [holding for holdings in portfolios.values() for holding in holdings]
     commodity_holdings = [holding for holding in all_holdings if holding["asset_type"].upper() == "COMMODITY"]
+    coins = sorted({held["ticker"].strip().upper() for held in all_holdings
+                    if held["asset_type"].upper() == "CRYPTO" and held.get("ticker")})
     history = {}
+    crypto_notes = []
+    if coins:
+        from core.asset_projection import crypto_key
+        from core.crypto_projection import coin_history
+        market = Registry()
+        history["crypto_histories"] = {}
+        used = {}
+        for coin in coins:
+            used[coin], months, log_returns, note = coin_history(market, coin, until=_sp500_history()[0][-1])
+            history["crypto_histories"][crypto_key(used[coin])] = (months, log_returns)
+            if note:
+                crypto_notes.append(note)
+        for held in all_holdings:  # a coin too new to project moves on Bitcoin's history; the page keeps its symbol
+            coin = (held.get("ticker") or "").strip().upper()
+            if held["asset_type"].upper() == "CRYPTO" and coin in used and used[coin] != coin:
+                held["coin"], held["ticker"] = coin, used[coin]
     if len(commodity_holdings) < len(all_holdings):
         months, log_returns, last_date = _sp500_history()
         history.update(log_returns=log_returns, months=months, last_date=last_date)
@@ -757,7 +794,7 @@ def project_portfolios(payload: dict) -> dict:
             "prob_below_start": total.prob_below_start(years),
             "retirement_funding": total.retirement_funding(*funding_args) if funding_args else None,
             "holdings": [{"asset_type": held["page_type"], "amount": part.amount, "basis": part.basis,
-                          "ticker": held.get("ticker"),
+                          "ticker": held.get("coin", held.get("ticker")),
                           **({"commodity": held["commodity"].strip().upper()} if "commodity" in held else {}),
                           "notes": [n for n in part.notes if n.startswith(("own history", "Starts from")) or "Own loadings for" in n]}
                          for part, held in zip(parts, portfolios[name])],
@@ -766,5 +803,8 @@ def project_portfolios(payload: dict) -> dict:
         "notes": ["Price-only and nominal; real values use the inflation shown.",
                   "Scenarios are not forecasts. Types without a history file use labelled placeholder assumptions."]
                  + (["Commodity projections use the price changes and historical growth of each selected benchmark."]
-                    if commodity_holdings else []),
+                    if commodity_holdings else [])
+                 + (["Crypto holdings move on each coin's own month-end prices; the median growth follows the "
+                     "scenario's crypto rate, not the coin's past growth (except in the historical scenario)."]
+                    + crypto_notes if coins else []),
     })

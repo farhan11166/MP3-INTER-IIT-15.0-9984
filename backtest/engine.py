@@ -459,7 +459,8 @@ class StockTaxRates:
 
 # A stock sale is taxed by its holding term (short or long) plus NIIT. The page sends INDIVIDUAL_STOCK, the CLI and
 # CSV LISTED_EQUITY: both take this path, and so does a listed REIT.
-STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK", "REIT")  # a listed REIT's shares are taxed like a stock's
+# Crypto is property for US tax: a sale is a capital gain, short or long term by holding period, like a stock's.
+STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK", "REIT", "CRYPTO")  # a listed REIT's shares are taxed like a stock's
 
 
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
@@ -592,7 +593,7 @@ def backtest_holding(holding: Holding, market: Registry, start: date, end: date)
                  "end": real["dates"][-1] if real["dates"] else None,
                  "metrics": real["metrics"].get("holding"), "note": real["note"]},
     }
-    if holding.asset_class == "COMMODITY":
+    if holding.asset_class in ("COMMODITY", "CRYPTO"):  # full history: show the standard windows inside it
         windows = {}
         for years in HORIZONS:
             first = shift_month_end(dates[-1], -12 * years)

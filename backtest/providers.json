@@ -6,6 +6,12 @@
     "frequency": "monthly",
     "files": ["commodities/monthly_prices.csv"]
   },
+  "CRYPTO": {
+    "label": "Cryptocurrency (saved daily closes)",
+    "module": "backtest.providers.crypto.coins",
+    "modes": ["observed"],
+    "frequency": "monthly"
+  },
   "SP500_INDEX": {
     "label": "S&P 500 price index",
     "module": "backtest.providers.benchmarks.sp500_index",

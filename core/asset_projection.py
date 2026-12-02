@@ -46,6 +46,11 @@ SP500_CSV = Path(__file__).resolve().parent.parent / "data" / "S&P_500_Historica
 MEAN_BLOCK = 12  # mean bootstrap block length, months
 # Target MEDIAN price CAGR of the S&P paths; None keeps history's own drift.
 SCENARIOS: dict[str, float | None] = {"low": 0.035, "base": 0.055, "historical": None}
+# Target MEDIAN price CAGR of a coin with saved prices (data/crypto/<SYMBOL>.csv). The coin's own months set the shape
+# (volatility, crashes, how it moves with the S&P 500); its historical drift (BTC about 89% a year since 2012) is far
+# too high to project, so the level is the Bear / Base crypto rate of the after-tax comparison
+# (server/compare_intake.DEFAULT_SCENARIOS). The "historical" scenario keeps the coin's own drift.
+CRYPTO_SCENARIOS: dict[str, float | None] = {"low": -0.10, "base": 0.04, "historical": None}
 
 
 @dataclass(frozen=True)
@@ -85,7 +90,8 @@ ASSET_MODELS: dict[str, AssetModel] = {
     "REAL_ESTATE": AssetModel("assumption", 0.055, 0.17, 0.70,
                               note="FTSE Nareit REIT history; level follows the S&P scenario (5.5% placeholder if no file)"),
     "GOLD_COMMODITIES": AssetModel("assumption", 0.03, 0.15, 0.0, note=_PLACEHOLDER),
-    "CRYPTO": AssetModel("assumption", 0.0, 0.60, 0.30, note=_PLACEHOLDER + " (history too short)"),
+    # Used only when no coin is named (or its prices are not saved); a named coin is projected on its own history.
+    "CRYPTO": AssetModel("assumption", 0.04, 0.60, 0.30, note=_PLACEHOLDER + " (no coin selected)"),
     "OTHER": AssetModel("equity", note="S&P 500 history as proxy; " + _PLACEHOLDER),
 }
 # History-driven types whose median level follows the S&P scenario (low / base) rather than a fixed assumption:
@@ -210,10 +216,25 @@ def commodity_key(commodity: str | None) -> str:
     return f"COMMODITY:{code}"
 
 
+def crypto_key(symbol: str | None) -> str:
+    code = (symbol or "").strip().upper()
+    if not code:
+        raise ValueError("Enter the coin symbol (for example BTC) for the projection.")
+    return f"CRYPTO:{code}"
+
+
+def crypto_target(scenario: str) -> float | None:
+    """The median yearly growth a coin is projected at in this scenario (None: its own historical drift)."""
+    return CRYPTO_SCENARIOS.get(scenario, CRYPTO_SCENARIOS["base"])
+
+
 def _monthly_target(key: str, j: int, scenario: str, targets: dict | None, mean: float) -> float:
     """Monthly log growth the asset's median path is pinned to. S&P: the scenario; others: see below."""
     if key.startswith("COMMODITY:"):
         return float(mean)
+    if key.startswith("CRYPTO:"):
+        annual = crypto_target(scenario)
+        return float(np.log1p(annual) / 12) if annual is not None else float(mean)
     if j == 0:
         annual = SCENARIOS[scenario]
     elif targets and key in targets:
@@ -286,7 +307,7 @@ def build_panel_market(panel: Panel, years: int, *, scenario: str = "base", n_pa
     return Market(x[:, :, 0], scenario, seed, method=f"bootstrap_{scenario}", normal_monthly=float(m[0]),
                   ref_std=_history_std(returns[:, 0]), stub=stub, start_date=start_date,
                   asset_log={key: x[:, :, j] for j, key in enumerate(panel.keys)
-                             if j > 0 or key.startswith("COMMODITY:")},
+                             if j > 0 or key.startswith(("COMMODITY:", "CRYPTO:"))},
                   sample=dict(panel.info))
 
 
@@ -648,6 +669,9 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         own = market.asset_log.get(series_key)
         if own is None:
             raise ValueError(f"No price history is available for {series_key.split(':', 1)[1]}.")
+    coin = (ticker or "").strip().upper() if key == "CRYPTO" else ""
+    if coin:  # a named coin moves on its own month-end history (see crypto_projection); none saved: the placeholder
+        own = market.asset_log.get(crypto_key(coin))
     path = own if own is not None else market.equity_log
     proxy, proxy_note = None, ""
     if key == "INDIVIDUAL_STOCK" and ((ticker or "").strip() or (industry or "").strip()) and own is None:
@@ -659,6 +683,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         basis = f"industry proxy: {proxy.resolution.industry_tag} (Fama-French 49)"
     elif model.kind == "commodity":
         basis = f"World Bank Pink Sheet ({series_key.split(':', 1)[1]}, price only)"
+    elif coin and own is not None:
+        basis = f"{coin} daily closes (investing.com, month-end)"
     elif own is not None:
         basis = "FTSE Nareit REIT history (total return)" if key == "REAL_ESTATE" else "own history file"
     elif model.kind in ("equity", "variable", "indexed"):
@@ -726,6 +752,13 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         model_note = f"{model.note}; {proxy_note}"
     elif model.kind == "commodity":
         model_note = model.note
+    elif coin and own is not None:
+        target = crypto_target(market.scenario)
+        level = (f"{coin}'s own historical growth" if target is None
+                 else f"a median of {target:+.1%} a year (the {market.scenario} crypto rate)")
+        model_note = (f"{coin}'s month-end prices set the shape (volatility, crashes, how it moves with the S&P 500); "
+                      f"the growth level is {level}" + ("" if market.method != "replay_history"
+                                                         else ". The replay repeats the coin's actual months"))
     elif own is not None:  # the placeholder text no longer applies: say what the file does and does not set
         level = (f"the assumed median growth of {model.median_cagr:.1%}" if model.kind == "assumption"
                  else "the scenario rate")
@@ -735,8 +768,9 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         model_note = model.note
     notes = [model_note, f"method={market.method}, scenario={market.scenario} (price-only, nominal)",
              f"basis: {basis}"]
-    if own is not None and market.sample and key in market.sample.get("own_range", {}):
-        low, high = market.sample["own_range"][key]
+    sample_key = crypto_key(coin) if coin else key
+    if own is not None and market.sample and sample_key in market.sample.get("own_range", {}):
+        low, high = market.sample["own_range"][sample_key]
         notes.append(f"own history {low} to {high}; projected on the {market.sample['months']} months shared "
                      f"with the S&P 500 ({market.sample['start']} to {market.sample['end']})")
     if market.stub_steps:
@@ -747,7 +781,8 @@ def project(market: Market, asset_type: str, amount: float, *, expense_ratio: fl
         independent = max(1, (market.n_paths + n_steps - 1) // n_steps)
         notes.append(f"{market.n_paths} overlapping start months, about {independent} independent "
                      f"{years}-year window(s) of history")
-    if model.kind == "assumption" and proxy is None and (market.deterministic or market.method == "replay_history"):
+    if (model.kind == "assumption" and proxy is None and not (coin and own is not None)
+            and (market.deterministic or market.method == "replay_history")):
         notes.append("no history for this type: moves by beta x S&P deviation, no random noise")
     if model.kind in ("assumption", "fixed") and own is None and proxy is None:
         notes.append("scenario target applies to S&P-based types only")
@@ -919,7 +954,8 @@ def project_portfolios(portfolios: dict[str, list[dict]], years: int, *, scenari
                        log_returns: np.ndarray | None = None, months: list[str] | None = None,
                        last_date: date | None = None, history_dir: Path | str = HISTORY_DIR,
                        registry: dict | None = None,
-                       commodity_histories: dict[str, tuple[list[str], np.ndarray]] | None = None) -> PortfolioRun:
+                       commodity_histories: dict[str, tuple[list[str], np.ndarray]] | None = None,
+                       crypto_histories: dict[str, tuple[list[str], np.ndarray]] | None = None) -> PortfolioRun:
     """Project named portfolios (lists of {asset_type, amount, ...}) on the same paths.
 
     Every asset type that has a history file is bootstrapped together with the S&P 500 on their
@@ -958,6 +994,8 @@ def project_portfolios(portfolios: dict[str, list[dict]], years: int, *, scenari
             if commodity_histories is None or key not in commodity_histories:
                 raise ValueError(f"No price history is available for {key.split(':', 1)[1]}.")
             series[key] = commodity_histories[key]
+    for key, history in sorted((crypto_histories or {}).items()):  # named coins with saved prices
+        series[key] = history
     panel = build_panel(series)
     if "COMMODITY" in types:
         last_date = month_end(date.fromisoformat(panel.months[-1] + "-01"))

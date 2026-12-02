@@ -13,7 +13,8 @@
   POST /api/score  {client, current_portfolio, proposed_options, scenario} -> 0-100 score per holding and portfolio (scoring/)
   POST /api/score_intake  the intake form JSON -> the same scores, Base scenario
   POST /api/recommend_intake  the intake form JSON -> best portfolio (advisor's options vs generated moves, by score; recommend/)
-  POST /api/stock_search  {q, limit} -> stocks saved in data/stocks that match (ticker or company name), for the page's dropdown
+  POST /api/stock_search  {q, limit, kind} -> stocks saved in data/stocks (kind "stock") or coins in data/crypto (kind "crypto")
+       that match (ticker or name), for the page's dropdown
   POST /api/project_portfolios  {portfolios: [{name, holdings}], years, ...} -> portfolios on shared paths
   POST /api/switch_backtest  intake form or projection input [+ backtest {start, end, scenario, income_tax,
        gain_tax, tickers}] -> CI vs PI switch replayed on real history: yearly, later switch, monthly, T-bill model

@@ -13,8 +13,9 @@ from .history import MIN_MONTHS, build_panel
 from .inflation import CPI_FILE, DEFAULT_INFLATION, load_monthly_cpi
 
 
-def monthly_history(market: Registry, code: str) -> tuple[list[str], np.ndarray]:
-    request = AssetRequest("COMMODITY", code)
+def monthly_history(market: Registry, code: str, kind: str = "COMMODITY") -> tuple[list[str], np.ndarray]:
+    """The latest run of at least MIN_MONTHS consecutive monthly log returns of one benchmark or coin."""
+    request = AssetRequest(kind, code)
     dates = sorted(market.monthly_return_dates(request, date.today()))
     start = 0
     latest = []

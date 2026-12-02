@@ -55,6 +55,7 @@ INDEX_KINDS = {"SP500": "SP500_INDEX", "DJIA": "DJIA_INDEX", "NASDAQ": "NASDAQ_I
                "RUSSELL2000": "RUSSELL2000_INDEX", "NAREIT": "REIT_INDEX"}
 INDEX_NAMES = {"SP500": "S&P 500 price index", "DJIA": "Dow Jones price index", "NASDAQ": "Nasdaq Composite price index",
                "RUSSELL2000": "Russell 2000 price index", "NAREIT": "FTSE Nareit REIT total return index"}
+CRYPTO = "CRYPTO"  # the projection type of a crypto holding; its ticker is the coin symbol (BTC, ETH, ...)
 REIT = "REAL_ESTATE"  # the projection type of a REIT holding (server/compare_intake.ASSET_MAP)
 DEFAULT_START, DEFAULT_END = date(2015, 12, 31), date(2025, 12, 31)
 MONTHLY_FROM = date(2019, 12, 31)  # N-PORT monthly returns start in late 2019
@@ -237,8 +238,44 @@ class IndexRates(Rates):
         return _level_factors(dict(series.points), p, frequency)
 
 
-class AllRates(IndexRates, TBillRates):
-    """Indexes, then T-bills, then mutual funds and ETFs, then the scenario rate."""
+class CryptoRates(Rates):
+    """A crypto holding with a coin symbol grows with that coin's month-end closes (data/crypto/<SYMBOL>.csv, read
+    through backtest/providers/crypto). A coin pays no income, so the price change is its whole return."""
+
+    def coin(self, p):
+        return (self.tickers.get(p.spec["id"]) or "").strip().upper() if p.kind == CRYPTO else ""
+
+    def source(self, p):
+        coin = self.coin(p)
+        return f"{coin} month-end closes" if coin else super().source(p)
+
+    def factors(self, p, start, end, frequency):
+        coin = self.coin(p)
+        if not coin:
+            return super().factors(p, start, end, frequency)
+        series = _registry().history(AssetRequest(CRYPTO, coin), start, end, "monthly")
+        return _level_factors(dict(series.points), p, frequency)
+
+    def first_month(self, specs) -> tuple[date | None, str]:
+        """The latest first month-end among the coins in these holdings (and which coin), so the replay can start
+        where every coin has prices. Coins without saved prices are left for the replay to report."""
+        latest, which = None, ""
+        provider = _registry().provider(CRYPTO)
+        for spec in specs:
+            coin = (self.tickers.get(spec["id"]) or "").strip().upper() if spec.get("asset_type") == CRYPTO else ""
+            if not coin:
+                continue
+            try:
+                levels = provider.levels(AssetRequest(CRYPTO, coin))
+            except HistoryUnavailable:
+                continue
+            if levels and (latest is None or min(levels) > latest):
+                latest, which = min(levels), coin
+        return latest, which
+
+
+class AllRates(CryptoRates, IndexRates, TBillRates):
+    """Coins, then indexes, then T-bills, then mutual funds and ETFs, then the scenario rate."""
 
 
 RATES = {"funds": Rates, "tbills": TBillRates, "indexes": IndexRates, "all": AllRates}
@@ -335,8 +372,18 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
     rates = RATES[assets](fund_provider(Path(sec_data)), ids, chosen)
     taxes, age = (income_tax, gain_tax), int(client["current_age"])
     m_start = max(start, MONTHLY_FROM)
+    start_note = ""
+    if isinstance(rates, CryptoRates):  # a coin younger than the window: start where every coin has prices
+        first, coin = rates.first_month([*current, *(row for plan in options.values() for row in plan)])
+        if first is not None and first > start:
+            yearly_start = max(start, date(first.year, 12, 31))
+            if yearly_start < end:
+                start_note = (f"{coin} prices begin {first}, so the yearly replay starts {yearly_start} instead of "
+                              f"{start}" + (f" and the monthly replay starts {max(m_start, first)}"
+                                            if first > m_start else "") + ".")
+                start, m_start = yearly_start, max(m_start, first)
     out = {"assets": assets, "start": start, "end": end, "monthly_start": m_start, "scenario": chosen.get("name"),
-           "income_tax": income_tax, "gain_tax": gain_tax, "options": []}
+           "income_tax": income_tax, "gain_tax": gain_tax, "options": [], "start_note": start_note}
 
     for name, plan in options.items():
         ci, _ = build_portfolio(current, None, age, gross=False)

@@ -39,7 +39,7 @@ const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID'
 // and fixed index (FIA) only.
 const SUPPORTED_ASSETS = [
   ['MUTUAL_FUND', 'Mutual fund'], ['ETF', 'ETF'], ['INDIVIDUAL_STOCK', 'Individual stock'],
-  ['COMMODITY', 'Commodity benchmark'],
+  ['CRYPTO', 'Crypto (coin)'], ['COMMODITY', 'Commodity benchmark'],
   ['MONEY_MARKET', 'Money market / cash'], ['REIT', 'REIT (listed REIT or REIT fund)'],
   ['FIXED_ANNUITY', 'Fixed annuity (FA)'], ['INDEXED_ANNUITY', 'Fixed index annuity (FIA)']
 ];
@@ -50,14 +50,16 @@ const REMOVED_ASSETS = [
   ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
   ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['BOND_FUND', 'Bond mutual fund / ETF'],
   ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'],
-  ['CRYPTO', 'Crypto'], ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity']
+  ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity']
 ].map(([code, text]) => [code, text + ' (no longer offered)']);
 const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
 // older sessions and files; a US Treasury / T-bill holding opens as money market / cash (both grow with the T-bill rate)
 const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', TREASURY: 'MONEY_MARKET',
   REAL_ESTATE: 'REIT' };
 const assetCode = code => LEGACY_ASSETS[code] || code;
-const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF', 'REIT']);
+const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF', 'REIT', 'CRYPTO']);
+// Kinds whose ticker box offers a dropdown of the prices saved on this computer (POST /api/stock_search).
+const SEARCH_KINDS = { INDIVIDUAL_STOCK: 'stock', CRYPTO: 'crypto' };
 const COMMODITIES = new Map([
   ['GOLD', 'Gold'], ['SILVER', 'Silver'], ['PLATINUM', 'Platinum'],
   ['WTI', 'WTI crude oil'], ['BRENT', 'Brent crude oil'], ['NATURAL_GAS_US', 'US natural gas'],
@@ -96,7 +98,8 @@ const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_statu
 const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON];
 const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON];
 // A REIT takes the fund terms: a REIT fund has an expense ratio and maybe a CDSC; for a listed REIT leave them blank.
-const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
+// A coin is taxed like a stock on a sale (short or long term), so it takes the stock's cost basis and purchase date.
+const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
 const OPTIONAL_TERMS = new Set(['payout_amount', 'cost_basis', 'purchase_date']); // payout: the rate OR the amount is required
 const contractFields = [
@@ -865,6 +868,7 @@ function withProjectionInputs(request, holding) {
     if (Object.keys(terms).length) request.assumptions = terms;
   }
   if (holding.asset_class === 'FIXED_ANNUITY' && holding.fixed_rate != null) request.assumptions = { median_cagr: holding.fixed_rate };
+  if (holding.asset_class === 'CRYPTO' && holding.ticker) request.ticker = holding.ticker;  // the coin's own saved prices
   if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
   if (holding.ticker) request.ticker = holding.ticker;
   if (holding.industry) request.industry = holding.industry;
@@ -1761,7 +1765,8 @@ async function runAnalysis() {
           asset_type: holding.asset_class, amount: holding.current_market_value, years, inflation,
           bad_year_range: compare.bad_year_range, bad_year_probability: compare.bad_year_probability
         }, holding));
-        return holding.asset_class === 'COMMODITY' ? result.catch(error => ({ error: error.message })) : result;
+        // one holding's projection failing must not stop the backtest or the other cards: its card says why
+        return result.catch(error => ({ error: error.message }));
       })
     ]);
     if (signature !== runSignature(collectInputs(), compareSettings())) {
@@ -1810,7 +1815,7 @@ function createField([key, labelText, type, required = false, step]) {
     input.type = 'text';
     input.maxLength = type === 'ticker' ? 20 : 160;
     if (type === 'ticker') {
-      input.placeholder = 'e.g. AAPL, VFIAX, VTI';
+      input.placeholder = 'e.g. AAPL, VFIAX, VTI, BTC';
       input.autocomplete = 'off';
       input.spellcheck = false;
       const note = document.createElement('small');
@@ -2004,6 +2009,7 @@ function syncContractRequired(fields) {
   const amount = get('proposed_value');
   const kept = !amount || Number(amount.value || 0) > 0;
   get('commodity').required = kind === 'COMMODITY' && kept;
+  get('ticker').required = kind === 'CRYPTO' && kept;  // a coin is replayed and projected from its own prices
   CONTRACT_FIELDS.forEach(name => { get(name).required = shown.includes(name) && kept && !OPTIONAL_TERMS.has(name); });
   if (shown.includes('payout_rate')) {
     const hasAmount = get('payout_amount').value.trim() !== '';
@@ -2036,6 +2042,7 @@ function syncTicker(fields) {
     industry.value = size.value = '';
     if (!TICKER_KINDS.has(kind)) input.value = '';
     note.textContent = kind === 'REIT' ? 'A REIT fund (VNQ, VGSLX) replays its own returns; a listed REIT (O, PLD) or a blank ticker follows the FTSE Nareit REIT index.'
+      : kind === 'CRYPTO' ? 'The coin symbol, for example BTC or ETH. Start typing to pick from the coins saved in data/crypto.'
       : TICKER_KINDS.has(kind) ? 'The fund ticker, for example ' + (kind === 'ETF' ? 'VTI.' : 'VFIAX.') : '';
     return;
   }
@@ -2057,7 +2064,8 @@ function syncTicker(fields) {
   });
 }
 
-// --- ticker search: a dropdown of the stocks saved in data/stocks (POST /api/stock_search), for stock holdings.
+// --- ticker search: a dropdown of the stocks saved in data/stocks or the coins in data/crypto (POST /api/stock_search),
+// for stock and crypto holdings.
 // Typing still works for any ticker; the list only makes the saved ones quick to pick.
 function attachTickerSearch(fields) {
   const input = fields.querySelector('[name="ticker"]'), kindSelect = fields.querySelector('[name="asset_class"]');
@@ -2109,8 +2117,9 @@ function attachTickerSearch(fields) {
     list.replaceChildren();
     if (!results.length) {
       if (!answer.total) return close();  // nothing saved on this computer: behave as before
-      list.append(textBlock('li', 'ticker-empty', typed + ' is not among the ' + answer.total.toLocaleString('en-US')
-        + ' saved stocks. It will be looked up as typed.'));
+      list.append(textBlock('li', 'ticker-empty', answer.kind === 'crypto'
+        ? typed + ' is not among the ' + answer.total.toLocaleString('en-US') + ' saved coins. Save it with: python -m investing_data.crypto --symbols ' + typed
+        : typed + ' is not among the ' + answer.total.toLocaleString('en-US') + ' saved stocks. It will be looked up as typed.'));
     }
     results.forEach((row, i) => {
       const item = document.createElement('li');
@@ -2131,10 +2140,11 @@ function attachTickerSearch(fields) {
   };
   const search = () => {
     const typed = input.value.trim();
-    if (kindSelect.value !== 'INDIVIDUAL_STOCK' || !typed) return close();
+    const kind = SEARCH_KINDS[kindSelect.value];
+    if (!kind || !typed) return close();
     const mine = ++token;
-    postJson('/api/stock_search', { q: typed, limit: 8 }).then(answer => {
-      if (mine === token && document.activeElement === input) draw(answer, typed.toUpperCase());
+    postJson('/api/stock_search', { q: typed, limit: 8, kind }).then(answer => {
+      if (mine === token && document.activeElement === input) draw({ ...answer, kind }, typed.toUpperCase());
     }, () => { if (mine === token) close(); });  // the server is not reachable or has no list: leave the field alone
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 150); });

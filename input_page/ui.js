@@ -696,7 +696,7 @@
     // Holdings and proposals
     asset_class:              'Choose the closest type of investment. This determines which data and method the analysis can use.',
     proposed_asset_class:     'Choose the type of investment being considered for this proposal.',
-    ticker:                   'Enter the fund or stock\'s market symbol, such as VTI or AAPL. For a stock not found, choose its industry.',
+    ticker:                   'Enter the fund or stock\'s market symbol, such as VTI or AAPL, or a coin\'s symbol, such as BTC. For a stock not found, choose its industry.',
     commodity:                'Choose which commodity benchmark this holding tracks, such as Gold or WTI crude oil.',
     industry:                 'Choose the stock\'s industry when its ticker is not recognized. The stock will be analyzed using that industry.',
     stock_size:               'Choose the company\'s size if known. It affects the assumed company-specific risk; Large is the default.',
