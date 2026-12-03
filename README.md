@@ -10,6 +10,26 @@ After **Run analysis**, select a proposal and click **Generate proposal**. The P
 
 See the [backtest commands](backtest/README.md) and [local equity data setup](data/equity/README.md).
 
+## Mutual fund and ETF data
+
+The fund archive is separate from the repository. If you already have
+`data/mf_etf_data/`, you can skip this step. Otherwise, run from the repo root
+with Python 3.10 or later:
+
+```powershell
+python data/funds/download_public_drive.py
+```
+
+The script installs its Python download helper and copies the
+[public Drive snapshot](https://drive.google.com/drive/folders/1RkFibaCs5ZnLWlq159zi9_BRJReNkdix)
+into `data/mf_etf_data/`. It needs internet access and enough free disk space
+for the roughly 63 GB archive. Google sign-in and rclone are unnecessary.
+Listing the files can take several minutes. Rerun the same command if interrupted.
+
+To try a small signed-out download first, run
+`python data/funds/download_public_drive.py --smoke-test`. This checks the fund
+directory JSON in a temporary folder without downloading the full archive.
+
 [Backtest verification](backtest/verification/README.md) · [Equity implementation plan](docs/plans/EQUITY_BACKTEST_PLAN.md) · [Audit report](docs/audits/AUDIT_REPORT.pdf)
 
 ## Retirement check and accuracy tests
