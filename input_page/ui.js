@@ -9,13 +9,15 @@
  *  3. Header figures: whole-dollar copies of the totals that count up, and a short difference line
  *     ("+$11,235 vs current"). app.js's exact text stays for screen readers and shows as the tooltip.
  *  4. Money fields: a formatted view with thousands separators, hidden while the field is being edited.
+ *     Percent fields get .pct-on on their label once filled (the "%" marker), and long sentences in results
+ *     tables get data-long so they wrap. Both are attributes on display elements, never on form fields.
  *  5. Current holdings: weight of each holding in the portfolio (bar and %).
  *  6. Proposal rows: "from" line (type, ID, amount today) and a tag (Retained / Changed / Sold / New) with the dollar change.
  *  7. Proposal turnover: rows changed, amount sold, amount bought, net change.
  *  8. Hero preview: current vs proposed allocation by asset family, drawn on one scale.
  *  9. Results: the verdict sentence in two tones, and a scorecard with the recommended strategy's key figures
  *     next to the current portfolio's, plus Print report.
- *     New results get a staged reveal, count-up figures and a small burst (all skipped with reduced motion).
+ *     New results get a staged reveal and count-up figures (both skipped with reduced motion).
  * 10. Ctrl/Cmd + Enter runs the analysis.
  * 11. Layout helpers: header height for the sticky step tracker, progress bar, hero buttons.
  * 12. Risk score control: ten buttons under the risk input. A click puts the number in the input and fires
@@ -230,7 +232,7 @@
       if (start === null || reduceMotion || start === target) { shown = target; paint(target); return; }
       const began = performance.now();
       const step = now => {
-        const t = Math.min(1, (now - began) / 650);
+        const t = Math.min(1, Math.max(0, (now - began) / 650));
         const eased = 1 - Math.pow(1 - t, 3);
         shown = start + (target - start) * eased;
         paint(t === 1 ? target : shown);
@@ -276,6 +278,9 @@
       put(name, label.textContent.replace(/^Proposed value\s*·\s*/, '').trim() || 'Proposed');
     }
     const total = $('total'); const count = $('count');
+    // nothing to total yet: the header hides its figures instead of showing a lone dash
+    const figures = document.querySelector('.figures');
+    if (figures && total) figures.classList.toggle('is-empty', ['', '—'].includes(total.textContent.trim()));
     const copy = total && total.nextElementSibling;
     if (copy && copy.classList.contains('fig-v') && count) {
       const text = [total.textContent.trim(), count.textContent.trim()].filter(t => t && t !== '—').join(' · ');
@@ -284,6 +289,9 @@
   }
 
   /* ---------- 4. money fields: formatted view ---------- */
+  // Whole amounts show as 145,000; amounts with cents always show both digits (135,500.50, not 135,500.5).
+  const cents = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const moneyText = amount => (Number.isInteger(amount) ? grouped.format(amount) : cents.format(amount));
   function moneyViews() {
     form.querySelectorAll('input[data-type="money"]').forEach(input => {
       const label = input.closest('label');
@@ -296,8 +304,21 @@
         label.append(view);
       }
       const amount = num(input.value);
-      put(view, amount === null ? '' : grouped.format(amount));
+      put(view, amount === null ? '' : moneyText(amount));
       label.classList.toggle('mv-on', amount !== null);
+    });
+    // percent fields: the "%" marker shows once a value is entered, so empty fee cells in the ledgers stay clean
+    form.querySelectorAll('input[data-type="percent"]').forEach(input => {
+      const label = input.closest('label');
+      if (label) label.classList.toggle('pct-on', input.value.trim() !== '');
+    });
+  }
+
+  // Results tables: long sentences (reasons, notes, lookup messages) wrap instead of pushing the table sideways.
+  function longCells() {
+    resultsBody.querySelectorAll('.result-table td:not([data-long-checked])').forEach(cell => {
+      cell.setAttribute('data-long-checked', '');
+      if (cell.textContent.trim().length > 48) cell.setAttribute('data-long', '');
     });
   }
 
@@ -372,6 +393,344 @@
     });
     return active;
   }
+
+  /* ---------- 7b. transition map ----------
+   * Where each current dollar goes in a proposal, drawn from the same form values the turnover strip reads:
+   * current holdings on the left, proposed holdings on the right. Money a holding keeps runs straight across;
+   * money sold runs into the middle pool and out again to what is bought. New money enters the pool, and money
+   * not reinvested leaves it as cash. Widths are proportional to dollars. Display only. */
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs) => { const n = document.createElementNS(NS, tag); Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
+  const compact = v => {
+    const a = Math.abs(v);
+    const [s, u] = a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, ''];
+    const x = a / s;
+    return (v < 0 ? '−' : '') + '$' + (u ? x.toFixed(x >= 100 || Number.isInteger(x) ? 0 : 1).replace(/\.0$/, '') : String(Math.round(a))) + u;
+  };
+  function mapModel(current, data) {
+    const left = current.rows.filter(r => (r.amount || 0) > 0).map(r => ({ key: 'c:' + r.id, item: r, name: r.ticker || r.label, value: r.amount, fam: familyOf(r.type), out: [] }));
+    const byId = new Map(left.map(n => [n.item.id, n]));
+    const remaining = new Map(left.map(n => [n.item.id, n.value]));
+    const right = []; const kept = []; const buys = [];
+    data.items.forEach((it, index) => {
+      const after = it.amount || 0;
+      const was = it.was && byId.get(it.id);
+      const switched = Boolean(it.was) && it.diff === 'switched';
+      let keep = 0;
+      if (was && !switched) { keep = Math.min(remaining.get(it.id), after); remaining.set(it.id, remaining.get(it.id) - keep); }
+      if (after <= 0) return;
+      const node = { key: 'p:' + index, name: it.ticker || it.label, value: after, fam: familyOf(it.type), diff: it.diff, in: [] };
+      right.push(node);
+      if (keep > 0) kept.push({ from: was, to: node, value: keep, kind: 'keep' });
+      if (after - keep > 0) buys.push({ to: node, value: after - keep, kind: 'buy' });
+    });
+    const sells = left.map(n => ({ from: n, value: remaining.get(n.item.id), kind: 'sell' })).filter(s => s.value > 0.005);
+    const S = sells.reduce((a, s) => a + s.value, 0), B = buys.reduce((a, b) => a + b.value, 0);
+    if (B - S > 0.5) { const n = { key: 'new', name: 'New money', value: B - S, fam: 'new', out: [] }; left.push(n); sells.push({ from: n, value: B - S, kind: 'sell' }); }
+    if (S - B > 0.5) { const n = { key: 'cash', name: 'Left as cash', value: S - B, fam: 'cash', in: [] }; right.push(n); buys.push({ to: n, value: S - B, kind: 'buy' }); }
+    return { left, right, kept, sells, buys, pool: Math.max(S, B), S, B };
+  }
+  function drawMap(fig, m, width) {
+    const narrow = width < 640;
+    const W = narrow ? 420 : Math.max(760, Math.min(1200, width));
+    const rows = Math.max(m.left.length, m.right.length, 1);
+    const colW = 12, gap = 12, H = Math.min(narrow ? 260 : 300, 64 + rows * 58), top = 34;
+    const xL = narrow ? 112 : Math.round(W * .2), xR = narrow ? W - 112 - colW : Math.round(W * .8) - colW, xM = Math.round((xL + xR) / 2);
+    const maxName = narrow ? 13 : 22;
+    const sumL = m.left.reduce((a, n) => a + n.value, 0), sumR = m.right.reduce((a, n) => a + n.value, 0);
+    const avail = H - gap * Math.max(m.left.length, m.right.length, 1);
+    const k = avail / Math.max(sumL, sumR, m.pool, 1);
+    const place = (nodes, x) => { let y = top; nodes.forEach(n => { n.h = Math.max(3, n.value * k); n.x = x; n.y = y; n.cur = y; y += n.h + gap; }); return y; };
+    const endL = place(m.left, xL), endR = place(m.right, xR);
+    const pool = m.pool > 0 ? { h: Math.max(3, m.pool * k), x: xM - colW / 2 } : null;
+    if (pool) { pool.y = top + (Math.max(endL, endR) - top - gap - pool.h) / 2; pool.inY = pool.y; pool.outY = pool.y; }
+    const total = Math.max(endL, endR, pool ? pool.y + pool.h : 0) + 8;
+    const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + total, class: 'tmap-svg', role: 'img' });
+    const ribbon = (x1, y1, x2, y2, h, cls) => {
+      const c = (x1 + x2) / 2;
+      svg.append(svgEl('path', { class: 'tm-r ' + cls, d: `M${x1},${y1} C${c},${y1} ${c},${y2} ${x2},${y2} L${x2},${y2 + h} C${c},${y2 + h} ${c},${y1 + h} ${x1},${y1 + h} Z` }));
+    };
+    // straight-across money first (top of each node), then sales into the pool
+    const order = m.right.map(n => n.key);
+    m.kept.sort((a, b) => order.indexOf(a.to.key) - order.indexOf(b.to.key)).forEach(l => {
+      const h = l.value * k;
+      ribbon(l.from.x + colW, l.from.cur, l.to.x, l.to.cur, h, 'tm-keep f-' + l.from.fam);
+      l.from.cur += h; l.to.cur += h;
+    });
+    if (pool) {
+      m.sells.forEach(l => { const h = l.value * k; ribbon(l.from.x + colW, l.from.cur, pool.x, pool.inY, h, 'tm-sell'); l.from.cur += h; pool.inY += h; });
+      m.buys.forEach(l => { const h = l.value * k; ribbon(pool.x + colW, pool.outY, l.to.x, l.to.cur, h, 'tm-buy' + (l.to.fam === 'cash' ? ' tm-cash' : '')); l.to.cur += h; pool.outY += h; });
+    }
+    const node = (n, side) => {
+      const bar = svgEl('rect', { class: 'tm-n f-' + n.fam, x: n.x, y: n.y, width: colW, height: n.h, rx: 3 });
+      const tip = svgEl('title'); tip.textContent = n.name + ': ' + dollars.format(n.value); bar.append(tip);
+      svg.append(bar);
+      const tx = side === 'l' ? n.x - 10 : n.x + colW + 10;
+      const anchor = side === 'l' ? 'end' : 'start';
+      const mid = n.y + n.h / 2;
+      const one = n.h < 30 && !narrow;
+      const name = svgEl('text', { class: 'tm-t', x: tx, y: one ? mid + 4 : mid - 3, 'text-anchor': anchor });
+      name.textContent = n.name.length > maxName ? n.name.slice(0, maxName - 1).trim() + '…' : n.name;
+      svg.append(name);
+      const amt = svgEl('text', { class: 'tm-a', x: tx, y: one ? mid + 4 : mid + 13, 'text-anchor': anchor });
+      amt.textContent = compact(n.value);
+      if (one) { const sp = svgEl('tspan', { class: 'tm-a', dx: 6 }); sp.textContent = compact(n.value); name.append(sp); }
+      else svg.append(amt);
+    };
+    m.left.forEach(n => node(n, 'l'));
+    m.right.forEach(n => node(n, 'r'));
+    if (pool) {
+      svg.append(svgEl('rect', { class: 'tm-pool', x: pool.x, y: pool.y, width: colW, height: pool.h, rx: 3 }));
+      const lab = svgEl('text', { class: 'tm-pl', x: xM, y: pool.y - 10, 'text-anchor': 'middle' });
+      lab.textContent = narrow ? compact(m.S) + ' → ' + compact(m.B) : 'Sold ' + compact(m.S) + ' · bought ' + compact(m.B);
+      svg.append(lab);
+    }
+    [['Today', xL + colW, 'end'], ['Proposed', xR, 'start']].forEach(([text, x, anchor]) => {
+      const t = svgEl('text', { class: 'tm-h', x, y: 14, 'text-anchor': anchor }); t.textContent = text.toUpperCase(); svg.append(t);
+    });
+    svg.setAttribute('aria-label', 'Transition map: ' + m.left.map(n => n.name + ' ' + compact(n.value)).join(', ') + ' today; '
+      + m.right.map(n => n.name + ' ' + compact(n.value)).join(', ') + ' proposed' + (pool ? '; sold ' + compact(m.S) + ', bought ' + compact(m.B) : '') + '.');
+    return svg;
+  }
+  function transitionMaps(current) {
+    panels().forEach(panel => {
+      const strip = panel.querySelector('.turnover');
+      if (!strip) return;
+      let fig = strip.previousElementSibling;
+      if (!fig || !fig.classList.contains('tmap')) {
+        fig = el('figure', 'tmap');
+        fig.append(el('figcaption', 'tmap-cap'));
+        strip.before(fig);
+      }
+      if (panel.hidden) return;
+      const data = readProposal(panel, current);
+      const m = mapModel(current, data);
+      const empty = !m.left.length || !m.right.length;
+      fig.hidden = empty;
+      if (empty) return;
+      const width = Math.round(fig.clientWidth || 900);
+      const key = width + '|' + [...m.left, ...m.right].map(n => n.key + n.name + n.value).join(',') + '|' + m.kept.map(l => l.value).join(',');
+      if (fig.dataset.key === key) return;
+      const first = !fig.dataset.key;
+      fig.dataset.key = key;
+      const unchanged = !m.pool;
+      put(fig.firstChild, unchanged ? 'Transition map · no holdings sold or bought' : 'Transition map · where each dollar goes');
+      fig.querySelector('svg')?.remove();
+      fig.append(drawMap(fig, m, width));
+      if (!reduceMotion && !first) { fig.classList.remove('tm-in'); void fig.offsetWidth; }
+      if (!reduceMotion) fig.classList.add('tm-in');
+    });
+  }
+
+  /* ---------- 7c. ticker tape ----------
+   * A market-feed strip above the hero, read from the form: each current holding with its amount and weight, and,
+   * once a proposal is open, the change that proposal makes to it (▲ / ▼ / retained), new purchases, and the
+   * proposal's total. Hidden until there are holdings. Display only; the second copy of the track is aria-hidden. */
+  const heroNode = document.querySelector('.hero');
+  let tapeNode = null;
+  function tape(current, active) {
+    if (!heroNode) return;
+    if (!tapeNode) {
+      tapeNode = el('div', 'tape');
+      tapeNode.setAttribute('role', 'marquee');
+      tapeNode.setAttribute('aria-label', 'Portfolio feed');
+      heroNode.before(tapeNode);
+    }
+    const rows = current.rows.filter(r => (r.amount || 0) > 0);
+    tapeNode.hidden = !rows.length;
+    if (!rows.length) return;
+    const hasProposal = Boolean(active) && !proposedSection.hidden;
+    const quotes = [];
+    quotes.push({ sym: 'Portfolio', val: dollars.format(current.total), note: rows.length + (rows.length === 1 ? ' holding' : ' holdings') });
+    rows.forEach(r => {
+      const q = { sym: r.ticker || r.label, val: dollars.format(r.amount), note: current.total ? (r.amount / current.total * 100).toFixed(1) + '%' : '' };
+      if (hasProposal) {
+        const after = active.items.filter(it => it.id === r.id && it.diff !== 'switched').reduce((a, it) => a + (it.amount || 0), 0);
+        const d = after - r.amount;
+        q.chg = d === 0 ? 'Retained' : signed(d);
+        q.dir = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
+      }
+      quotes.push(q);
+    });
+    if (hasProposal) {
+      active.items.filter(it => (it.diff === 'new' || it.diff === 'switched') && (it.amount || 0) > 0)
+        .forEach(it => quotes.push({ sym: it.ticker || it.label, val: 'New', chg: signed(it.amount), dir: 'up' }));
+      const net = active.total - current.total;
+      quotes.push({ sym: 'Proposed', val: dollars.format(active.total), note: active.name, chg: net ? signed(net) : 'No net change', dir: net > 0 ? 'up' : net < 0 ? 'down' : 'flat' });
+    }
+    const key = JSON.stringify(quotes);
+    if (tapeNode.dataset.key === key) return;
+    tapeNode.dataset.key = key;
+    const track = () => {
+      const t = el('div', 'tape-track');
+      quotes.forEach(q => {
+        const item = el('span', 'tq' + (q.dir ? ' tq-' + q.dir : ''));
+        item.append(el('b', 'tq-sym', q.sym), el('span', 'tq-val', q.val));
+        if (q.note) item.append(el('span', 'tq-note', q.note));
+        if (q.chg) item.append(el('span', 'tq-chg', (q.dir === 'up' ? '▲ ' : q.dir === 'down' ? '▼ ' : '= ') + q.chg));
+        t.append(item);
+      });
+      return t;
+    };
+    const a = track(), b = track();
+    b.setAttribute('aria-hidden', 'true');
+    const belt = el('div', 'tape-belt');
+    belt.append(a, b);
+    belt.style.setProperty('--tape-dur', Math.max(24, quotes.length * 7) + 's');
+    tapeNode.replaceChildren(belt);
+  }
+
+  /* ---------- 7d. intake visuals ----------
+   * Drawn from the fields in each section, live as they are typed, beside (or above, on a phone) the form:
+   *  01  the client's timeline: today, retirement, Social Security start and the evaluation ages, on one age axis;
+   *  02  the retirement need against the yearly income that does not depend on the portfolio;
+   *  03  the current holdings by asset family, as a ring with a legend.
+   * Nothing is drawn until the fields it reads are filled. No defaults are assumed. Display only. */
+  const formNum = name => { const node = form.querySelector('[name="' + name + '"]'); return node ? num(node.value) : null; };
+  function sideSlot(sectionId, cls, where) {
+    const section = $(sectionId);
+    if (!section) return null;
+    let slot = section.querySelector('.' + cls);
+    if (!slot) {
+      slot = el('div', 'iv ' + cls);
+      if (where === 'after-side') section.querySelector('.side').after(slot);
+      else section.querySelector('.side').append(slot);
+    }
+    return slot;
+  }
+  function timelineView() {
+    const slot = sideSlot('s-client', 'iv-time');
+    if (!slot) return;
+    const now = formNum('current_age');
+    const retire = formNum('retirement_age');
+    const ss = formNum('social_security_start_age');
+    const evals = (form.querySelector('[name="eval_ages"]')?.value || '').split(/[,\s]+/).map(Number).filter(a => Number.isFinite(a) && a > 0);
+    if (now === null || now <= 0) { slot.hidden = true; return; }
+    const ages = [now, retire, ss, ...evals].filter(a => a !== null && a >= now);
+    const end = Math.max(...ages, now + 1);
+    const key = [now, retire, ss, evals.join(' ')].join('|');
+    slot.hidden = false;
+    if (slot.dataset.key === key) return;
+    slot.dataset.key = key;
+    // milestones as big figures, then one proportional bar: working years in yellow, retirement in ink, evaluation ages as ticks
+    const stones = el('div', 'tl-stones');
+    const stone = (age, label, cls) => { const d = el('div', 'tl-stone ' + cls); d.append(el('b', '', String(age)), el('span', '', label)); stones.append(d); };
+    stone(now, 'Today', 'tl-now');
+    if (retire !== null && retire > now) stone(retire, 'Retires', 'tl-ret');
+    if (ss !== null && ss >= now) stone(ss, 'Social Security', 'tl-ss');
+    const pos = a => ((a - now) / (end - now) * 100).toFixed(2) + '%';
+    const bar = el('div', 'tl-bar');
+    if (retire !== null && retire > now) { const w = el('span', 'tl-work'); w.style.width = pos(Math.min(retire, end)); bar.append(w); }
+    const marks = [[retire, 'tl-ret'], [ss, 'tl-ss']].filter(([a]) => a !== null && a > now && a <= end);
+    marks.forEach(([a, cls]) => { const d = el('i', 'tl-dot ' + cls); d.style.left = pos(a); bar.append(d); });
+    const ticks = el('div', 'tl-ticks');
+    evals.filter(a => a >= now && a <= end).forEach(a => { const t = el('span', 'tl-tick', String(a)); t.style.left = pos(a); ticks.append(t); });
+    const years = retire !== null && retire > now ? retire - now : null;
+    const wrap = el('div', 'tl-wrap');
+    wrap.setAttribute('role', 'img');
+    wrap.setAttribute('aria-label', 'Client timeline: age ' + now + ' today' + (years ? ', retires at ' + retire : '') + (ss !== null ? ', Social Security at ' + ss : '') + (evals.length ? ', evaluated at ' + evals.join(', ') : '') + '.');
+    wrap.append(bar, ticks);
+    const head = el('p', 'iv-k', 'Client timeline');
+    const foot = el('p', 'iv-foot', (years ? years + (years === 1 ? ' year' : ' years') + ' to retirement · ' : '') + 'evaluated to age ' + end);
+    slot.replaceChildren(head, stones, wrap, foot);
+  }
+  function coverageView() {
+    const slot = sideSlot('s-income', 'iv-cover');
+    if (!slot) return;
+    const need = formNum('annual_income_need');
+    const ss = formNum('social_security_income') || 0, other = formNum('other_retire_income') || 0;
+    if (!need || need <= 0) { slot.hidden = true; return; }
+    const fixed = ss + other;
+    const key = [need, ss, other].join('|');
+    slot.hidden = false;
+    if (slot.dataset.key === key) return;
+    slot.dataset.key = key;
+    const covered = Math.min(fixed, need), gap = Math.max(need - fixed, 0);
+    const pct = v => Math.round(v / need * 100);
+    const track = el('div', 'cv-bar');
+    const seg = (cls, value, title) => { const s = el('span', 'cv-seg ' + cls); s.style.width = (value / need * 100).toFixed(2) + '%'; s.title = title; return s; };
+    if (ss) track.append(seg('cv-ss', Math.min(ss, need), 'Social Security: ' + dollars.format(ss) + ' a year'));
+    if (other && ss < need) track.append(seg('cv-other', Math.min(other, need - Math.min(ss, need)), 'Other retirement income: ' + dollars.format(other) + ' a year'));
+    if (gap) track.append(seg('cv-gap', gap, 'From the portfolio: ' + dollars.format(gap) + ' a year'));
+    const big = el('p', 'cv-big');
+    big.append(el('b', '', gap ? dollars.format(gap) : dollars.format(0)), el('span', '', gap ? ' a year from the portfolio' : ' needed from the portfolio'));
+    const legend = el('ul', 'cv-legend');
+    const row = (cls, label, value) => { const li = el('li', 'lg-' + cls); li.append(el('i', ''), el('span', '', label), el('b', '', dollars.format(value) + ' · ' + pct(value) + '%')); legend.append(li); };
+    if (ss) row('cv-ss', 'Social Security', Math.min(ss, need));
+    if (other) row('cv-other', 'Other income', Math.min(other, Math.max(need - Math.min(ss, need), 0)));
+    if (gap) row('cv-gap', 'From the portfolio', gap);
+    slot.replaceChildren(el('p', 'iv-k', 'Retirement need ' + dollars.format(need) + ' / year'), big, track, legend,
+      el('p', 'iv-foot', fixed >= need ? 'Guaranteed income covers the stated need.' : pct(covered) + '% covered by income that does not depend on the portfolio.'));
+  }
+  function allocationView(current) {
+    const slot = sideSlot('holdingsSection', 'iv-alloc', 'after-side');
+    if (!slot) return;
+    const sums = {};
+    current.rows.forEach(r => { if ((r.amount || 0) > 0) sums[familyOf(r.type)] = (sums[familyOf(r.type)] || 0) + r.amount; });
+    const fams = FAMILIES.filter(f => sums[f.key] > 0);
+    if (!fams.length || !current.total) { slot.hidden = true; return; }
+    const key = fams.map(f => f.key + sums[f.key]).join('|');
+    slot.hidden = false;
+    if (slot.dataset.key === key) return;
+    slot.dataset.key = key;
+    const R = 38, C = 2 * Math.PI * R;
+    const svg = svgEl('svg', { viewBox: '0 0 100 100', class: 'al-ring', role: 'img' });
+    svg.append(svgEl('circle', { class: 'al-bg', cx: 50, cy: 50, r: R }));
+    let off = 0;
+    fams.forEach(f => {
+      const len = sums[f.key] / current.total * C;
+      svg.append(svgEl('circle', { class: 'al-arc f-' + f.key, cx: 50, cy: 50, r: R, 'stroke-dasharray': Math.max(len - (fams.length > 1 ? 1.2 : 0), .5) + ' ' + C, 'stroke-dashoffset': -off, transform: 'rotate(-90 50 50)' }));
+      off += len;
+    });
+    const mid = svgEl('text', { class: 'al-mid', x: 50, y: 48, 'text-anchor': 'middle' }); mid.textContent = compact(current.total);
+    const sub = svgEl('text', { class: 'al-sub', x: 50, y: 62, 'text-anchor': 'middle' }); sub.textContent = current.rows.filter(r => (r.amount || 0) > 0).length + ' holdings';
+    svg.append(mid, sub);
+    svg.setAttribute('aria-label', 'Current allocation: ' + fams.map(f => f.name + ' ' + Math.round(sums[f.key] / current.total * 100) + '%').join(', ') + '.');
+    const legend = el('ul', 'al-legend');
+    fams.forEach(f => {
+      const li = el('li', '');
+      li.dataset.f = f.key;
+      const share = sums[f.key] / current.total * 100;
+      li.append(el('i', 'sw-f'), el('span', 'al-name', f.name), el('b', 'al-pct', (share >= 10 ? Math.round(share) : share.toFixed(1)) + '%'), el('span', 'al-amt', dollars.format(sums[f.key])));
+      legend.append(li);
+    });
+    const stack = el('div', 'al-stack');
+    fams.forEach(f => { const seg = el('span', 'al-seg'); seg.dataset.f = f.key; seg.style.width = (sums[f.key] / current.total * 100).toFixed(2) + '%'; seg.title = f.name + ': ' + dollars.format(sums[f.key]); stack.append(seg); });
+    const right = el('div', 'al-right');
+    right.append(el('p', 'iv-k', 'Current allocation by asset family'), stack, legend);
+    slot.replaceChildren(svg, right);
+  }
+
+  /* ---------- 7e. hero cost cascade ----------
+   * An illustration of the page's promise, "after every cost": growth, then fees, taxes and switching costs taken
+   * off, leaving what the client keeps. Proportions are illustrative and carry no figures. */
+  function heroCascade() {
+    const copy = document.querySelector('.hero-copy');
+    if (!copy || copy.querySelector('.cascade')) return;
+    const fig = el('figure', 'cascade');
+    fig.setAttribute('aria-hidden', 'true');
+    const steps = [['Growth', 0, 100, 'cc-grow'], ['Fees', 82, 100, 'cc-cost'], ['Taxes', 66, 82, 'cc-cost'], ['Switching', 60, 66, 'cc-cost'], ['What the client keeps', 0, 60, 'cc-keep']];
+    const W = 460, H = 112, base = 92, top = 12, bw = 56, gapX = (W - bw * steps.length) / (steps.length - 1);
+    const Y = v => base - (v / 100) * (base - top);
+    const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + (H + 22), class: 'cc-svg' });
+    svg.append(svgEl('line', { class: 'cc-base', x1: 0, y1: base, x2: W, y2: base }));
+    steps.forEach(([label, from, to, cls], i) => {
+      const x = i * (bw + gapX);
+      const r = svgEl('rect', { class: 'cc-bar ' + cls, x, y: Y(to), width: bw, height: Y(from) - Y(to), rx: 4 });
+      r.style.setProperty('--i', i);
+      svg.append(r);
+      if (i < steps.length - 1) {
+        const next = cls === 'cc-grow' ? to : from;
+        svg.append(svgEl('line', { class: 'cc-link', x1: x + bw, y1: Y(next), x2: x + bw + gapX, y2: Y(next) }));
+      }
+      const t = svgEl('text', { class: 'cc-lab' + (cls === 'cc-keep' ? ' cc-lab-keep' : ''), x: x + bw / 2, y: base + 18, 'text-anchor': 'middle' });
+      t.textContent = cls === 'cc-keep' ? 'Kept' : cls === 'cc-cost' ? '− ' + label : label;
+      svg.append(t);
+    });
+    fig.append(svg);
+    copy.querySelector('.hero-actions').after(fig);
+  }
+  heroCascade();
 
   /* ---------- 8. hero preview ---------- */
   const preview = $('preview');
@@ -542,37 +901,19 @@
     const fmt = v => pre + sign + (comma ? v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : v.toFixed(decimals)) + post;
     const began = performance.now();
     const step = now => {
-      const t = Math.min(1, (now - began) / 900);
+      const t = Math.min(1, Math.max(0, (now - began) / 900));
       node.textContent = t === 1 ? text : fmt(target * (1 - Math.pow(1 - t, 3)));
       if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
-  function celebrate(grid, same) {
+  // New results: figures count up and the verdict is highlighted in (CSS reveal). No confetti: this is advice.
+  function celebrate(grid) {
     grid.querySelectorAll('.sc-v').forEach(countUp);
     if (reduceMotion) return;
     resultsSection.classList.remove('reveal');
     void resultsSection.offsetWidth;            // restart the CSS reveal
     resultsSection.classList.add('reveal');
-    if (same) return;
-    const badge = score.querySelector('.sc-badge');
-    const verdict = resultsSection.querySelector('.verdict');
-    if (!badge || !verdict) return;
-    const from = badge.getBoundingClientRect(); const box = verdict.getBoundingClientRect();
-    const burst = el('span', 'burst');
-    burst.style.left = (from.left - box.left + from.width / 2) + 'px';
-    burst.style.top = (from.top - box.top + from.height / 2) + 'px';
-    for (let i = 0; i < 18; i += 1) {
-      const bit = el('i');
-      const angle = (i / 18) * Math.PI * 2 + Math.random() * .4;
-      const dist = 60 + Math.random() * 90;
-      bit.style.setProperty('--x', Math.cos(angle) * dist + 'px');
-      bit.style.setProperty('--y', Math.sin(angle) * dist + 'px');
-      bit.style.setProperty('--r', (Math.random() * 360 - 180) + 'deg');
-      burst.append(bit);
-    }
-    verdict.append(burst);
-    setTimeout(() => burst.remove(), 1100);
   }
 
   const printButton = $('printReport');
@@ -1031,6 +1372,143 @@
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, { passive: false });
 
+  /* ---------- 16. Results as a report ----------
+   * A contents rail beside the results (every card, chart and part, one click away), the plain answer laid out as a
+   * cover with its parts in tiles, dollar figures in the answer set in bold, and the full analysis open on arrival.
+   * It moves app.js's own answer nodes into wrappers (no values, text or listeners change) and never adds content. */
+  const opened = new WeakSet();
+  const shortLabel = text => {
+    const t = text.replace(/\s+/g, ' ').trim();
+    if (/^Asset \d/.test(t)) return t.replace(/\s·\s\$[\d,.]+[KMB]?$/, '');
+    const q = t.indexOf('?');
+    if (q > 0 && q < 48) return t.slice(0, q + 1);
+    const cut = t.search(/[:(,]/);
+    return cut > 0 ? t.slice(0, cut).trim() : t;
+  };
+  function reportTargets() {
+    const out = [];
+    const answer = resultsBody.querySelector('.lead-card');
+    if (answer) out.push({ el: answer, label: 'Our answer', level: 1 });
+    resultsBody.querySelectorAll('.results-part').forEach(part => {
+      const head = part.querySelector(':scope > .result-heading, :scope > details > summary.result-heading');
+      if (!head || head.closest('.lead-card')) return;
+      const text = head.textContent.replace(/\s+/g, ' ').trim();
+      if (text === 'Portfolio analysis') return;
+      out.push({ el: head, label: text.split(':')[0], level: 1 });
+      part.querySelectorAll('.compare-title, h3, h4.chart-title').forEach(node => {
+        if (node.closest('.results-part') !== part) return;
+        const card = node.closest('.compare-card');
+        if (card && !node.classList.contains('compare-title')) return;   // a card is listed once, by its title
+        if (node.matches('h4.chart-title') && /^Backtest: what it did/.test(node.textContent)) return;  // repeats per asset
+        out.push({ el: card || node, label: shortLabel(node.textContent), level: 2 });
+      });
+    });
+    return out;
+  }
+  let toc = null;
+  function report() {
+    if (!resultsBody || !resultsSection) return;
+    const live = !resultsSection.hidden && resultsBody.firstElementChild;
+    if (!live) { if (toc) toc.hidden = true; return; }
+    resultsSection.classList.add('is-report');
+    // the full analysis is open when the results arrive; the advisor can still fold it
+    resultsBody.querySelectorAll('details.more-details, details.results-fold').forEach(box => {
+      if (opened.has(box)) return;
+      opened.add(box);
+      if (!box.open) box.open = true;
+    });
+    answerCover();
+    const targets = reportTargets();
+    if (!toc) {
+      toc = el('nav', 'report-toc');
+      toc.setAttribute('aria-label', 'Results contents');
+      toc.addEventListener('click', event => {
+        const link = event.target.closest('a[data-i]');
+        if (!link) return;
+        event.preventDefault();
+        const target = reportTargets()[Number(link.dataset.i)];
+        if (!target) return;
+        for (let box = target.el.parentElement.closest('details'); box; box = box.parentElement.closest('details')) box.open = true;
+        target.el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      });
+      resultsBody.before(toc);
+    }
+    toc.hidden = false;
+    const key = targets.map(t => t.level + t.label).join('|');
+    if (toc.dataset.key !== key) {
+      toc.dataset.key = key;
+      const list = el('ol', 'toc-list');
+      targets.forEach((t, i) => {
+        const item = el('li', 'toc-' + t.level);
+        const link = el('a', '', t.label);
+        link.href = '#';
+        link.dataset.i = String(i);
+        link.title = t.label;
+        item.append(link);
+        list.append(item);
+      });
+      toc.replaceChildren(el('p', 'toc-title', 'On this page'), list);
+    }
+    spy();
+  }
+  // the contents entry for the part of the report on screen
+  function spy() {
+    if (!toc || toc.hidden) return;
+    const line = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')) || 64) + 120;
+    const targets = reportTargets();
+    let index = 0;
+    targets.forEach((t, i) => { if (t.el.getBoundingClientRect().top - line <= 0 && t.el.offsetParent !== null) index = i; });
+    toc.querySelectorAll('a[data-i]').forEach(link => link.classList.toggle('on', Number(link.dataset.i) === index));
+    const on = toc.querySelector('a.on');
+    if (on && toc.scrollWidth > toc.clientWidth + 4) {      // the phone strip scrolls sideways to keep the entry in view
+      const left = on.offsetLeft - toc.clientWidth / 2 + on.offsetWidth / 2;
+      if (Math.abs(toc.scrollLeft - left) > 40) toc.scrollTo({ left, behavior: 'auto' });
+    }
+  }
+  window.addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
+
+  // The plain answer as a cover: kicker, headline and reasons on ink; each "What changes" / "Will the money last?" part a tile.
+  const MONEY_RE = /[+−-]?\$[\d,]+(?:\.\d+)?(?:\s?(?:million|billion|[KMB]))?(?: a year)?/g;
+  function boldMoney(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement.closest('.amt, button, summary')) nodes.push(n);
+    nodes.forEach(node => {
+      const text = node.textContent;
+      MONEY_RE.lastIndex = 0;
+      if (!MONEY_RE.test(text)) return;
+      MONEY_RE.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      for (let m = MONEY_RE.exec(text); m; m = MONEY_RE.exec(text)) {
+        frag.append(text.slice(last, m.index), el('b', 'amt', m[0]));
+        last = m.index + m[0].length;
+      }
+      frag.append(text.slice(last));
+      node.replaceWith(frag);
+    });
+  }
+  function answerCover() {
+    const card = resultsBody.querySelector('.plain-card');
+    if (!card || card.querySelector(':scope > .pa-head')) return;
+    const kids = [...card.children];
+    const head = el('div', 'pa-head');
+    const grid = el('div', 'pa-grid');
+    let tile = null;
+    const foot = kids[kids.length - 1] && kids[kids.length - 1].matches('p.result-note') ? kids.pop() : null;
+    kids.forEach(node => {
+      if (node.matches('h3.plain-sub')) {
+        tile = el('div', 'pa-tile' + (node.classList.contains('plain-alert') ? ' pa-alert' : ''));
+        grid.append(tile);
+      }
+      (tile || head).append(node);
+    });
+    card.replaceChildren(head, ...(grid.childElementCount ? [grid] : []), ...(foot ? [foot] : []));
+    if (foot) foot.classList.add('pa-foot');
+    boldMoney(head);
+    grid.querySelectorAll('.pa-tile').forEach(boldMoney);
+  }
+
   /* ---------- scheduler ---------- */
   let frame = 0;
   function refresh() {
@@ -1040,8 +1518,15 @@
     weights(current);
     const active = proposalPanels(current);
     renderPreview(current, active);
+    transitionMaps(current);
+    tape(current, active);
+    timelineView();
+    coverageView();
+    allocationView(current);
     verdictLine();
     renderScore();
+    report();
+    longCells();
     riskControl();
     form.querySelectorAll('.err-msg').forEach(msg => {         // values set by import/restore fire no events
       const input = msg.parentElement.querySelector('input, select');
