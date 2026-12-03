@@ -6,7 +6,7 @@ A move is {"key", "name", "kind", "holding", "label", "amount", "new"}; `new` is
 from __future__ import annotations
 
 from . import config as K
-from assets import ASSET_TYPES, NOT_LIQUID, normalise, pool_of
+from assets import CONTRACT_TYPES, ASSET_TYPES, NOT_LIQUID, normalise, pool_of
 
 EQUITY_COPY, BOND_COPY = "EQUITY_COPY", "BOND_COPY"
 LOW_COST_TYPES = {"MUTUAL_FUND": "ETF", "ETF": "ETF", "VARIABLE_ANNUITY": "ETF", "BOND_FUND": "BOND_FUND"}
@@ -35,7 +35,7 @@ def _share_gain(spec: dict) -> float:
     return max(0.0, spec["value"] - basis) / spec["value"] if spec["value"] else 0.0
 
 
-SHORT = {"LOW_COST": "Cheaper copy of", "TRIM": "Trim", "REBALANCE": "Rebalance"}
+SHORT = {"LOW_COST": "Cheaper copy of", "TRIM": "Trim", "REBALANCE": "Rebalance", "CONVERT": "Roth conversion of"}
 
 
 def _make(kind: str, source: dict, amount: float, asset_type: str, label: str, *, keep_yield: bool) -> dict:
@@ -98,6 +98,17 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
                 moves.append(_make("REBALANCE", s, amount, "ETF",
                                    f"Move {amount:,.0f} dollars of {name(s)} into an index ETF: stocks are {share:.0%} of the "
                                    f"portfolio, a plain age rule for {client['current_age']} says about {target:.0%}", keep_yield=False))
+    # 4. convert a traditional IRA to a Roth over the years, filling one federal bracket each year
+    years = max(1, min(60, max(90, *client.get("eval_ages", [90])) - int(client["current_age"])))
+    for s in specs:
+        if s["account"] == "TRAD_IRA" and s["asset_type"] not in CONTRACT_TYPES and s["value"] >= K.MIN_MOVE_VALUE:
+            for bracket in K.CONVERSION_BRACKETS:
+                moves.append({"key": f"CONVERT:{s['id']}:{bracket:.2f}", "kind": "CONVERT", "holding": s["id"], "amount": 0.0,
+                              "name": f"{SHORT['CONVERT']} {name(s)} within the {bracket:.0%} bracket ({s['id']})",
+                              "label": f"Convert {name(s)} to a Roth IRA over the years, each year up to the top of the "
+                                       f"{bracket:.0%} federal bracket after the year's other income (tax paid from cash "
+                                       f"and taxable holdings; no RMDs on the Roth money)",
+                              "new": None, "conversion": {"years": years, "bracket": bracket}})
     return moves
 
 
@@ -114,6 +125,9 @@ def plan(current: list[dict], moves: list[dict]) -> list[dict]:
         m = by_holding.get(h["id"])
         if m is None:
             out.append({"id": h["id"], "keep": h["id"]})
+            continue
+        if m["kind"] == "CONVERT":
+            out.append({"id": h["id"], "keep": h["id"], "roth_conversion": m["conversion"]})
             continue
         left = float(h["value"]) - m["amount"]
         if left > 0.005 * float(h["value"]):

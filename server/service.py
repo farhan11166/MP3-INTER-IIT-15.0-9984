@@ -519,12 +519,12 @@ def compare(payload: dict) -> dict:
 
     Request: {client, current_portfolio, scenarios: [{name, rates: {EQUITY: ...}}], and either
     proposed_portfolio (one option) or proposed_options: [{name, holdings}],
-    early_bad_years (default 2), bad_year_range [worst, mildest] (default [-0.21, -0.10]),
-    bad_year_probability (default 1/6.6), n_draws (default 200, at most 500), seed}.
+    n_draws (default 200, at most 500), seed}.
 
-    Per option: (a) the plain formula and (b) the first years bad. Per scenario: (c) a Monte Carlo of random bad
-    years with plain CI and every option on the same paths, and a ranking that lists the current portfolio
-    (no change) among the options, by reliability and by profit.
+    Per option: the plain formula (Bear, Base, Bull). Per scenario: a Monte Carlo on paths drawn from real history
+    (server/history_mc.py: each asset follows its own return history, the same calendar years for every asset),
+    plain CI and every option on the same paths, and a ranking that lists the current portfolio (no change) among
+    the options, by reliability and by profit.
     """
     import sys
     from pathlib import Path
@@ -532,8 +532,7 @@ def compare(payload: dict) -> dict:
     if folder not in sys.path:
         sys.path.insert(0, folder)
     from projection import check_client, run  # noqa: E402  (projections/new modules import each other by name)
-    from scenarios import (BAD_YEAR_PROB, BAD_YEAR_RANGE, early_bad_years, monte_carlo_options,  # noqa: E402
-                           rank_options)
+    from scenarios import monte_carlo_options, rank_options  # noqa: E402
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     for key in ("client", "current_portfolio", "scenarios"):
@@ -554,37 +553,48 @@ def compare(payload: dict) -> dict:
         name = item.get("name") if isinstance(item, dict) else None
         if not isinstance(name, str) or not name.strip() or name in options:
             raise ValueError(f"option {position} needs a unique name")
-        options[name] = item.get("holdings")
-    bad_range = payload.get("bad_year_range", BAD_YEAR_RANGE)
-    if (not isinstance(bad_range, (list, tuple)) or len(bad_range) != 2
-            or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in bad_range)):
-        raise ValueError("bad_year_range must be two numbers such as [-0.5, -0.01]")
-    n_early = int(_number(payload, "early_bad_years", 2, 0, 20))
-    prob = _number(payload, "bad_year_probability", BAD_YEAR_PROB, 0, 0.99)
+        if not isinstance(item.get("holdings"), list):
+            raise ValueError(f"option {name!r} needs a holdings list")
+        options[name] = item["holdings"]
     draws = int(_number(payload, "n_draws", 200, 1, 500))
     seed = int(_number(payload, "seed", 7, 0, 2**31))
-    checked = check_client(client)
-    years = max(90, *checked["eval_ages"]) - int(checked["current_age"])
-    early = [early_bad_years(s, years, n_early, min(bad_range)) for s in scenarios]
+    check_client(client)
+    model = history_model(current, options.values(), scenarios)
     carlo, ranking = {}, {}
     for i, scenario in enumerate(scenarios, 1):
         label = scenario.get("name") or f"scenario_{i}"
-        carlo[label] = monte_carlo_options(client, current, options, scenario, draws, seed, prob, bad_range)
+        carlo[label] = monte_carlo_options(client, current, options, scenario, draws, seed, sampler=model.sampler(scenario))
         ranking[label] = rank_options(carlo[label])
     return _clean({"ranking": ranking, "monte_carlo": carlo,
                    "plain": {name: run(client, current, holdings, scenarios) for name, holdings in options.items()},
-                   "early_bad_years": {name: run(client, current, holdings, early) for name, holdings in options.items()},
-                   "notes": ["Bad years apply to the EQUITY class; other classes keep their scenario rate.",
+                   "history": model.describe(_base_of(scenarios)),
+                   "notes": [HISTORY_NOTE,
                              "Monte Carlo draws are paired: CI and every option see the same path in each draw.",
                              "Reliability = share of draws where the money lasts to the last age."]})
+
+
+HISTORY_NOTE = ("Monte Carlo paths are drawn from real history: whole calendar years, in blocks of about 3, the same years "
+                "for every asset, so each asset keeps its own volatility, skew and worst years, and crashes hit them together "
+                "as they did. Each asset's average is its historical average, weighted by how precisely its history measures "
+                "it (a short history leans toward the scenario's rate). Contracts such as CDs and annuities keep their own rate.")
+
+
+def _base_of(scenarios: list[dict]) -> dict:
+    return next((s for s in scenarios if (s.get("name") or "").lower() == "base"), scenarios[len(scenarios) // 2])
+
+
+def history_model(current: list[dict], plans, scenarios: list[dict]):
+    """The real-history Monte Carlo model for these holdings (every option's purchases included)."""
+    from server.history_mc import HistoryModel, keys_for
+    holdings = list(current) + [h for plan in plans for h in (plan or []) if isinstance(h, dict) and h.get("asset_type")]
+    return HistoryModel(keys_for(holdings) | {"EQUITY"}, _base_of(scenarios).get("rates") or {})
 
 
 @memoize_by_payload()
 def compare_intake(payload: dict) -> dict:
     """The after-tax CI vs PI comparison from the intake form's own JSON (what /api/analyze takes).
 
-    Extra optional fields: compare {n_draws, bad_year_range, bad_year_probability,
-    early_bad_years, scenarios}. Returns the verdict per option and scenario, the ranking (plain CI included)
+    Extra optional fields: compare {n_draws, seed, scenarios}. Returns the verdict per option and scenario, the ranking (plain CI included)
     and the three projections of /api/compare."""
     from server import compare_intake as intake
     client, current, options = intake.convert(payload)
@@ -594,7 +604,7 @@ def compare_intake(payload: dict) -> dict:
     scenarios = settings.get("scenarios") or intake.DEFAULT_SCENARIOS
     request = {"client": client, "current_portfolio": current,
                "proposed_options": [{"name": n, "holdings": h} for n, h in options.items()], "scenarios": scenarios}
-    for key in ("n_draws", "bad_year_range", "bad_year_probability", "early_bad_years", "seed"):
+    for key in ("n_draws", "seed"):
         if key in settings:
             request[key] = settings[key]
     out = compare(request)
@@ -602,7 +612,12 @@ def compare_intake(payload: dict) -> dict:
     for label, result in out["monte_carlo"].items():
         first = next(iter(out["plain"].values()))["scenarios"]
         notes = next((b["strategies"]["CI"]["notes"] for b in first if b["name"] == label), [])
-        verdicts[label] = intake.verdict(result, notes)
+        sold = {}
+        for name in options:   # the holdings each option sells on day one (the Base block; day one is the same in every scenario)
+            block = next((b for b in out["plain"][name]["scenarios"] if b["name"] == label), None)
+            items = block["strategies"]["PI"]["day1_charges"].get("items", []) if block else []
+            sold[name] = {i["holding"] for i in items if i.get("step") == "sell"}
+        verdicts[label] = intake.verdict(result, notes, int(client["current_age"]), sold)
     overall = {}
     for name in options:
         marks = {sc: verdicts[sc][name]["verdict"] for sc in verdicts}

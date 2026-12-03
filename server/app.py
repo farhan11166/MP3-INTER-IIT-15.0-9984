@@ -33,7 +33,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import service
+from . import roth, service, withdrawal
 from scoring import api as scoring_api
 from recommend import api as recommend_api
 from . import stock_search
@@ -49,6 +49,8 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/compare_intake": service.compare_intake,
           "/api/score": scoring_api.score, "/api/score_intake": scoring_api.score_intake,
           "/api/recommend_intake": recommend_api.recommend_intake,
+          "/api/roth_intake": roth.roth_intake,
+          "/api/withdrawal_intake": withdrawal.withdrawal_intake,
           "/api/stock_search": stock_search.search, "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,
           "/api/client_proposal": service.client_proposal,
@@ -74,7 +76,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, status: int, data) -> None:
-        self._send(status, json.dumps(data, allow_nan=False).encode("utf-8"), "application/json")
+        try:
+            body = json.dumps(data, allow_nan=False).encode("utf-8")
+        except ValueError:   # a NaN or infinity in a result is the server's fault, not the client's
+            traceback.print_exc()
+            status, body = HTTPStatus.INTERNAL_SERVER_ERROR, b'{"error": "Internal error: a result was not a number; see the server log"}'
+        self._send(status, body, "application/json")
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
@@ -108,8 +115,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, result)
         except (ValueError, KeyError, TypeError) as error:  # bad input (JSONDecodeError is a ValueError)
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(error) or error.__class__.__name__})
-        except (OSError, RuntimeError) as error:
+        except RuntimeError as error:
             return self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(error)})
+        except OSError as error:   # a data file could not be read: say so without the server's paths
+            traceback.print_exc()
+            return self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": f"A data file could not be read ({error.__class__.__name__}); see the server log"})
         except Exception:  # never leak internals to the browser
             traceback.print_exc()
             return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Internal error; see the server log"})

@@ -28,10 +28,10 @@ def test_annuities_route_matches_the_annuity_script():
     assert first["name"] == "Move the Nasdaq and small-cap sleeves into the S&P 500"
     assert {h["source"] for h in first["current"]} == {"Nasdaq Composite price index", "Russell 2000 price index",
                                                        "Dow Jones price index"}
-    assert round(first["day1_costs"]["tax"]) == 23559
+    assert round(first["day1_costs"]["tax"]) == 23578   # the sale stacks on year-0 investment income at the Base rates (historical averages)
     yearly = first["yearly"]
     assert len(yearly["rows"]) == 11 and yearly["rows"][0]["date"] == "2015-12-31"
-    assert round(yearly["rows"][-1]["ci_after_tax"]) == 732098 and round(yearly["rows"][-1]["pi_after_tax"]) == 642803
+    assert round(yearly["rows"][-1]["ci_after_tax"]) == 732098 and round(yearly["rows"][-1]["pi_after_tax"]) == 642750
     assert yearly["summary"]["pi_ahead"] == 0 and yearly["summary"]["periods"] == 10
     assert yearly["summary"]["CI"]["cagr"] == pytest.approx(0.1281, abs=5e-5)
     assert [r["switch_on"] for r in first["later_switch"]][:2] == ["2015-12-31", "2016-12-31"]
@@ -133,3 +133,25 @@ def test_without_given_rates_the_route_uses_the_clients_federal_and_state_rates(
     # day-one tax already uses real brackets; the rates decide the after-tax value if the portfolio is cashed out
     last = lambda result: result["options"][0]["yearly"]["rows"][-1]["ci_after_tax"]  # noqa: E731
     assert last(out) < last(flat)  # a California filer's 26% on gains takes more than the flat 15%
+
+
+def test_backtest_wrappers_from_the_page_are_recognised_and_ira_distributions_are_taxed():
+    from backtest.runner import wrapper_code
+    from backtest.engine import TAXABLE
+    assert wrapper_code("TAXABLE") == TAXABLE and wrapper_code("") == TAXABLE and wrapper_code("Roth 401k") == "ROTH_IRA"
+    assert wrapper_code("TRAD_IRA") == "TRAD_IRA" and wrapper_code("401(k)") == "TRAD_IRA"
+    from server import service
+    base = {"client": {"persona_id": "T1", "current_age": 50, "retirement_age": 65, "annual_income_need": 40000, "filing_status": "SINGLE",
+                       "risk_tolerance": 5, "eval_ages": [65, 90]},
+            "current_holdings": [{"holding_id": "h1", "asset_class": "SP500_INDEX", "ticker": "SP500", "current_market_value": 100000,
+                                  "cost_basis": 40000, "account_tax_wrapper": "TAXABLE"}],
+            "proposed_options": [{"option_id": "pi1", "option_name": "to cash",
+                                  "holdings": [{"replaces": "h1", "asset_class": "MONEY_MARKET", "proposed_value": 100000, "account_tax_wrapper": "TAXABLE"}]}]}
+    pi_row = lambda out: next(r for r in out["results"] if r["strategy_type"] == "PI")  # noqa: E731
+    row = pi_row(service.analyze(base))
+    assert row["day1_cap_gains_tax"] > 0   # a taxable sale from the page's "TAXABLE" wrapper is taxed
+    ira = json.loads(json.dumps(base))
+    ira["current_holdings"][0].update(account_tax_wrapper="TRAD_IRA", cost_basis=60000)
+    ira["proposed_options"][0]["holdings"][0]["account_tax_wrapper"] = "TAXABLE"
+    row = pi_row(service.analyze(ira))
+    assert row["day1_conversion_income_tax"] > 0 and row["day1_early_penalty_tax"] > 0   # a distribution at 50: tax and penalty

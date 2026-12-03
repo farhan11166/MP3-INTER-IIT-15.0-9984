@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "projections" / "new"))
 from assets import scenario_rate  # noqa: E402
 from projection import run  # noqa: E402
-from scenarios import early_bad_years, monte_carlo, random_bad_years  # noqa: E402
+from scenarios import monte_carlo  # noqa: E402
 from server import service  # noqa: E402
 
 DATA = json.loads((ROOT / "projections" / "new" / "sample_input.json").read_text())
@@ -29,45 +29,29 @@ def test_a_path_replaces_the_class_rate_by_year():
     assert scenario_rate(spec, {"rates": {"EQUITY": 0.05}}, 3) == 0.05
 
 
-def test_early_bad_years_keep_the_compound_average():
-    path = early_bad_years(BASE, 40, n_bad=2, size=-0.3)["paths"]["EQUITY"]
-    assert path[:2] == [-0.3, -0.3] and path[2] > 0.055
-    assert _compound(path) == pytest.approx(0.055)
-
-
-def test_random_bad_years_repeat_with_a_seed_and_allow_any_size():
-    one = random_bad_years(BASE, 30, seed=4, bad_range=(-0.9, -0.01))["paths"]["EQUITY"]
-    assert one == random_bad_years(BASE, 30, seed=4, bad_range=(-0.9, -0.01))["paths"]["EQUITY"]
-    assert min(one) > -1
-    with pytest.raises(ValueError):
-        random_bad_years(BASE, 30, bad_range=(-1.0, -0.1))
-    none = random_bad_years(BASE, 30, bad_prob=0.0, normal_sd=0.0)["paths"]["EQUITY"]  # no bad years, no wobble
-    assert all(r == pytest.approx(0.055) for r in none)
-
-
-def test_bad_years_first_changes_the_projection_result():
-    plain = run(*ARGS, [BASE])["scenarios"][0]
-    early = run(*ARGS, [early_bad_years(BASE, 40, 2, -0.4)])["scenarios"][0]
-    assert early["strategies"]["CI"]["ages"][60]["wealth"] < plain["strategies"]["CI"]["ages"][60]["wealth"]
+def _sampler():
+    from server.service import history_model
+    return history_model(ARGS[1], [ARGS[2]], [BASE]).sampler(BASE)
 
 
 def test_monte_carlo_is_paired_and_reproducible():
-    one = monte_carlo(*ARGS, BASE, n_draws=20, seed=3)
-    assert one == monte_carlo(*ARGS, BASE, n_draws=20, seed=3)
+    one = monte_carlo(*ARGS, BASE, n_draws=20, seed=3, sampler=_sampler())
+    assert one == monte_carlo(*ARGS, BASE, n_draws=20, seed=3, sampler=_sampler())
+    with pytest.raises(ValueError, match="sampler"):
+        monte_carlo(*ARGS, BASE, n_draws=5, seed=3)
     assert one["draws"] == 20 and set(one["ages"]) == {60, 70, 80, 90}
     assert all(0 <= v["prob_pi_ahead"] <= 1 for v in one["ages"].values())
     assert set(one["prob_money_lasts"]) == {"CI", "PI"}
 
 
-def test_compare_service_returns_all_three_methods():
+def test_compare_service_returns_the_plain_paths_and_the_history_monte_carlo():
     out = service.compare({"client": DATA["client"], "current_portfolio": DATA["current_portfolio"],
                            "proposed_portfolio": DATA["proposed_portfolio"], "scenarios": [BASE], "n_draws": 10})
-    assert set(out) >= {"plain", "early_bad_years", "monte_carlo", "ranking"} and "Base" in out["monte_carlo"]
-    assert "Proposed" in out["plain"] and "Proposed" in out["early_bad_years"]
+    assert set(out) >= {"plain", "monte_carlo", "ranking", "history"} and "Base" in out["monte_carlo"]
+    assert "Proposed" in out["plain"] and "early_bad_years" not in out
+    assert out["monte_carlo"]["Base"]["settings"]["method"] == "history"
     with pytest.raises(ValueError):
         service.compare({"client": DATA["client"]})
-    with pytest.raises(ValueError):
-        service.compare({**DATA, "scenarios": [BASE], "bad_year_range": [-1.5, -0.1]})
 
 
 def test_ranking_lists_plain_ci_and_every_option_once():
@@ -136,20 +120,71 @@ def test_verdict_thresholds():
     assert held["verdict"] == "Can't tell yet" and any("cost basis" in r for r in held["reasons"])
 
 
-def test_default_is_one_shared_bad_year_path_for_all_equity_assets():
-    out = service.compare({"client": DATA["client"], "current_portfolio": DATA["current_portfolio"],
-                           "proposed_portfolio": DATA["proposed_portfolio"], "scenarios": [BASE], "n_draws": 5})
-    assert "correlation" not in out["monte_carlo"]["Base"]["settings"]
-
-
-def test_bad_year_chance_reaches_both_engines():
-    import numpy as np
+def test_bad_year_chance_reaches_the_research_engine():
     base = {"asset_type": "ETF", "amount": 1000, "years": 10, "n_paths": 400}
     usual = service.project(base)["series"]["bad_years_base"]["nominal"]["p10"][-1]
     rough = service.project({**base, "bad_year_probability": 0.5, "bad_year_range": [-0.3, -0.2]})["series"]["bad_years_base"]["nominal"]["p10"][-1]
     assert rough < usual  # more and deeper bad years, a worse bad-luck outcome
-    out = service.compare({"client": DATA["client"], "current_portfolio": DATA["current_portfolio"],
-                           "proposed_portfolio": DATA["proposed_portfolio"], "scenarios": [BASE], "n_draws": 30,
-                           "bad_year_probability": 0.0})
-    assert out["monte_carlo"]["Base"]["draws_with_no_bad_year"] == 30  # zero chance: no bad years at all
-    assert np.isclose(out["monte_carlo"]["Base"]["settings"]["bad_year_probability"], 0.0)
+
+
+def test_intake_handles_a_client_past_ninety_and_a_bad_risk_tolerance():
+    from server.compare_intake import convert
+    data = json.loads((SAMPLES / "with_cost_details_example.json").read_text())
+    data["client"].update(current_age=95, retirement_age=95, eval_ages=[70, 80, 90])
+    client, _, _ = convert(data)
+    assert client["eval_ages"] == [95]   # not [90], which the engine would refuse
+    data["client"]["risk_tolerance"] = "abc"
+    with pytest.raises(ValueError, match="risk_tolerance must be a number"):
+        convert(data)
+    data["client"]["risk_tolerance"] = 50
+    assert convert(data)[0]["risk_tolerance"] == 10
+
+
+def test_intake_inherits_the_account_reads_numeric_strings_and_the_purchase_date():
+    from datetime import date, timedelta
+    from server.compare_intake import convert
+    data = json.loads((SAMPLES / "demos" / "d305_traditional_ira_roth_question.json").read_text())
+    # a row that names the IRA holding it replaces but says nothing about the account stays in the IRA
+    row = data["proposed_options"][0]["holdings"][0]
+    row.pop("account_tax_wrapper"); row.pop("roth_conversion_bracket")
+    _, _, options = convert(data)
+    plan = options["Convert the IRA a bracket at a time (22%)"]
+    assert any(h.get("keep") == "h1" for h in plan) and not any(h.get("funded_from") for h in plan)
+    # numbers as strings (a hand-written file) are read, and a non-number is named
+    data["client"]["current_age"] = "60"
+    data["current_holdings"][1]["current_market_value"] = "150000"
+    client, current, _ = convert(data)
+    assert client["current_age"] == 60 and current[1]["value"] == 150000.0
+    data["client"]["current_age"] = "sixty"
+    with pytest.raises(ValueError, match="client.current_age must be a number"):
+        convert(data)
+    # a holding bought within the last year has a short-term gain
+    data = json.loads((SAMPLES / "with_cost_details_example.json").read_text())
+    data["current_holdings"][0]["purchase_date"] = (date.today() - timedelta(days=100)).isoformat()
+    _, current, _ = convert(data)
+    assert current[0]["short_term_gain"] is True
+    data["current_holdings"][0]["purchase_date"] = (date.today() - timedelta(days=800)).isoformat()
+    assert convert(data)[1][0]["short_term_gain"] is False
+
+
+def test_verdict_ignores_the_day_one_age_and_holds_back_only_when_the_option_sells_without_a_basis():
+    from server.compare_intake import verdict
+    ages = {60: {"prob_ahead_of_ci": 0.0, "pi_minus_ci": {"median": 0.0}},
+            70: {"prob_ahead_of_ci": 0.9, "pi_minus_ci": {"median": 1000.0}},
+            90: {"prob_ahead_of_ci": 0.9, "pi_minus_ci": {"median": 3000.0}}}
+    result = {"CI": {"prob_money_lasts": 1.0}, "options": {"A": {"ages": ages, "prob_money_lasts": 1.0}}}
+    notes = ["h1: no cost basis given, assumed equal to value (no taxable gain)"]
+    old = verdict(result, notes)                        # the old behaviour: age 60 drags, any missing basis holds back
+    assert old["A"]["prob_ahead"] == pytest.approx(0.6) and old["A"]["verdict"] == "Can't tell yet"
+    new = verdict(result, notes, current_age=60, sold={"A": set()})
+    assert new["A"]["prob_ahead"] == pytest.approx(0.9) and new["A"]["verdict"] == "Switch"
+    held = verdict(result, notes, current_age=60, sold={"A": {"h1"}})
+    assert held["A"]["verdict"] == "Can't tell yet" and "sells" in held["A"]["reasons"][-1]
+
+
+def test_compare_refuses_an_option_without_holdings():
+    from server.service import compare
+    with pytest.raises(ValueError, match="needs a holdings list"):
+        compare({"client": {"current_age": 60, "retirement_age": 65, "annual_income_need": 1000, "filing_status": "SINGLE"},
+                 "current_portfolio": [{"id": "a", "asset_type": "ETF", "value": 1000}], "proposed_options": [{"name": "Empty"}],
+                 "scenarios": [{"name": "Base", "rates": {"EQUITY": 0.07}}]})

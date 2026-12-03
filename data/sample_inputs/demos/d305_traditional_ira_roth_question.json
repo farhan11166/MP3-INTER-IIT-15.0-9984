@@ -1,0 +1,39 @@
+{
+ "schema_version": 3,
+ "currency": "USD",
+ "client": {
+  "persona_id": "D305",
+  "persona_name": "Pre-retiree with a large traditional IRA: convert to Roth, and how?",
+  "current_age": 60,
+  "retirement_age": 65,
+  "eval_ages": [65, 70, 80, 90],
+  "risk_tolerance": 5,
+  "state_code": "FL",
+  "filing_status": "MFJ",
+  "current_earned_income": 90000,
+  "other_retire_income": 0,
+  "annual_income_need": 60000,
+  "min_liquidity_buffer": 50000,
+  "withdrawal_rate_rule": 0.04,
+  "inflation_assumption": 0.025,
+  "client_notes": "Funded: $600,000 in a traditional IRA (pre-tax) plus $150,000 of taxable cash. Five more working years at $90,000, then Social Security at 67. The question is whether to convert the IRA to a Roth all at once (into the 24% and 32% brackets) or a bracket at a time.",
+  "social_security_income": 30000,
+  "social_security_start_age": 67
+ },
+ "current_holdings": [
+  {"holding_id": "h1", "asset_class": "ETF", "ticker": "VTI", "current_market_value": 600000, "account_tax_wrapper": "TRAD_IRA", "expense_ratio": 0.0003},
+  {"holding_id": "h2", "asset_class": "MONEY_MARKET", "current_market_value": 150000, "account_tax_wrapper": "TAXABLE"}
+ ],
+ "proposed_options": [
+  {"option_id": "pi1", "option_name": "Convert the IRA a bracket at a time (22%)",
+   "holdings": [
+    {"replaces": "h1", "asset_class": "ETF", "ticker": "VTI", "proposed_value": 600000, "account_tax_wrapper": "TRAD_IRA", "roth_conversion_bracket": "0.22", "expense_ratio": 0.0003},
+    {"replaces": "h2", "asset_class": "MONEY_MARKET", "proposed_value": 150000, "account_tax_wrapper": "TAXABLE"}
+   ]},
+  {"option_id": "pi2", "option_name": "Convert the whole IRA to a Roth now",
+   "holdings": [
+    {"replaces": "h1", "asset_class": "ETF", "ticker": "VTI", "proposed_value": 600000, "account_tax_wrapper": "ROTH_IRA", "expense_ratio": 0.0003},
+    {"replaces": "h2", "asset_class": "MONEY_MARKET", "proposed_value": 150000, "account_tax_wrapper": "TAXABLE"}
+   ]}
+ ]
+}

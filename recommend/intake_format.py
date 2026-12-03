@@ -17,10 +17,15 @@ def option_from_moves(payload: dict, moves: list[dict], name: str) -> dict:
         hid = current.get("holding_id") or f"h{n}"
         value = float(current["current_market_value"])
         move = by_holding.get(hid)
-        keep = {"replaces": hid, "asset_class": current["asset_class"], "ticker": current.get("ticker"),
-                "proposed_value": value}
+        # a kept holding carries everything the current one does (account, fees, an annuity's terms), so the intake
+        # reads it as the same holding and not as a sale into a taxable account
+        keep = {**{k: v for k, v in current.items() if k not in ("holding_id", "current_market_value")},
+                "replaces": hid, "proposed_value": value}
         if move is None:
             rows.append(keep)
+            continue
+        if move.get("kind") == "CONVERT":
+            rows.append({**keep, "account_tax_wrapper": "TRAD_IRA", "roth_conversion": move["conversion"]})
             continue
         left = value - move["amount"]
         partial = left > 0.005 * value

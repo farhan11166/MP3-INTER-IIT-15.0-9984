@@ -220,9 +220,10 @@ def test_after_tax_comparison_credits_an_annuity_through_its_entered_terms():
         data["current_holdings"] = [{**HIDDEN, "asset_class": kind, "current_market_value": 1000, "holding_id": "h1", **terms}]
         data["proposed_options"] = []
         return convert(data)[1][0]["expected_return"]
-    assert credited(**FIA) == pytest.approx(0.055)                                       # 5.5% inside a 2%-10% band
+    from server.compare_intake import BASE_EQUITY_RATE
+    assert credited(**FIA) == pytest.approx(min(max(BASE_EQUITY_RATE, 0.02), 0.10))   # the Base equity rate inside a 2%-10% band
     assert credited(**{**FIA, "cap_rate": 0.04}) == pytest.approx(0.04)                  # capped
-    assert credited(**{**FIA, "participation_rate": 0.5}) == pytest.approx(0.0275)
+    assert credited(**{**FIA, "participation_rate": 0.5}) == pytest.approx(min(max(0.5 * BASE_EQUITY_RATE, 0.02), 0.10))
     assert credited(**{**FIA, "floor_rate": 0.03, "participation_rate": 0.1}) == pytest.approx(0.03)  # the floor
     assert credited("FIXED_ANNUITY", **FA) == pytest.approx(0.04)                        # the guaranteed rate
     with pytest.raises(ValueError, match="needs"):
@@ -264,7 +265,7 @@ def test_an_annuitised_contract_cannot_be_sold_and_the_wrapper_and_payout_amount
                                                 "proposed_value": 100000, **{**FA, "contract_status": "annuitised"}}]
     assert service.analyze(kept)["status"] == "ok"       # keeping it as it is is fine
     qualified = _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **{**FA, "annuity_wrapper": "qualified"}}, 1000.0)
-    assert qualified.wrapper == "TRADITIONAL_IRA"
+    assert qualified.wrapper == "TRAD_IRA"
     assert _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **FA}, 1000.0).wrapper == "TAXABLE_BROKERAGE"
     amount = {k: v for k, v in FA.items() if k != "payout_rate"}
     paid = _holding({**HIDDEN, "asset_class": "FIXED_ANNUITY", **amount, "payout_amount": 6000}, 100000.0)

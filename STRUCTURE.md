@@ -40,12 +40,20 @@ the Hardware industry); the FF3 forecast (`python -m backtest forecast ...`) is 
 ## 2. What happens when the advisor clicks "Run analysis"
 
 ```
-input_page/app.js  runAnalysis()
-   |-- POST /api/analyze              -> server/service.py analyze()            (backtest + retirement)
-   |-- POST /api/project_portfolios   -> service.project_portfolios()           (whole-portfolio fan chart)
-   |-- POST /api/project  (per holding)-> service.project()                     (per-holding methods)
+input_page/app.js  runAnalysis()                      (all requests leave at once; each card draws when its answer lands)
+   |-- POST /api/recommend_intake     -> recommend/api.py recommend_intake()   (lead verdict; generated moves vs the advisor's options)
+   |     with no proposal given: the page waits for this one and uses its suggested_option as the proposal below
+   |-- POST /api/compare_intake       -> service.compare_intake()              (after-tax CI vs PI: Bear/Base/Bull + history Monte Carlo)
+   |-- POST /api/score_intake         -> scoring/api.py                        (portfolio score, holding ratings)
+   |-- POST /api/withdrawal_intake    -> server/withdrawal.py                  (will the money last; sustainable spending)
+   |-- POST /api/roth_intake          -> server/roth.py                        (only with a traditional IRA holding)
+   |-- POST /api/switch_backtest      -> service.switch_backtest()             (the switch replayed on real history)
+   |-- POST /api/analyze              -> service.analyze()                     (backtest + retirement engine)
+   |-- POST /api/project_portfolios   -> service.project_portfolios()          (whole-portfolio fan chart)
    v
-renderResults() -> renderStrategies / renderBacktestPanel / renderProjectionPanel (charts via charts.js)
+renderResults() -> renderLeadVerdict / renderComparison / renderWithdrawal / renderRoth / renderPortfolioChart /
+                   renderScores / renderRecommendation / renderBacktestPanel / renderSwitchBacktest   (charts via charts.js)
+   |-- "Generate client proposal" -> POST /api/client_proposal -> server/proposal_pdf.py (PDF from the run's results)
 ```
 
 The page's asset list leads with the kinds that have a backtest history: S&P 500 index (`SP500_INDEX`), mutual fund (`MUTUAL_FUND`), ETF (`ETF`),
@@ -381,16 +389,15 @@ lasts at least as often; keep if ahead in at most 35%; a missing cost basis hold
 | Piece | File |
 |---|---|
 | Day-1 sell, keep, buy, taxes and costs; year-by-year to age 90 | `projections/new/projection.py`, `assets.py`, `taxes.py` |
-| Bad-year paths: first N years bad, one random draw, Monte Carlo (current and every option on the same paths), ranking | `projections/new/scenarios.py` |
-| A scenario may carry a yearly rate path (`paths`), which is how bad years are placed | `projections/new/assets.py` (`scenario_rate`) |
+| Monte Carlo on paths drawn from real history (current and every option on the same paths), ranking | `projections/new/scenarios.py`, `server/history_mc.py` |
+| A scenario may carry a yearly rate path (`paths`), which is how a history draw is applied | `projections/new/assets.py` (`scenario_rate`) |
 | Service and routes | `server/service.py` (`compare`, `compare_intake`), `server/app.py` |
 | Page: assumptions block and the verdict card | `input_page/index.html`, `app.js` (`compareSettings`, `renderComparison`) |
 
-**Bad years (both engines).** A year is bad with probability `bad_year_probability` (default 1 in 6.6, the share of
-calendar years the US market lost 10% or more in 1927-2025), loses a random amount inside `bad_year_range`
-(default -10% to -21%), and the other years are set so the average still equals the scenario rate. Zero bad years
-in a run is possible. Engine 1: `build_bad_years_market` (random) and `build_early_bad_years_market` (first N years
-bad) in `core/asset_projection.py`. The page's "Bad years per 20" box sets the chance for both engines.
+**Bad years.** Engine 2 (the after-tax comparison, the score, the recommender) draws whole calendar years from real
+history (`server/history_mc.py`), so bad years come with their real frequency, depth and clustering and the same
+years hit every asset. Engine 1 (`core/asset_projection.py`, the research package) keeps its parametric rule:
+`build_bad_years_market` (random) and `build_early_bad_years_market` (first N years bad).
 
 **Index backtests.** `backtest/providers/annuities/` holds the Dow Jones, Nasdaq Composite and Russell 2000 price
 providers (registered as `DJIA_INDEX`, `NASDAQ_INDEX`, `RUSSELL2000_INDEX`); the S&P 500 stays in `benchmarks`. The

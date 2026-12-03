@@ -15,6 +15,8 @@ def client_rates(client: dict, specs: list[dict]) -> dict:
     gold gain costs this client (federal + 3.8% NIIT + state), measured on the unrealised gain they hold."""
     from server.tax_rates import client_tax_rates, total_gain
     earned, pension = client.get("earned_income") or None, client.get("pension") or None
+    if pension is None and client.get("social_security"):   # retired on Social Security alone: that is the income
+        pension = 0.0
     form = {"filing_status": client.get("filing_status"), "state_code": client.get("state"),
             "current_age": client["current_age"], "retirement_age": client["retirement_age"],
             "current_earned_income": earned, "other_retire_income": pension,

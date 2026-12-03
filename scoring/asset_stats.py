@@ -66,9 +66,17 @@ def monthly_prices(rows: list[tuple[date, float]]) -> list[tuple[date, float]]:
     return [by_month[k] for k in sorted(by_month)]
 
 
+INDEX_ALIASES = {  # the tickers the form uses for the index classes (compare_intake names a holding by its ticker)
+    "SP500": "SP500_INDEX", "SPX": "SP500_INDEX", "^GSPC": "SP500_INDEX", "S&P500": "SP500_INDEX", "S&P 500": "SP500_INDEX",
+    "RUSSELL2000": "RUSSELL2000_INDEX", "RUT": "RUSSELL2000_INDEX", "^RUT": "RUSSELL2000_INDEX",
+    "DJIA": "DJIA_INDEX", "DJI": "DJIA_INDEX", "^DJI": "DJIA_INDEX", "NASDAQ": "NASDAQ_INDEX", "^IXIC": "NASDAQ_INDEX",
+}
+
+
 def history_rows(name: str, asset_type: str) -> tuple[list[tuple[date, float]], str] | None:
     """(dated prices, where they came from), or None when the holding has no saved prices."""
     key = (name or "").strip().upper()
+    key = INDEX_ALIASES.get(key, key)
     if key in INDEX_FILES:
         file, dcol, pcol, fmt = INDEX_FILES[key]
         path = DATA / file

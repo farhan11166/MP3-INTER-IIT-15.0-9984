@@ -127,7 +127,7 @@ def test_core_reproduces_the_research_packages_baseline_percentiles():
 def test_run_options_gives_exactly_what_run_gives_for_each_option():
     import json
     from pathlib import Path
-    from projection import run, run_options
+    run, run_options = _engine().run, _engine().run_options
     data = json.loads((Path(__file__).resolve().parents[1] / "projections" / "new" / "sample_input.json").read_text())
     first = data["proposed_portfolio"]
     second = [{"id": "p1", "keep": "h1"}] + [{"id": f"p{i}", "keep": f"h{i}"} for i in range(2, 8)]
@@ -135,3 +135,58 @@ def test_run_options_gives_exactly_what_run_gives_for_each_option():
     for name, plan in (("a", first), ("b", second)):
         assert both[name] == run(data["client"], data["current_portfolio"], plan, data["scenarios"])
     assert both["a"]["scenarios"][0]["strategies"]["CI"] is both["b"]["scenarios"][0]["strategies"]["CI"]  # shared, not recomputed
+
+
+# --- compounding does not stop at retirement
+def _engine():
+    sys.path.insert(0, str(ROOT / "projections" / "new"))   # its modules import each other by bare name
+    import projection
+    return projection
+
+
+def _ci(client, holdings, rate=0.05):
+    P = _engine()
+    scenario = {"name": "flat", "rates": {"EQUITY": rate, "CASH": rate, "BOND": rate}, "inflation": client.get("inflation", 0.0)}
+    return P.run(client, holdings, [{"id": h["id"], "keep": h["id"]} for h in holdings], [scenario])["scenarios"][0]["strategies"]["CI"]
+
+
+ROTH = [{"id": "r", "name": "Roth ETF", "asset_type": "ETF", "account": "ROTH_IRA", "value": 1_000_000, "expense_ratio": 0, "income_yield": 0}]
+RETIRED = {"current_age": 60, "retirement_age": 60, "eval_ages": [70, 80, 90], "filing_status": "SINGLE", "state": "", "inflation": 0.0}
+
+
+def test_after_retirement_the_balance_still_grows_by_the_return_less_what_is_withdrawn():
+    """$1,000,000 growing 5% with $30,000 taken at the end of each year: end = start * 1.05 - 30,000, to the cent."""
+    yearly = _ci({**RETIRED, "annual_income_need": 30000}, ROTH)["yearly"]
+    wealth = 1_000_000.0
+    for year in yearly:
+        wealth = wealth * 1.05 - 30000
+        assert year["wealth_end"] == pytest.approx(wealth, abs=0.01)
+        assert year["return_after_fees"] == pytest.approx(0.05) and year["withdrawal_rate"] == pytest.approx(30000 / year["wealth_start"])
+
+
+def test_a_withdrawal_rate_below_the_return_preserves_capital_and_above_it_erodes_it():
+    kept = _ci({**RETIRED, "annual_income_need": 30000}, ROTH)["yearly"]       # 3% of the start, 5% growth
+    eroded = _ci({**RETIRED, "annual_income_need": 80000}, ROTH)["yearly"]     # 8% of the start, 5% growth
+    assert all(y["wealth_end"] > y["wealth_start"] for y in kept)
+    assert all(y["wealth_end"] < y["wealth_start"] for y in eroded[:5])
+    assert eroded[0]["withdrawal_rate"] > eroded[0]["return_after_fees"] > kept[0]["withdrawal_rate"]
+
+
+def test_inflation_makes_a_fixed_real_spending_need_outgrow_a_fixed_return():
+    """The withdrawal rate rises each year by the inflation rate while the return stays put, so capital is kept for a while and then erodes."""
+    yearly = _ci({**RETIRED, "annual_income_need": 60000, "inflation": 0.035}, ROTH, rate=0.068)["yearly"]
+    rates = [y["withdrawal_rate"] for y in yearly[:10]]
+    assert rates[0] < 0.068 < rates[-1] and rates == sorted(rates)
+    assert yearly[0]["wealth_end"] > yearly[0]["wealth_start"] and yearly[9]["wealth_end"] < yearly[9]["wealth_start"]
+    assert all(y["growth"] > 0 for y in yearly if y["wealth_start"] > 0)   # growth is never switched off
+
+
+def test_every_year_balances_for_the_sample_and_the_demo_personas():
+    import json
+    from pathlib import Path
+    P = _engine()
+    root = Path(__file__).resolve().parents[1]
+    s = json.loads((root / "projections" / "new" / "sample_input.json").read_text())
+    for strategy in P.run(s["client"], s["current_portfolio"], s["proposed_portfolio"], s["scenarios"])["scenarios"][1]["strategies"].values():
+        for y in strategy["yearly"]:
+            assert y["wealth_end"] == pytest.approx(y["wealth_start"] + y["growth"] - y["taken_from_portfolio"], abs=0.01)

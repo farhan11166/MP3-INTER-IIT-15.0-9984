@@ -288,7 +288,7 @@ def replay(positions, rates, start, end, frequency, taxes):
     if fund_days:
         days = sorted(set.intersection(*fund_days))
     elif frequency == "annual":
-        days = [date(y, 12, 31) for y in range(start.year + 1, end.year + 1)]
+        days = [d for d in (date(y, 12, 31) for y in range(start.year + 1, end.year + 1)) if d <= end]
     else:
         days, d = [], start
         while (d := month_end(date(d.year + d.month // 12, d.month % 12 + 1, 1))) <= end:
@@ -305,8 +305,9 @@ def replay(positions, rates, start, end, frequency, taxes):
 
 def _stats(rows):
     days, vals = [r[0] for r in rows], [r[1] for r in rows]
-    return {"value": vals[-1], "after_tax": rows[-1][2], "cagr": cagr(days, vals), "max_drawdown": max_drawdown(vals),
-            "worst_period": min(b / a - 1 for a, b in zip(vals, vals[1:]))}
+    steps = [b / a - 1 for a, b in zip(vals, vals[1:]) if a]   # none when the window holds no whole period
+    return {"value": vals[-1], "after_tax": rows[-1][2], "cagr": cagr(days, vals) if len(vals) > 1 else None,
+            "max_drawdown": max_drawdown(vals), "worst_period": min(steps) if steps else None}
 
 
 def _section(ci, pi):

@@ -1,7 +1,7 @@
 """POST /api/score and /api/score_intake. New routes only; the existing endpoints are untouched."""
 from __future__ import annotations
 
-from .portfolio import BAD_YEAR_PROB, BAD_YEAR_RANGE, score_portfolios
+from .portfolio import score_portfolios
 
 
 def _number(settings: dict, key: str, default, low, high):
@@ -14,15 +14,15 @@ def _number(settings: dict, key: str, default, low, high):
 def _run(client, current, options, scenario, settings):
     if not isinstance(settings, dict):
         raise ValueError("score settings must be an object")
-    return score_portfolios(
-        client, current, options, scenario, int(_number(settings, "n_draws", 100, 5, 500)),
-        int(_number(settings, "seed", 7, 0, 2**31)), _number(settings, "bad_year_probability", BAD_YEAR_PROB, 0, 0.99),
-        settings.get("bad_year_range", BAD_YEAR_RANGE))
+    from server.service import history_model
+    sampler = history_model(current, options.values(), [scenario]).sampler(scenario)
+    return score_portfolios(client, current, options, scenario, int(_number(settings, "n_draws", 100, 5, 500)),
+                            int(_number(settings, "seed", 7, 0, 2**31)), sampler=sampler)
 
 
 def score(payload: dict) -> dict:
     """Body: {client, current_portfolio, proposed_options: [{name, holdings}], scenario: {name, rates}} in the
-    projections/new format, plus optional n_draws (100), seed, bad_year_probability, bad_year_range."""
+    projections/new format, plus optional n_draws (100) and seed."""
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     for key in ("client", "current_portfolio", "proposed_options", "scenario"):

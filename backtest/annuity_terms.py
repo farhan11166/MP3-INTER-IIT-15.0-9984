@@ -114,7 +114,7 @@ def prepare_rows(data: dict, today: date) -> tuple[dict, list[str]]:
             raise ValueError(f"{kind.replace('_', ' ').title()} {hid} needs {', '.join(missing)}. "
                              "Enter the contract's terms; there are no defaults.")
         year, rate, effective = surrender_charge(row, today)
-        if row.get("exit_surrender_pct") is None:
+        if _blank(row.get("exit_surrender_pct")):   # a blank from a file or the API means "use the schedule"
             row["exit_surrender_pct"] = effective
         notes.append(f"{kind.replace('_', ' ').title()} {hid}: contract year {year}; surrender charge {rate:.1%} from the "
                      f"schedule, {effective:.2%} of the contract after the {float(row['free_withdrawal_pct']):.0%} free "

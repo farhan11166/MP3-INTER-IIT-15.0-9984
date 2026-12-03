@@ -2,7 +2,9 @@
 
 # What counts as "best overall outcome": the highest portfolio score (scoring/) among portfolios that pass the guards.
 LASTS_TOLERANCE = 0.02          # guard: money must last at least as often as today's portfolio, less this
-MIN_POINTS_GAIN = 3.0           # a switch must beat the current portfolio by at least this many score points
+MIN_POINTS_GAIN = 0.0   # a change may not score lower than the current portfolio
+MIN_MONEY_GAIN, MIN_MONEY_GAIN_SHARE = 1000.0, 0.01   # and must leave at least this much more after tax at the last age:
+                                                     # the larger of $1,000 and 1% of the current portfolio's median
 MIN_BATCH_WINS = 4              # ...and win in at least this many of the 5 draw batches (score steadiness)
 
 # Moves tried on each holding
@@ -13,3 +15,5 @@ TRIM_TO = 0.15                  # ...down to this share, the rest going into an 
 EQUITY_TOLERANCE = 0.15         # equity share this far from the age-based target is moved back toward it
 MIN_MOVE_VALUE = 1000.0         # ignore moves smaller than this many dollars
 DRAWS_SCREEN, DRAWS_FINAL = 40, 100   # random draws for the first screen of single moves, and for the final contest
+
+CONVERSION_BRACKETS = (0.12, 0.22, 0.24)   # Roth conversion candidates: fill this federal bracket each year
