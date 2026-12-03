@@ -1412,3 +1412,10 @@ input.needs-value::placeholder { color: var(--warn); font-weight: 600; }
 
 .withdrawal-suggestion { font-weight: 600; margin: 0.4rem 0 0.2rem; }
 .strategy-title { margin: 0.8rem 0 0.2rem; font-size: 1rem; }
+
+/* the portfolio's advisory fee: one block under the current holdings, one in each proposal */
+.advisory-card { margin-top: 16px; padding: 18px 22px 14px; }
+.pi-option > .advisory { padding: 0 22px 14px; }
+.advisory-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 16px; align-items: end; }
+.advisory-note { margin: 10px 0 0; min-height: 1em; }
+.advisory-note:empty { display: none; }

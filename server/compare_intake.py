@@ -10,6 +10,7 @@ import re
 from datetime import date
 
 from backtest.units import check_rate_units
+from backtest.advisory import plan_fees
 from backtest.annuity_terms import annuity_account, contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
 
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
@@ -289,6 +290,9 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
         by_id[hid] = row
         current.append(_holding(row, hid, _num(row, "current_market_value", f"holding {hid}"), f"holding {hid}"))
         account_of[hid] = _account(current[-1])
+    fee_now, fee_options = plan_fees(payload)   # the portfolio's advisory fee: None everywhere when none is entered
+    if fee_now is not None:
+        current = [{**spec, "plan_advisory": fee_now} for spec in current]
     if by_rate:
         client["annual_income_need"] = spending_from_rate(client, current, _num(form, "withdrawal_rate_rule", "client"))
     options = {}
@@ -327,6 +331,8 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
             elif value > 0:  # a different holding or a forced sale and rebuy: sell the old one, buy this
                 plan.append(_holding(row, f"{name[:12]}-new{n}", float(value), name))
         plan += [{"id": hid, "keep": hid} for hid in by_id if hid not in listed]  # not mentioned: left as is
+        if fee_options[k - 1] is not None:  # every row of the plan, kept ones too, pays the option's own fee
+            plan = [{**spec, "plan_advisory": fee_options[k - 1]} for spec in plan]
         options[name] = plan
     return client, current, options
 

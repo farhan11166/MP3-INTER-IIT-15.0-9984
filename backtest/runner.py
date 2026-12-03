@@ -22,6 +22,7 @@ from .engine import (
     sortino_ratio, window_performance, years_ago,
 )
 from .units import check_rate_units
+from .advisory import equivalent_rate, plan_fees
 from .providers.benchmarks.reit_index import fund_kind
 from .annuity_terms import ANNUITY_REQUIRED, PAYOUTS_PER_YEAR, missing_annuity_terms  # noqa: F401  (re-exported)
 from .registry import BACKTEST_DIR, Registry
@@ -309,6 +310,18 @@ def _load_csv(path: Path) -> list[Client]:
     return clients
 
 
+def _with_advisory(sleeves: list[Sleeve], fee_now: dict | None, fee_new: dict | None) -> list[Sleeve]:
+    """Add the portfolio's advisory fee to every sleeve as a yearly rate: the AUM rate, and a retainer as its share
+    of the portfolio's value today (backtest/advisory.equivalent_rate). The performance fee is not replayed here.
+    The sleeve's action is left as it was: a holding that only pays a different adviser is not traded."""
+    if fee_now is None and fee_new is None:
+        return sleeves
+    old_rate = equivalent_rate(fee_now, sum(s.current.value for s in sleeves))
+    new_rate = equivalent_rate(fee_new, sum(s.proposed.value for s in sleeves))
+    return [replace(s, current=replace(s.current, advisory_fee=s.current.advisory_fee + old_rate),
+                    proposed=replace(s.proposed, advisory_fee=s.proposed.advisory_fee + new_rate)) for s in sleeves]
+
+
 def _json_client(item: Record) -> Client:
     current: dict[str, Holding] = {}
     for index, row in enumerate(item.get("current_holdings") or [], 1):
@@ -319,6 +332,7 @@ def _json_client(item: Record) -> Client:
     options = item.get("proposed_options") or []
     if not options and item.get("proposed_holdings"):
         options = [{"holdings": item["proposed_holdings"]}]
+    fee_now, fee_options = plan_fees({**item, "proposed_options": options})
     proposals = []
     for index, option in enumerate(options, 1):
         changes: dict[str, Sleeve] = {}
@@ -339,9 +353,11 @@ def _json_client(item: Record) -> Client:
                 new_sleeves.append(_sleeve(sleeve_id, Holding("OTHER", 0), new, row))
         sleeves = [changes.get(key, Sleeve(key, holding, holding)) for key, holding in current.items()]
         proposals.append(Proposal(_text(option, "option_id", f"pi{index}"),
-                                  _text(option, "option_name", f"Proposal {index}"), sleeves + new_sleeves))
+                                  _text(option, "option_name", f"Proposal {index}"),
+                                  _with_advisory(sleeves + new_sleeves, fee_now, fee_options[index - 1])))
     if not proposals:
-        proposals.append(Proposal("", "", [Sleeve(key, holding, holding) for key, holding in current.items()]))
+        proposals.append(Proposal("", "", _with_advisory([Sleeve(key, holding, holding) for key, holding in current.items()],
+                                                         fee_now, fee_now)))
     return _client(item["client"], proposals)
 
 

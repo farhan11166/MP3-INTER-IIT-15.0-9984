@@ -37,6 +37,7 @@ HOLDING_DEFAULTS = {
     "qualified_dividends": True,  # False: dividends taxed as ordinary income (e.g. REITs, bond funds)
     "expense_ratio": 0.0,  # yearly, decimal
     "advisory_fee": 0.0,  # yearly, decimal
+    "plan_advisory": None,  # the whole portfolio's advisory fee (backtest/advisory.plan_fee), repeated on each holding
     "contract_fee": 0.0,  # yearly M&E + rider fees for annuities, decimal
     "exit_fee_pct": 0.0,  # charged on the amount sold (redemption fee, exit clause)
     "surrender_schedule": [],  # surrender charge by contract year, e.g. [0.07, 0.06, ...]

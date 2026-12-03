@@ -148,11 +148,14 @@ def _fee_cost(client: dict, current: list[dict], plan: list[dict] | None) -> dic
     pays more fee dollars, and a fund's own expenses are inside its price): the day-1 exit, surrender and purchase
     charges plus the yearly fee rate (expense + advisory + contract) on today's money for every year to the last
     evaluation age."""
+    from backtest.advisory import equivalent_rate
     from projection import build_portfolio
     positions, day1 = build_portfolio(current, plan, client["current_age"], gross=False)
     total = sum(p.value for p in positions) or 1.0
     rate = sum(p.value * (p.spec.get("expense_ratio", 0.0) + p.spec.get("advisory_fee", 0.0)
                           + p.spec.get("contract_fee", 0.0)) for p in positions) / total
+    plan_fee = next((p.spec["plan_advisory"] for p in positions if p.spec.get("plan_advisory")), None)
+    rate += equivalent_rate(plan_fee, total)   # the portfolio's AUM fee and retainer, as a yearly rate
     years = max(1, max(client["eval_ages"]) - client["current_age"])
     switch = day1.exit_and_surrender + day1.purchase_fees
     return {"yearly_rate": rate, "day1": switch, "years": years, "total": switch + rate * total * years}

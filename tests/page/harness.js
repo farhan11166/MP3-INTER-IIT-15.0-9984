@@ -91,6 +91,25 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   const folded = n => { const d = [...doc.querySelectorAll('details')].find(x => x.querySelector('summary') && x.querySelector('summary').textContent.startsWith(n)); return d ? d.open : null; };
   check('hidden by default: candidates, history basis, per-asset analysis', folded('Everything tried') === false && folded('The history behind') === false && folded('Analysis of each asset') === false);
   check('no per-holding projection charts and no bad-year settings', !/Compare with|Every method in numbers|Random bad years/.test(body()));
+  // the portfolio's advisory fee: a block under the current holdings and one in each proposal
+  const feeBox = doc.querySelector('#currentAdvisory .advisory'), set = (boxEl, name, value) => { const f = boxEl.querySelector('[name=' + name + ']'); f.value = value; f.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  const shownIn = boxEl => [...boxEl.querySelectorAll('label')].filter(l => !l.hidden).map(l => l.querySelector('input, select').name).join(',');
+  check('advisory fee starts as none and sends nothing', shownIn(feeBox) === 'fee_type' && !('current_advisory' in w.__t.collectInputs()));
+  set(feeBox, 'fee_type', 'aum'); set(feeBox, 'aum_rate', '1');
+  const aumSent = w.__t.collectInputs().current_advisory;
+  check('AUM fee asks for the rate and billing frequency and sends the rate as a decimal', shownIn(feeBox) === 'fee_type,aum_rate,billing_frequency' && aumSent.fee_type === 'aum' && aumSent.aum_rate === 0.01 && aumSent.billing_frequency === 'quarterly');
+  set(feeBox, 'fee_type', 'retainer'); set(feeBox, 'retainer_amount', '500'); set(feeBox, 'billing_frequency', 'monthly');
+  const retSent = w.__t.collectInputs().current_advisory;
+  check('retainer asks for the amount per billing period', shownIn(feeBox) === 'fee_type,retainer_amount,billing_frequency' && retSent.retainer_amount === 500 && retSent.billing_frequency === 'monthly' && !('aum_rate' in retSent));
+  set(feeBox, 'fee_type', 'aum_performance'); set(feeBox, 'hurdle_rate', '6'); set(feeBox, 'performance_fee_rate', '20');
+  const perfSent = w.__t.collectInputs().current_advisory;
+  check('performance fee adds the hurdle and the share above it', shownIn(feeBox) === 'fee_type,aum_rate,billing_frequency,hurdle_rate,performance_fee_rate' && perfSent.hurdle_rate === 0.06 && perfSent.performance_fee_rate === 0.2);
+  const feePanel = w.__t.panels()[0], panelBox = feePanel && feePanel.querySelector('.advisory');
+  set(panelBox, 'fee_type', 'none');
+  const feeOption = w.__t.collectInputs().proposed_options.find(o => o.option_id === 'pi' + feePanel.dataset.number);
+  check('a proposal has its own fee block, "same as current" by default, and sends its own choice', [...panelBox.querySelector('[name=fee_type]').options][0].value === '' && !!feeOption && feeOption.advisory.fee_type === 'none');
+  const feeDraft = w.__t.draftFromGroup(w.__t.groupsFromJson({ client: {}, current_advisory: { fee_type: 'aum', aum_rate: 0.0125, billing_frequency: 'semi_annual' }, current_holdings: [], proposed_options: [{ option_id: 'pi1', advisory: { fee_type: 'retainer', retainer_amount: 900, billing_frequency: 'annual' }, holdings: [] }] })[0], notes);
+  check('a client file brings its advisory fees back as field values', feeDraft.advisory.fee_type === 'aum' && feeDraft.advisory.aum_rate === '1.25' && feeDraft.advisory.billing_frequency === 'semi_annual' && feeDraft.proposals[0].advisory.retainer_amount === '900');
   console.log((ok.filter(Boolean).length) + ' of ' + ok.length + ' checks passed');
   process.exit(ok.every(Boolean) ? 0 : 1);
 })().catch(e => { console.log('ERROR', e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); });

@@ -26,7 +26,8 @@ def _scale(value: float, zero: float, full: float, points: float) -> float:
 
 
 def yearly_cost(spec: dict) -> float:
-    return spec["expense_ratio"] + spec["advisory_fee"] + spec["contract_fee"]
+    return (spec["expense_ratio"] + spec["advisory_fee"] + spec["contract_fee"]
+            + (spec.get("plan_advisory") or {}).get("aum_rate", 0.0))   # the portfolio's AUM fee falls on every holding
 
 
 def _rates(rates: dict | None) -> dict:

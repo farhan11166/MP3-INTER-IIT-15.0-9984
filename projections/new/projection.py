@@ -276,7 +276,9 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
     rmd_age = 75 if TAX_YEAR - age0 >= 1960 else 73
     first_short = None
     cum = {"need": 0.0, "funded": 0.0, "taxes": 0.0, "fees_and_charges": 0.0, "shortfall_years": 0,
-           "roth_converted": 0.0, "roth_conversion_tax": 0.0}
+           "roth_converted": 0.0, "roth_conversion_tax": 0.0, "advisory_fees": 0.0}
+    # the portfolio's advisory fee: every holding of a plan carries the same one, so the first found is the plan's
+    plan_fee = next((p.spec["plan_advisory"] for p in positions if p.spec.get("plan_advisory")), None)
     snapshots, yearly = {}, []
     returns_gross, returns_net = [], []
 
@@ -293,7 +295,8 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                 "cumulative_roth_converted": cum["roth_converted"], "cumulative_roth_conversion_tax": cum["roth_conversion_tax"],
                 "roth_balance": sum(p.value for p in positions if p.pool == "ROTH_IRA"),
                 "traditional_balance": sum(p.value for p in positions if p.pool == "TRAD_IRA" and p.liquid),
-                "cumulative_fees_and_charges": cum["fees_and_charges"], "shortfall_years": cum["shortfall_years"],
+                "cumulative_fees_and_charges": cum["fees_and_charges"], "cumulative_advisory_fees": cum["advisory_fees"],
+                "shortfall_years": cum["shortfall_years"],
                 "money_lasts": first_short is None or first_short >= age, "first_shortfall_age": first_short,
                 "death_benefit": sum(p.death_benefit for p in positions
                                      if p.kind == "WHOLE_LIFE" or (p.kind == "TERM_LIFE" and p.term_left > 0))}
@@ -357,6 +360,10 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                 stock_gain += g
         if start_value > 0:
             returns_gross.append(gross_gain / start_value)
+        advisory = 0.0 if gross else _advisory_fee(positions, plan_fee, start_value, net_gain, index)
+        net_gain -= advisory
+        cum["fees_and_charges"] += advisory
+        cum["advisory_fees"] += advisory
         after_growth = sum(p.value for p in positions if p.liquid)  # every holding has grown, whether retired or not
         income = base + invest
         # Required minimum distributions from traditional accounts.
@@ -467,6 +474,26 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                        "roth_converted": converted, "roth_conversion_tax": conversion_tax})
     snapshots[end_age] = snapshot(end_age, guaranteed_now)
     return {"snapshots": snapshots, "yearly": yearly, "first_shortfall_age": first_short, "spending_cuts": cuts}
+
+def _advisory_fee(positions: list[Position], plan: dict | None, start_value: float, net_gain: float, index: float) -> float:
+    """Charge the year's portfolio advisory fee and return it. Taken from every liquid holding in proportion.
+
+      AUM          aum_rate x the value at the start of the year (the rate is already the effective yearly one)
+      retainer     the yearly dollars, raised by inflation
+      performance  performance_rate x the return above the hurdle x the value at the start of the year; the return
+                   is after fund expenses, the AUM fee and the retainer. No high-water mark: each year stands alone.
+    """
+    liquid = [p for p in positions if p.liquid and p.value > 0]
+    total = sum(p.value for p in liquid)
+    if not plan or total <= 0 or start_value <= 0:
+        return 0.0
+    fee = plan["aum_rate"] * start_value + plan["retainer"] * index
+    excess = (net_gain - fee) / start_value - plan["hurdle_rate"]
+    fee = min(total, fee + plan["performance_rate"] * max(0.0, excess) * start_value)
+    for p in liquid:
+        p.value *= 1 - fee / total
+    return fee
+
 
 def _bracket_room(income: Income, ctx: TaxContext, top: float) -> float:
     """Ordinary income that can be added this year before taxable income passes `top`."""

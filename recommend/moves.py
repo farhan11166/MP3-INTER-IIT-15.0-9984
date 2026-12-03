@@ -21,6 +21,7 @@ def _index_fund(source: dict, asset_type: str, *, keep_yield: bool) -> dict:
             "asset_type": asset_type, "account": source["account"], "funded_from": pool_of(source),
             "expense_ratio": K.LOW_COST_EXPENSE["EQUITY" if equity else "BOND"],
             "advisory_fee": source["advisory_fee"],
+            "plan_advisory": source.get("plan_advisory"),
             "income_yield": source["income_yield"] if keep_yield else (0.013 if equity else 0.04)}
     return spec
 

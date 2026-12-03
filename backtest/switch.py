@@ -169,7 +169,7 @@ class Rates:
     def factors(self, p, start, end, frequency):
         ticker = self.source(p)
         if ticker:
-            fee = p.spec["advisory_fee"] / (1 if frequency == "annual" else 12)  # fund expenses are in the NAV
+            fee = (p.spec["advisory_fee"] + (p.spec.get("plan_advisory") or {}).get("aum_rate", 0.0)) / (1 if frequency == "annual" else 12)  # fund expenses are in the NAV
             kind = p.kind if p.kind in FUNDS else fund_kind(ticker)
             return {d: f * (1 - fee) for d, f in self.fund(ticker, kind, start, end, frequency).items()}
         unit = Position(dict(p.spec), 1.0, 1.0, p.contract_year)
@@ -192,7 +192,7 @@ def _level_factors(levels: dict, p, frequency):
     if frequency == "annual":
         levels = {d: v for d, v in levels.items() if (d.month, d.day) == (12, 31)}
     days = sorted(levels)
-    fee = (p.spec["expense_ratio"] + p.spec["advisory_fee"]) / (1 if frequency == "annual" else 12)
+    fee = (p.spec["expense_ratio"] + p.spec["advisory_fee"] + (p.spec.get("plan_advisory") or {}).get("aum_rate", 0.0)) / (1 if frequency == "annual" else 12)
     return {b: levels[b] / levels[a] * (1 - fee) for a, b in zip(days, days[1:])}
 
 

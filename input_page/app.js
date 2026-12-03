@@ -84,6 +84,9 @@ const selectChoices = {
   strategy: [['conventional', 'Conventional: taxable, then IRA, then Roth'], ['bracket_0.12', 'Tax-aware: IRA first up to the top of the 12% bracket'],
     ['bracket_0.22', 'Tax-aware: IRA first up to the top of the 22% bracket'], ['bracket_0.24', 'Tax-aware: IRA first up to the top of the 24% bracket']],
   spendingrule: [['fixed', 'Fixed: the need, raised by inflation each year'], ['guardrails', 'Guardrails: cut 10% when the draw drifts 20% above plan, restored when it recovers']],
+  feetype: [['none', 'No advisory fee'], ['aum', 'AUM-based: a % of the portfolio'], ['retainer', 'Fixed retainer (subscription)'], ['aum_performance', 'AUM-based with a performance fee']],
+  feetypeproposal: [['', 'Same as the current portfolio'], ['none', 'No advisory fee'], ['aum', 'AUM-based: a % of the portfolio'], ['retainer', 'Fixed retainer (subscription)'], ['aum_performance', 'AUM-based with a performance fee']],
+  billing: [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['semi_annual', 'Semi-annually'], ['annual', 'Annually']],
   cashreserve: [['spend_first', 'Spend cash first'], ['keep_for_down_years', 'Keep the minimum liquidity reserve for years stocks fall']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
   industry: [['', 'Select industry']], // filled from /api/industries
@@ -254,6 +257,7 @@ function proposalsFromItem(item) {
     return {
       number: match ? Number(match[1]) : undefined,
       name: String(option.option_name ?? '').trim(),
+      advisory: option.advisory,
       holdings: Array.isArray(option.holdings) ? option.holdings : []
     };
   });
@@ -266,6 +270,7 @@ function groupsFromJson(data) {
     return {
       client: item.client,
       options: item.options,
+      advisory: item.current_advisory,
       holdings: Array.isArray(item.current_holdings) ? item.current_holdings : [],
       proposals: proposalsFromItem(item)
     };
@@ -405,12 +410,14 @@ function draftFromGroup(group, notes) {
   const proposals = (group.proposals || []).map(option => ({
     number: option.number,
     name: option.name,
+    advisory: advisoryFromFile(option.advisory, notes),
     rows: proposalRowsFromOption(option, notes)
   }));
   return {
     client,
     options: group.options,
     notes: group.client.client_notes ? String(group.client.client_notes) : '',
+    advisory: advisoryFromFile(group.advisory, notes),
     holdings: entries,
     proposals,
     unlocked: entries.length > 0,
@@ -2264,6 +2271,89 @@ function addFields(target, definitions) {
   definitions.forEach(definition => target.append(createField(definition)));
 }
 
+// --- The portfolio's advisory fee: one block for the current portfolio and one in each proposal. It is a fee on the
+// whole portfolio, not on a holding: a % of the assets under management, a fixed retainer, or the % plus a
+// performance fee above a hurdle rate. A proposal left on "same" pays what the current portfolio pays.
+const ADVISORY_FIELDS = [
+  ['aum_rate', 'AUM fee (% of the portfolio / year)', 'percent'],
+  ['retainer_amount', 'Retainer ($ per billing period)', 'money'],
+  ['billing_frequency', 'Billed', 'billing'],
+  ['hurdle_rate', 'Hurdle rate (% / year)', 'percent'],
+  ['performance_fee_rate', 'Performance fee (% of the return above the hurdle)', 'percent']
+];
+const ADVISORY_SHOWN = {
+  aum: ['aum_rate', 'billing_frequency'],
+  retainer: ['retainer_amount', 'billing_frequency'],
+  aum_performance: ['aum_rate', 'billing_frequency', 'hurdle_rate', 'performance_fee_rate']
+};
+const ADVISORY_NOTES = {
+  aum: 'Charged on the value of the whole portfolio. Billing more often than yearly takes a part of the rate each time.',
+  retainer: 'The same dollar amount each billing period whatever the portfolio is worth, raised by inflation over the years.',
+  aum_performance: 'The AUM fee, plus once a year the performance fee on the return above the hurdle. With a 6% hurdle and an 8% year the fee is charged on the 2%.'
+};
+
+function syncAdvisory(box) {
+  const kind = box.querySelector('[name="fee_type"]').value;
+  const shown = ADVISORY_SHOWN[kind] || [];
+  ADVISORY_FIELDS.forEach(([name]) => {
+    const input = box.querySelector('[name="' + name + '"]');
+    input.closest('label').hidden = !shown.includes(name);
+    input.required = shown.includes(name) && input.tagName !== 'SELECT';
+  });
+  box.querySelector('.advisory-note').textContent = ADVISORY_NOTES[kind] || '';
+}
+
+function createAdvisory(proposal) {
+  const box = document.createElement('div');
+  box.className = 'advisory';
+  const type = createField(['fee_type', proposal ? 'Advisory fee for this proposal' : 'Advisory fee on the current portfolio', proposal ? 'feetypeproposal' : 'feetype']);
+  const fields = document.createElement('div');
+  fields.className = 'advisory-fields';
+  fields.append(type);
+  addFields(fields, ADVISORY_FIELDS);
+  fields.querySelector('[name="billing_frequency"]').value = 'quarterly';
+  const note = document.createElement('p');
+  note.className = 'advisory-note hint';
+  box.append(fields, note);
+  box.addEventListener('change', () => syncAdvisory(box));
+  syncAdvisory(box);
+  return box;
+}
+
+// What the request carries: null for no fee (current) or "same as current" (a proposal).
+function readAdvisory(box) {
+  if (!box) return null;
+  const kind = box.querySelector('[name="fee_type"]').value;
+  if (!kind || (kind === 'none' && !box.closest('.pi-option'))) return null;
+  const fee = { fee_type: kind };
+  (ADVISORY_SHOWN[kind] || []).forEach(name => { fee[name] = readValue(box.querySelector('[name="' + name + '"]')); });
+  return fee;
+}
+
+// The raw field values, for the saved session.
+function advisoryValues(box) {
+  const values = {};
+  if (box) box.querySelectorAll('input, select').forEach(field => { values[field.name] = field.value; });
+  return values;
+}
+
+function fillAdvisory(box, values) {
+  if (!box) return;
+  Object.entries(values || {}).forEach(([name, value]) => {
+    const field = box.querySelector('[name="' + name + '"]');
+    if (field && value !== '' && value != null) field.value = value;
+  });
+  syncAdvisory(box);
+}
+
+// A fee object from a client file (rates as decimals) as field values (rates as percentages).
+function advisoryFromFile(fee, notes) {
+  if (!fee || typeof fee !== 'object') return {};
+  const values = { fee_type: importedValue('feetype', fee.fee_type, notes) };
+  ADVISORY_FIELDS.forEach(([name, , type]) => { values[name] = importedValue(type, fee[name], notes); });
+  return values;
+}
+
 // A holding row's contract terms (expense ratio, CDSC, annuity terms) go in their own labeled block under the row,
 // so they do not land in the row's table columns as unlabeled boxes.
 function groupTerms(fields) {
@@ -2274,6 +2364,8 @@ function groupTerms(fields) {
 }
 addFields(document.querySelector('#identity'), clientFields);
 addFields(document.querySelector('#income'), incomeFields);
+const currentAdvisory = createAdvisory(false);
+document.getElementById('currentAdvisory').append(currentAdvisory);
 
 // --- client defaults: filled into blank fields as real, editable values tagged "default" (the tag goes once the
 // advisor edits the field). Personal facts (name, ages, state, incomes) have none. The same value then reaches every
@@ -2772,7 +2864,7 @@ function createOption(name = '', number) {
   head.append(label, remove);
   const rows = document.createElement('div');
   rows.className = 'pi-rows';
-  panel.append(head, rows);
+  panel.append(head, createAdvisory(true), rows);
   proposed.append(panel);
   setActive(panel);
   return panel;
@@ -2911,12 +3003,19 @@ function collectInputs() {
     return holding;
   });
   // a panel whose rows are all untouched copies of the current holdings is not a proposal: with none, the tool suggests one
-  const edited = panel => Array.from(rowsOf(panel).children).some(row => row.dataset.pristine !== '1');
-  const proposedOptions = panels().filter(edited).map(panel => ({
-    option_id: 'pi' + panel.dataset.number,
-    option_name: panelName(panel),
-    holdings: panelHoldings(panel)
-  }));
+  // (the same holdings under a different advisory fee are a proposal too)
+  const edited = panel => Array.from(rowsOf(panel).children).some(row => row.dataset.pristine !== '1')
+    || readAdvisory(panel.querySelector('.advisory')) !== null;
+  const proposedOptions = panels().filter(edited).map(panel => {
+    const fee = readAdvisory(panel.querySelector('.advisory'));
+    return {
+      option_id: 'pi' + panel.dataset.number,
+      option_name: panelName(panel),
+      holdings: panelHoldings(panel),
+      ...(fee ? { advisory: fee } : {})
+    };
+  });
+  const currentFee = readAdvisory(currentAdvisory);
   // the backtest period box adds backtest_years and rolling_step_months; blank years means the standard windows only
   const options = { ...(analysisOptions || {}) };
   delete options.backtest_years;
@@ -2927,7 +3026,8 @@ function collectInputs() {
     options.rolling_step_months = Number.isInteger(step) && step >= 1 ? Math.min(60, step) : 12;
   }
   return {
-    schema_version: 3, currency: 'USD', client, current_holdings: currentHoldings, proposed_options: proposedOptions,
+    schema_version: 3, currency: 'USD', client, ...(currentFee ? { current_advisory: currentFee } : {}),
+    current_holdings: currentHoldings, proposed_options: proposedOptions,
     ...(Object.keys(options).length ? { options } : {})
   };
 }
@@ -3125,6 +3225,7 @@ function snapshot() {
   const proposals = panels().map(panel => ({
     number: Number(panel.dataset.number),
     name: panel.querySelector('[name="option_name"]').value,
+    advisory: advisoryValues(panel.querySelector('.advisory')),
     rows: Array.from(rowsOf(panel).children, row => {
       const entry = { pristine: row.dataset.pristine === '1' };
       row.querySelectorAll('input, select').forEach(field => { entry[field.name] = field.value; });
@@ -3135,6 +3236,7 @@ function snapshot() {
     client,
     options: analysisOptions,
     notes: form.elements.client_notes.value,
+    advisory: advisoryValues(currentAdvisory),
     holdings: entries,
     proposals,
     activeIndex: panels().indexOf(activePanel),
@@ -3180,11 +3282,14 @@ function applyDraft(draft) {
   });
   fillDefaults(draft.defaults || []);  // blanks (an imported file, an older session) get the defaults
   form.elements.client_notes.value = draft.notes || '';
+  currentAdvisory.querySelector('[name="billing_frequency"]').value = 'quarterly';   // form.reset() left it on the first choice
+  fillAdvisory(currentAdvisory, draft.advisory);
   draft.holdings.forEach(entry => addHolding('', { ...entry, asset_class: assetCode(entry.asset_class) }));
   if (draft.unlocked || draft.holdings.length) showHoldings();
   const proposals = draft.proposals || (draft.proposed && draft.proposed.length ? [{ name: '', rows: draft.proposed }] : []);
   proposals.forEach(option => {
     const panel = createOption(option.name || '', option.number);
+    fillAdvisory(panel.querySelector('.advisory'), option.advisory);
     (option.rows || []).forEach(entry => addProposed(rowsOf(panel), { ...entry, asset_class: assetCode(entry.asset_class) }));
   });
   if (proposals.length) setActive(panels()[Math.min(Math.max(draft.activeIndex || 0, 0), proposals.length - 1)]);
