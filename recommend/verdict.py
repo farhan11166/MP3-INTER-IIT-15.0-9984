@@ -82,3 +82,170 @@ def lead_verdict(rec: dict, comparison: dict | None, backtest: dict | None) -> d
             "reason": reason, "checks": checks,
             "note": "The headline is the best overall outcome by portfolio score. The simulation and history checks set the "
                     "confidence but never change the headline. Evidence from simulations and history, not a guarantee."}
+
+
+# ---------------------------------------------- the plain-language summary ----------------------------------------------
+# What the top of the results page says, in short sentences with dollar amounts. Every figure comes from the
+# recommender, the suggestions and one plain projection (Base scenario, no random crashes); nothing new is assumed.
+BETTER_SHARE = 0.01  # an option is "better" or "worse" than keeping only if it moves wealth by more than 1% of the portfolio
+PLACES = {"CONTRACT": "the annuity", "TAXABLE": "the regular account", "TRAD_IRA": "the IRA", "ROTH_IRA": "the Roth IRA"}
+
+
+def _dollars(amount: float) -> str:
+    step = 1000 if abs(amount) >= 10000 else 100
+    return f"${round(abs(amount) / step) * step:,.0f}"
+
+
+def _plain_note(note: str) -> str:
+    """The projection's day-1 notes, in plain words."""
+    import re
+    m = re.match(r"\$([\d,]+) of (\w+) money is not allocated by the PI and is held as cash", note)
+    if m:
+        return f"${m.group(1)} from {PLACES.get(m.group(2), m.group(2))} is not reinvested and would sit in cash."
+    m = re.match(r"(\w+): sale proceeds after costs cover ([\d.]+)% of the proposed purchases", note)
+    if m:
+        if float(m.group(2)) < 1:
+            return (f"A new holding is set to be held in {PLACES.get(m.group(1), m.group(1))}, but nothing sold there pays "
+                    "for it, and money cannot simply be moved into an IRA. Check the new holding's tax wrapper (for "
+                    "example, choose Non-qualified when it replaces an annuity held outside an IRA).")
+        if float(m.group(2)) >= 95:
+            return ""  # exit charges shave a little off what can be bought: expected, not a problem
+        return f"Only {m.group(2)}% of the new holdings in {PLACES.get(m.group(1), m.group(1))} can be paid for."
+    m = re.match(r"(\w+): no cost basis given", note)
+    if m:
+        return f"{m.group(1)}: no cost basis was entered, so the tax on selling it is taken as zero."
+    return note
+
+
+def _deterministic(client: dict, current: list[dict], plan, scenario: dict) -> dict:
+    """One projection in a normal market (Base rates, no crashes): when the money runs out and the day-1 costs."""
+    from projection import run
+    strategies = run(client, current, plan, [scenario])["scenarios"][0]["strategies"]
+    strategy = strategies["PI"] if plan is not None else strategies["CI"]
+    charges = strategy.get("day1_charges") or {}
+    return {"runs_out": strategy["first_shortfall_age"],
+            "day1": charges.get("exit_and_surrender", 0.0) + charges.get("purchase_fees", 0.0) + charges.get("tax_total", 0.0)}
+
+
+def _affordable(client: dict, current: list[dict], scenario: dict) -> float:
+    """The yearly spending (today's money) at which the current portfolio lasts to the last age in a normal market."""
+    low, high = 0.0, float(client["annual_income_need"])
+    for _ in range(18):
+        mid = (low + high) / 2
+        if _deterministic({**client, "annual_income_need": mid}, current, None, scenario)["runs_out"] is None:
+            low = mid
+        else:
+            high = mid
+    return low
+
+
+def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dict]], rec: dict, suggestions: dict,
+                  scenario: dict) -> dict:
+    """{headline, why, changes, warnings, proposals: [{name, verdict, text, warnings}], money_lasts, alternatives}.
+
+    The suggestion is the portfolio that leaves the most money after fees, switching costs and taxes while the money
+    lasts at least as often as today (select.suggest, goal "most_money"); every option is judged on the same
+    simulations. Wealth is the average after tax at the last evaluation age, in today's money (client's inflation)."""
+    from projection import build_portfolio
+    from .select import _fee_cost
+    age0, last = client["current_age"], max(client["eval_ages"])
+    inflation = client.get("inflation", 0.025)
+    today = lambda amount: amount / (1 + inflation) ** max(0, last - age0)  # noqa: E731
+    total = sum(float(h["value"]) for h in current)
+    table = (suggestions or {}).get("table") or []
+    ci = table[0]["metrics"] if table else (rec.get("current") or {})  # the same simulations as the options
+    ci_fees = _fee_cost(client, current, None)["yearly_rate"]
+    out = {"why": [], "changes": [], "proposals": [], "alternatives": []}
+
+    def warnings_of(plan) -> list[str]:
+        """Plain warnings, the ones that move money (cash left over, a wrong account) first."""
+        _, day1 = build_portfolio(current, plan, age0, gross=False)
+        notes = [n for n in dict.fromkeys(_plain_note(n) for n in day1.notes) if n]
+        return sorted(notes, key=lambda n: 0 if ("cash" in n or "wrapper" in n) else 1)
+
+    pick = next((s for s in (suggestions or {}).get("suggestions", []) if "most_money" in s["goals"]), None)
+    if pick is not None and pick.get("_plan") is not None:
+        plan, m = pick["_plan"], pick["metrics"]
+        wealth = today(m["wealth_vs_current"])
+        fees = m["yearly_fee_rate"]
+        day1 = _deterministic(client, current, plan, scenario)["day1"]
+        from_advisor = pick["source"] == "advisor"
+        out["headline"] = (f"We suggest: {pick['name']}" if from_advisor
+                           else "We suggest a few changes to the current portfolio")
+        out["suggested_option"] = pick.get("option")
+        out["warnings"] = warnings_of(plan)
+        if wealth > 0:
+            out["why"].append(f"It leaves about {_dollars(wealth)} more after tax at age {last} (in today's money) "
+                              "than keeping things as they are.")
+        if fees < ci_fees - 0.0001:
+            out["why"].append(f"Yearly fees fall from {ci_fees:.2%} to {fees:.2%} of the portfolio: about "
+                              f"{_dollars((ci_fees - fees) * total)} a year less on today's balance.")
+        out["why"].append(f"Switching costs about {_dollars(day1)} once (exit charges and tax on what is sold)."
+                          if day1 >= 50 else "Switching costs nothing up front: no exit charges and no tax on the sales.")
+        if m["prob_money_lasts"] > ci.get("prob_money_lasts", 0) + 0.005:
+            out["why"].append(f"The money lasts to {last} a little more often in our tests: {m['prob_money_lasts']:.0%} "
+                              f"of the time, against {ci['prob_money_lasts']:.0%} now.")
+        if out["warnings"]:
+            out["why"].append("Fix the problems listed below before acting on this; they change the numbers.")
+        out["changes"] = [c.replace("Everything ", "All of ").replace(" changes", "") if c.startswith("Everything ") else c
+                          for c in pick["changes"]] if not from_advisor else [f"Use {pick['name']} as entered."]
+    else:
+        out["headline"] = "We suggest keeping the current portfolio"
+        out["why"].append("None of the changes we tried, including the proposals entered, leaves clearly more money "
+                          "after fees, switching costs and taxes.")
+
+    # each proposal the advisor entered, against keeping the current portfolio
+    rows = {r["name"]: r["metrics"] for r in (suggestions or {}).get("table", []) if r.get("kind") == "advisor"}
+    for name, plan in advisor.items():
+        warnings = warnings_of(plan)
+        m = rows.get(name)
+        if m is None:
+            out["proposals"].append({"name": name, "verdict": "Not compared", "text": "", "warnings": warnings})
+            continue
+        wealth = today(m["wealth_vs_current"])
+        verdict = ("Better than keeping" if wealth > BETTER_SHARE * total
+                   else "Worse than keeping" if wealth < -BETTER_SHARE * total else "About the same as keeping")
+        text = (f"It leaves about {_dollars(wealth)} {'more' if wealth > 0 else 'less'} after tax at age {last} "
+                "(in today's money)." if abs(wealth) >= 100 else "It hardly changes the money left at the end.")
+        if abs(m["yearly_fee_rate"] - ci_fees) >= 0.0001:
+            text += f" Yearly fees: {m['yearly_fee_rate']:.2%} instead of {ci_fees:.2%}."
+        if wealth < -BETTER_SHARE * total and any("cash" in w or "wrapper" in w for w in warnings):
+            text += " The main reason is the problem below."
+        out["proposals"].append({"name": name, "verdict": verdict, "text": text, "warnings": warnings})
+
+    # will the money last?
+    need = float(client["annual_income_need"])
+    normal = _deterministic(client, current, None, scenario)["runs_out"]
+    chance = ci.get("prob_money_lasts")
+    if normal is None and (chance is None or chance >= 0.5):
+        out["money_lasts"] = {"answer": "Yes, most likely", "note": "",
+                              "text": f"Spending {_dollars(need)} a year (in today's money), the savings last past {last} in a "
+                                      "normal market" + (f", and in {chance:.0%} of our tests with random market crashes."
+                                                         if chance is not None else ".")}
+    else:
+        affordable = _affordable(client, current, scenario)
+        at_retirement = need * (1 + inflation) ** max(0, client["retirement_age"] - age0)
+        text = (f"The client plans to spend {_dollars(need)} a year in today's money (about {_dollars(at_retirement)} a year "
+                f"by age {client['retirement_age']} with {inflation:.1%} inflation). ")
+        text += (f"Even in a normal market the savings run out at about age {normal}. " if normal is not None
+                 else "In a normal market the savings last, but bad market years can empty them. ")
+        if chance is not None:
+            text += f"In our tests with random market crashes, the money lasted to {last} only {chance:.0%} of the time. "
+        text += (f"To last to {last} in a normal market, spending would need to be about {_dollars(affordable)} a year "
+                 "(today's money), or the client would need to save more or retire later.")
+        out["money_lasts"] = {"answer": "Probably not" if (chance or 0) < 0.5 else "Not in a normal market",
+                              "text": text, "affordable": affordable, "runs_out_age": normal,
+                              "note": "Switching investments changes this only a little; how much is spent each year "
+                                      "matters far more."}
+
+    # other good options, one line each; options with the same result are named together
+    lines: dict[str, list[str]] = {}
+    for s in (suggestions or {}).get("suggestions", []):
+        if s.get("source") == "suggested" and s is not pick:
+            m = s["metrics"]
+            result = (f"{_dollars(today(m['wealth_vs_current']))} {'more' if m['wealth_vs_current'] >= 0 else 'less'} "
+                      f"after tax at {last}, fees {m['yearly_fee_rate']:.2%} a year.")
+            lines.setdefault(result, []).append(s["title"].replace("Best for: ", "").lower())
+    out["alternatives"] = [f"If {' or '.join(goals)} matters most: {result}" for result, goals in lines.items()]
+    out.setdefault("warnings", [])
+    return out

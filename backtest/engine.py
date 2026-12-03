@@ -556,7 +556,10 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
                        and current_age < PENALTY_FREE_AGE else 0.0)
     entry, exit_cost = 0.0, 0.0
     for holding, buying, amount in ((old, False, costs["total_sold"]), (new, True, costs["total_bought"])):
-        if holding.asset_class in ("MUTUAL_FUND", "ETF") and amount:
+        # a CDSC typed on the form is already charged above (sale.sell_charge_pct); charging the prospectus CDSC
+        # on the same sale would count it twice, so the form's figure wins (an ETF's spread is a separate cost)
+        typed_cdsc = not buying and holding.asset_class == "MUTUAL_FUND" and holding.exit_charge > 0
+        if holding.asset_class in ("MUTUAL_FUND", "ETF") and amount and not typed_cdsc:
             try:
                 identified = replace(holding, ticker=identifier(holding))
                 history = (histories or {}).get(holding.asset)

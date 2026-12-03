@@ -80,7 +80,8 @@ def with_loss(basis):
 
 def test_selling_at_a_loss_saves_tax_and_selling_at_a_gain_costs_tax():
     loss, gain, flat = (with_loss(b)["day1_charges"]["tax_capital_gains_tax"] for b in (80000, 10000, 50000))
-    assert loss < 0 < gain and flat == pytest.approx(0, abs=1e-6)
+    # sold at its cost basis, the fund's 1% exit fee ($500) lowers what is received, so the sale is a $500 loss
+    assert loss < 0 < gain and -0.5 * 500 < flat < 0
 
 
 def test_the_carried_loss_is_used_in_later_years():

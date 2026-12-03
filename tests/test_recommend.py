@@ -292,3 +292,110 @@ def test_when_nothing_helps_the_candidates_are_sorted_best_first(monkeypatch):
     scores = [c["score"] for c in out["candidates"]]
     assert out["winner"] is None and scores == sorted(scores, reverse=True) and len(scores) > 1
     assert next(iter(out["_candidate_moves"])) and out["candidates"][0]["name"] in out["_candidate_moves"]
+
+
+# --- suggested proposals: one per goal, built from the current holdings, generated moves and the advisor's proposals
+def two_proposals():
+    """Two holdings; the advisor has two proposals that each change a different holding in a self-funded way."""
+    data = expensive_fund_client()
+    first = data["current_holdings"][0]
+    second = {"holding_id": "h9", "asset_class": "ETF", "ticker": "VTI", "current_market_value": 50000,
+              "cost_basis": 50000, "expense_ratio": 0.0003, "advisory_fee": 0.015}
+    data["current_holdings"].append(second)
+    data["proposed_options"] = [
+        {"option_id": "p1", "option_name": "Cut the VTI fee", "holdings": [
+            {"replaces": "h9", "asset_class": "ETF", "ticker": "VTI", "proposed_value": 50000, "advisory_fee": 0.002}]},
+        {"option_id": "p2", "option_name": "Cut the fund fee and swap to cash", "holdings": [
+            {"replaces": first["holding_id"], "asset_class": "MUTUAL_FUND", "ticker": "VFIAX", "proposed_value": 100000,
+             "expense_ratio": 0.0125, "advisory_fee": 0.002},
+            {"replaces": "h9", "asset_class": "MONEY_MARKET", "proposed_value": 50000}]},
+    ]
+    return data
+
+
+def test_advisor_proposals_split_into_sleeves_that_pay_for_themselves():
+    from recommend.intake_format import advisor_units
+    data = two_proposals()
+    units = advisor_units(data, ["Cut the VTI fee", "Cut the fund fee and swap to cash"])
+    keys = [u["key"] for u in units]
+    # the one-sleeve proposal is a single unit; the two-sleeve one is the whole plus each sleeve on its own
+    assert keys == ["advisor0:all", "advisor1:all", "advisor1:h1", "advisor1:h9"]
+    assert units[2]["holdings"] == {"h1"} and "0.20% advisory fee" in units[2]["label"]
+    # an unchanged row is not a change, and a sleeve that needs another sleeve's money stays with the rest
+    kept = data["current_holdings"][1]
+    data["proposed_options"][1]["holdings"].append({"replaces": "h2", "asset_class": kept["asset_class"],
+                                                    "ticker": kept.get("ticker"), "proposed_value": kept["current_market_value"]})
+    data["proposed_options"][1]["holdings"][1]["proposed_value"] = 80000  # h9: 50,000 -> 80,000 needs money
+    data["proposed_options"][1]["holdings"].append({"replaces": None, "asset_class": "ETF", "ticker": "VOO",
+                                                    "proposed_value": 1000})
+    units = advisor_units(data, ["a", "b"])
+    rest = next(u for u in units if u["key"] == "advisor1:rest")
+    assert rest["holdings"] == {"h9"} and len(rest["rows"]) == 2 and "h2" not in {h for u in units for h in u["holdings"]}
+
+
+@pytest.mark.slow
+def test_suggestions_pick_one_portfolio_per_goal_and_can_mix_proposals():
+    from recommend.api import recommend_intake
+    from server import compare_intake as intake
+    out = recommend_intake(two_proposals())
+    sug = out["suggestions"]
+    assert [g["goal"] for g in sug["goals"]] == ["most_money", "safest_income", "lowest_tax", "lowest_cost", "best_overall"]
+    assert sug["table"][0]["kind"] == "current" and {r["name"] for r in sug["table"] if r["kind"] == "advisor"} == {
+        "Cut the VTI fee", "Cut the fund fee and swap to cash"}
+    won = [g for s in sug["suggestions"] for g in s["goals"]]
+    assert len(won) == len(set(won))  # each goal has at most one winner
+    ci = sug["table"][0]["metrics"]
+    for s in sug["suggestions"]:
+        if "safest_income" not in s["goals"]:  # every other goal keeps the money lasting as often as today's
+            assert s["metrics"]["prob_money_lasts"] >= ci["prob_money_lasts"] - 0.02
+        if s["option"]:  # a suggestion goes back into the form as it is
+            assert s["option"]["option_name"].startswith("Best for: ")
+            intake.convert({**two_proposals(), "proposed_options": [s["option"]]})
+    # the fee cut on VTI (proposal 1) and the cheaper fund (a generated move or proposal 2) touch different holdings,
+    # so the cheapest portfolio found mixes them and is cheaper than either proposal alone
+    # proposal 2 keeps the 1.25% fund; its cash sleeve plus a cheap index copy of that fund is cheaper than any
+    # proposal alone, so the lowest-cost suggestion is a mix of a proposal's sleeve and a generated move
+    cheapest = next(s for s in sug["suggestions"] if "lowest_cost" in s["goals"])
+    advisor_costs = [r["metrics"]["costs_vs_current"] for r in sug["table"] if r["kind"] == "advisor"]
+    assert cheapest["source"] == "suggested" and cheapest["metrics"]["costs_vs_current"] < min(advisor_costs)
+    assert len(cheapest["from"]) >= 2
+
+
+# --- the plain-language answer at the top of the results page
+def test_engine_notes_are_put_in_plain_words():
+    from recommend.verdict import _plain_note
+    assert _plain_note("$800,000 of CONTRACT money is not allocated by the PI and is held as cash") == \
+        "$800,000 from the annuity is not reinvested and would sit in cash."
+    assert "tax wrapper" in _plain_note("TRAD_IRA: sale proceeds after costs cover 0.0% of the proposed purchases; x")
+    assert _plain_note("TAXABLE: sale proceeds after costs cover 98.8% of the proposed purchases; x") == ""
+    assert _plain_note("h5: no cost basis given, assumed equal to value (no taxable gain)").startswith("h5: no cost basis")
+
+
+def test_spending_that_empties_the_savings_is_explained_with_an_affordable_amount():
+    from recommend.verdict import _affordable, _deterministic
+    from server import compare_intake as intake
+    data = two_proposals()
+    data["client"]["annual_income_need"] = 400000  # far more than these savings can pay
+    c, cur, _ = intake.convert(data)
+    base = intake.DEFAULT_SCENARIOS[1]
+    assert _deterministic(c, cur, None, base)["runs_out"] is not None
+    affordable = _affordable(c, cur, base)
+    assert 0 < affordable < 400000
+    assert _deterministic({**c, "annual_income_need": affordable}, cur, None, base)["runs_out"] is None
+
+
+@pytest.mark.slow
+def test_plain_answer_names_one_suggestion_and_judges_each_proposal_on_the_same_numbers():
+    from recommend.api import recommend_intake
+    out = recommend_intake(two_proposals())
+    plain = out["plain"]
+    assert plain["headline"].startswith("We suggest")
+    assert [p["name"] for p in plain["proposals"]] == ["Cut the VTI fee", "Cut the fund fee and swap to cash"]
+    table = {r["name"]: r for r in out["suggestions"]["table"]}
+    for p in plain["proposals"]:  # the verdict follows the same simulated wealth as the suggestions table
+        gain = table[p["name"]]["metrics"]["wealth_vs_current"]
+        assert p["verdict"].startswith("Better") == (gain > 0 and p["verdict"] != "About the same as keeping")
+    assert plain["money_lasts"]["answer"] and plain["money_lasts"]["text"]
+    assert all("_plan" not in s for s in out["suggestions"]["suggestions"])  # engine detail stays on the server
+    if plain["changes"]:
+        assert "$" in plain["why"][0] and "after tax" in plain["why"][0]

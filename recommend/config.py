@@ -6,6 +6,7 @@ MIN_POINTS_GAIN = 0.0   # a change may not score lower than the current portfoli
 MIN_MONEY_GAIN, MIN_MONEY_GAIN_SHARE = 1000.0, 0.01   # and must leave at least this much more after tax at the last age:
                                                      # the larger of $1,000 and 1% of the current portfolio's median
 MIN_BATCH_WINS = 4              # ...and win in at least this many of the 5 draw batches (score steadiness)
+MIN_DOLLAR_GAIN = 100.0         # a suggested proposal must beat the current portfolio on its goal by this many dollars
 
 # Moves tried on each holding
 HIGH_COST = 0.004               # yearly expense + advisory + contract fee above which a cheaper copy is tried

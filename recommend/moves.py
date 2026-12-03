@@ -53,15 +53,17 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
     if total <= 0:
         return []
     moves, used = [], set()
-    name = lambda s: s["name"] or s["asset_type"].replace("_", " ").title()  # noqa: E731
+    name = lambda s: (s["name"] if s["name"] and s["name"] != s["asset_type"]  # noqa: E731
+                      else s["asset_type"].replace("_", " ").lower())
     # 1. a cheaper copy of the same holding
     for s in specs:
         cost = s["expense_ratio"] + s["contract_fee"]
         if s["asset_type"] in LOW_COST_TYPES and cost >= K.HIGH_COST and s["value"] >= K.MIN_MOVE_VALUE:
             into = LOW_COST_TYPES[s["asset_type"]]
             moves.append(_make("LOW_COST", s, s["value"], into,
-                               f"Move {name(s)} (fees {cost:.2%} a year) into a {K.LOW_COST_EXPENSE['EQUITY' if into == 'ETF' else 'BOND']:.2%} "
-                               f"index {'ETF' if into == 'ETF' else 'bond fund'}", keep_yield=True))
+                               f"Swap {name(s)} (${s['value']:,.0f}) for a low-cost index "
+                               f"{'fund' if into == 'ETF' else 'bond fund'}: fees drop from {cost:.2%} to "
+                               f"{K.LOW_COST_EXPENSE['EQUITY' if into == 'ETF' else 'BOND']:.2%} a year", keep_yield=True))
             used.add(s["id"])
     # 2. trim one big undiversified holding
     for s in specs:
@@ -71,8 +73,9 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
             if amount >= K.MIN_MOVE_VALUE:
                 into = CONCENTRATION_TYPES[s["asset_type"]]
                 moves.append(_make("TRIM", s, min(amount, s["value"]), into,
-                                   f"Trim {name(s)} from {share:.0%} to {K.TRIM_TO:.0%} of the portfolio, into an index "
-                                   f"{'ETF' if into == 'ETF' else 'bond fund'}", keep_yield=False))
+                                   f"Sell ${min(amount, s['value']):,.0f} of {name(s)} so it is {K.TRIM_TO:.0%} of the "
+                                   f"portfolio instead of {share:.0%}, and put that money in a low-cost index "
+                                   f"{'fund' if into == 'ETF' else 'bond fund'} (less riding on one investment)", keep_yield=False))
                 used.add(s["id"])
     # 3. bring the stock/bond mix toward an age-based target
     equity = sum(s["value"] for s in specs if ASSET_TYPES[s["asset_type"]] == "EQUITY")
@@ -86,8 +89,8 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
             amount = min(s["value"], (share - target) * total)
             if amount >= K.MIN_MOVE_VALUE:
                 moves.append(_make("REBALANCE", s, amount, "BOND_FUND",
-                                   f"Move {amount:,.0f} dollars of {name(s)} into a bond fund: stocks are {share:.0%} of the "
-                                   f"portfolio, a plain age rule for {client['current_age']} says about {target:.0%}", keep_yield=False))
+                                   f"Move ${amount:,.0f} of {name(s)} into a bond fund, so stocks are about {target:.0%} of the "
+                                   f"portfolio instead of {share:.0%} (a common rule of thumb at age {client['current_age']})", keep_yield=False))
     elif share < target - K.EQUITY_TOLERANCE:
         pool = [s for s in specs if ASSET_TYPES[s["asset_type"]] in ("BOND", "CASH") and s["asset_type"] != "CD"
                 and s["id"] not in used]
@@ -96,8 +99,9 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
             amount = min(s["value"], (target - share) * total)
             if amount >= K.MIN_MOVE_VALUE:
                 moves.append(_make("REBALANCE", s, amount, "ETF",
-                                   f"Move {amount:,.0f} dollars of {name(s)} into an index ETF: stocks are {share:.0%} of the "
-                                   f"portfolio, a plain age rule for {client['current_age']} says about {target:.0%}", keep_yield=False))
+                                   f"Move ${amount:,.0f} of {name(s)} into a low-cost stock index fund, so stocks are about "
+                                   f"{target:.0%} of the portfolio instead of {share:.0%} (a common rule of thumb at age "
+                                   f"{client['current_age']})", keep_yield=False))
     # 4. convert a traditional IRA to a Roth over the years, filling one federal bracket each year
     years = max(1, min(60, max(90, *client.get("eval_ages", [90])) - int(client["current_age"])))
     for s in specs:

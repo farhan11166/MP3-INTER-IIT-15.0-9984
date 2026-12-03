@@ -86,8 +86,8 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
         raise ValueError("Current holding ids must be unique")
     held = {s["id"]: Position(s, float(s["value"]), float(s["value"] if s["cost_basis"] is None else s["cost_basis"]),
                               int(s["contract_year"]), 0, int(s["premium_years"]), int(s["term_years"]),
-                              float(s["death_benefit"]))
-            for s in specs}
+                              float(s["death_benefit"]), year_start_value=float(s["value"]))  # day 1: the free
+            for s in specs}                                                                 # withdrawal is of today's value
     for s in specs:
         can_gain = ASSET_TYPES[s["asset_type"]] not in ("CASH", "CD", "BOND", "INCOME_ANNUITY", "TERM_LIFE")
         if s["cost_basis"] is None and pool_of(s) in ("TAXABLE", "CONTRACT") and s["value"] and can_gain and not gross:

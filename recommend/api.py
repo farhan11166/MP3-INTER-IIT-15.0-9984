@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from .intake_format import option_from_moves
-from .select import recommend
-from .verdict import lead_verdict
+from .select import recommend, suggest
+from .verdict import lead_verdict, plain_summary
 
 NAME = "Recommended portfolio"
 
@@ -66,4 +66,19 @@ def recommend_intake(payload: dict) -> dict:
     except (ValueError, KeyError) as error:
         comparison, out["comparison_error"] = None, str(error)
     out["lead"] = lead_verdict(out, comparison, out["backtest"])
+    try:  # several proposals, each the best found for one goal (most money, safest income, lowest tax, lowest cost)
+        out["suggestions"] = suggest(payload, client, current, advisor, scenario, **kwargs)
+    except (ValueError, KeyError) as error:
+        out["suggestions"] = {"error": str(error)}
+    try:  # the short, plain-language answer shown at the top of the results page
+        out["plain"] = plain_summary(client, current, advisor, out, out["suggestions"], scenario)
+        fee_warnings = service.fund_fee_warnings(payload)
+        out["plain"]["warnings"] = fee_warnings + out["plain"]["warnings"]
+        fix = "Fix the problems listed below before acting on this; they change the numbers."
+        if fee_warnings and out["plain"]["changes"] and fix not in out["plain"]["why"]:
+            out["plain"]["why"].append(fix)
+    except (ValueError, KeyError) as error:
+        out["plain"] = {"error": str(error)}
+    for item in (out["suggestions"] or {}).get("suggestions", []) if isinstance(out["suggestions"], dict) else []:
+        item.pop("_plan", None)  # engine detail, not for the page
     return out

@@ -87,23 +87,25 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
     candidates.sort(key=lambda c: (-c["eligible"], -c["score"]))
     reasons = []
     if wins:
-        reasons += [f"{best} leaves {entry['why']['total']:+,.0f} after tax at the last age on average, and scores "
-                    f"{entry['score']:.1f} against {ci['score']:.1f} for the current portfolio "
-                    f"(+{_gain(entry, ci):.1f}), ahead in {entry['batches_better_than_current']} of {entry['batches']} draw batches.",
-                    f"Money lasts in {entry['prob_money_lasts']:.0%} of simulations (current: {ci['prob_money_lasts']:.0%})."]
+        reasons += [f"{best} leaves {entry['why']['total']:+,.0f} after tax at the last age on average, and has an overall "
+                    f"rating of {entry['score']:.0f} out of 100, against {ci['score']:.0f} for the current portfolio. The rating "
+                    "adds up how good each holding is (return, risk, fees, taxes) and how the simulations turn out. It came "
+                    f"out ahead in {entry['batches_better_than_current']} of {entry['batches']} groups of tests.",
+                    f"The money lasts in {entry['prob_money_lasts']:.0%} of our tests (current: {ci['prob_money_lasts']:.0%})."]
         if best not in advisor and advisor:
             top = max(advisor, key=lambda n: final["options"][n]["score"])
-            reasons.append(f"The advisor's best proposal ({top}) scores {final['options'][top]['score']:.1f}.")
+            reasons.append(f"The best proposal entered ({top}) is rated {final['options'][top]['score']:.0f}.")
     elif entry is not None and not richer:
-        reasons.append(f"The best candidate ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
-                       f"average, under the {bar:,.0f} needed to be worth a change (it scores {_gain(entry, ci):+.1f} points).")
+        reasons.append(f"The best change found ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
+                       f"average, under the {bar:,.0f} needed to be worth a change (it moves the rating by "
+                       f"{_gain(entry, ci):+.1f} out of 100).")
     elif entry is not None and not steady:
-        reasons.append(f"The best candidate ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
-                       f"average, but is ahead in only {entry['batches_better_than_current']} of {entry['batches']} draw "
-                       f"batches; a change needs {K.MIN_BATCH_WINS}.")
+        reasons.append(f"The best change found ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
+                       f"average, but comes out ahead in only {entry['batches_better_than_current']} of {entry['batches']} "
+                       f"groups of tests; we only suggest a change that is ahead in {K.MIN_BATCH_WINS}.")
     elif entry is not None:
-        reasons.append(f"The best candidate ({best}) scores {_gain(entry, ci):+.1f} points against the current portfolio; "
-                       f"a change may not score lower.")
+        reasons.append(f"The best change found ({best}) moves the overall rating by {_gain(entry, ci):+.1f} out of 100; "
+                       f"we do not suggest a change that lowers it.")
     else:
         reasons.append("Every candidate makes the money last less often than the current portfolio does.")
     reasons.append("This is evidence from simulations and history, not a guarantee.")
@@ -114,3 +116,191 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
             "winner_detail": entry if wins else None, "current": ci, "candidates": candidates, "reasons": reasons,
             "moves": [{k: v for k, v in m.items() if k != "new"} for m in moves], "draws": final["draws"],
             "rule": RULE, "_candidate_moves": built}
+
+
+# ------------------------------------------- suggested proposals, by goal -------------------------------------------
+# Each goal says how much better a portfolio is than the current one (positive = better), from the same simulations
+# the score uses (scoring/portfolio.score_portfolios, "why": exact differences against the current portfolio at the
+# last evaluation age). Every goal except the safest income must also keep the money lasting as often as today's.
+def _wealth(e: dict) -> float:
+    return e["why"]["total"]                                   # mean after-tax wealth, vs current
+
+
+def _tax(e: dict) -> float:
+    return e["why"]["memo_extra_tax_paid"] - e["why"]["tax_owed_if_cashed_out"]   # tax paid + owed on cash-out, vs current
+
+
+def _cost(e: dict) -> float:
+    return e["fee_cost"]["total"]
+
+
+def _fee_cost(client: dict, current: list[dict], plan: list[dict] | None) -> dict:
+    """Fees and switch costs from the holdings themselves, not from simulated dollars (a portfolio that grows more
+    pays more fee dollars, and a fund's own expenses are inside its price): the day-1 exit, surrender and purchase
+    charges plus the yearly fee rate (expense + advisory + contract) on today's money for every year to the last
+    evaluation age."""
+    from projection import build_portfolio
+    positions, day1 = build_portfolio(current, plan, client["current_age"], gross=False)
+    total = sum(p.value for p in positions) or 1.0
+    rate = sum(p.value * (p.spec.get("expense_ratio", 0.0) + p.spec.get("advisory_fee", 0.0)
+                          + p.spec.get("contract_fee", 0.0)) for p in positions) / total
+    years = max(1, max(client["eval_ages"]) - client["current_age"])
+    switch = day1.exit_and_surrender + day1.purchase_fees
+    return {"yearly_rate": rate, "day1": switch, "years": years, "total": switch + rate * total * years}
+
+
+def _with_costs(scored: dict, client: dict, current: list[dict], plans: dict[str, list[dict]]) -> dict:
+    scored["current"]["fee_cost"] = _fee_cost(client, current, None)
+    for name, entry in scored["options"].items():
+        entry["fee_cost"] = _fee_cost(client, current, plans[name])
+    return scored
+
+
+GOALS = [
+    {"goal": "most_money", "title": "Most money for retirement",
+     "means": "highest average after-tax wealth at the last evaluation age",
+     "gain": lambda e, ci: _wealth(e), "min_gain": K.MIN_DOLLAR_GAIN, "guard": True},
+    {"goal": "safest_income", "title": "Safest retirement income",
+     "means": "money lasts in the most simulations, then the best bad-case (10th percentile) after-tax wealth",
+     "gain": lambda e, ci: (e["prob_money_lasts"] - ci["prob_money_lasts"]) * 1e9
+                           + (e["p10_after_tax_wealth"] - ci["p10_after_tax_wealth"]),
+     "min_gain": K.MIN_DOLLAR_GAIN, "guard": False},
+    {"goal": "lowest_tax", "title": "Lowest tax",
+     "means": "fewest dollars of tax paid along the way plus tax owed if everything is cashed out at the end "
+              "(a slower-growing portfolio also owes less, so read it beside the wealth column)",
+     "gain": lambda e, ci: -_tax(e), "min_gain": K.MIN_DOLLAR_GAIN, "guard": True},
+    {"goal": "lowest_cost", "title": "Lowest fees and switching costs",
+     "means": "least paid in day-1 exit and purchase charges plus the yearly fee rate (expense, advisory and contract "
+              "fees) on today's money to the last evaluation age",
+     "gain": lambda e, ci: _cost(ci) - _cost(e), "min_gain": K.MIN_DOLLAR_GAIN, "guard": True},
+    {"goal": "best_overall", "title": "Best all-round",
+     "means": "highest overall rating out of 100: how good each holding is (return, risk, fees, taxes) and how often "
+              "the money lasts",
+     "gain": lambda e, ci: _gain(e, ci), "min_gain": K.MIN_POINTS_GAIN, "guard": True},
+]
+
+
+def _metrics(e: dict | None, ci_cost: float) -> dict:
+    """What the page shows for one portfolio; differences are against the current portfolio (0 for it)."""
+    if e is None:
+        return {}
+    why = e.get("why")
+    return {"score": e["score"], "prob_money_lasts": e["prob_money_lasts"],
+            "p10_after_tax_wealth": e["p10_after_tax_wealth"], "median_liquidity_margin": e["median_liquidity_margin"],
+            "wealth_vs_current": _wealth(e) if why else 0.0, "tax_vs_current": _tax(e) if why else 0.0,
+            "costs_vs_current": _cost(e) - ci_cost, "yearly_fee_rate": e["fee_cost"]["yearly_rate"],
+            "day1_cost": e["fee_cost"]["day1"]}
+
+
+def _named(units: list[dict]) -> dict[str, list[dict]]:
+    out, seen = {}, set()
+    for unit in units:
+        name, n = unit["name"], 2
+        while name in seen:
+            name, n = f"{unit['name']} ({n})", n + 1
+        seen.add(name)
+        out[name] = [unit]
+    return out
+
+
+def _combine(units: list[dict]) -> list[dict]:
+    """Greedy: take units best first, each on holdings no earlier unit has changed."""
+    taken, used = [], set()
+    for unit in units:
+        if unit.get("whole") and not unit["holdings"]:
+            continue  # only new purchases: cannot tell which holding pays for them
+        if used.isdisjoint(unit["holdings"]):
+            taken.append(unit)
+            used |= unit["holdings"]
+    return taken
+
+
+def suggest(payload: dict, client: dict, current: list[dict], advisor: dict[str, list[dict]], scenario: dict, *,
+            seed: int = 7, draws_screen: int = K.DRAWS_SCREEN, draws_final: int = K.DRAWS_FINAL, sampler=None) -> dict:
+    """Several proposals, each the best found for one goal (GOALS), built from the current holdings, the generated
+    moves and the advisor's own proposals (split into sleeves that pay for themselves, so a sleeve of one proposal
+    can be combined with a sleeve of another, or with a move on a holding the proposal leaves alone).
+
+    1. screen: every unit on its own, on draws_screen simulations;
+    2. per goal: the two best units, and the best units on different holdings combined into one mix;
+    3. final: those finalists and the advisor's proposals on draws_final fresh simulations; per goal the best one
+       that beats the current portfolio (by K.MIN_DOLLAR_GAIN dollars, or K.MIN_POINTS_GAIN score points).
+    Returns {"goals", "suggestions": [one per distinct winning portfolio], "table": current, advisor and suggested
+    portfolios side by side, "draws"}."""
+    from server.compare_intake import convert
+    from .intake_format import advisor_units, move_unit, option_from_units
+
+    units = [move_unit(payload, m) for m in M.generate(client, current)] + advisor_units(payload, list(advisor))
+    singles = _named(units)
+
+    def plans(candidates: dict[str, list[dict]]) -> dict[str, list[dict]]:
+        options = [option_from_units(us, name, f"s{n}") for n, (name, us) in enumerate(candidates.items(), 1)]
+        _, _, converted = convert({**payload, "proposed_options": options})
+        return converted
+
+    finalists: dict[str, list[dict]] = {}
+    if singles:
+        screened = plans(singles)
+        screen = _with_costs(_score(client, current, screened, scenario, draws_screen, seed, sampler), client, current, screened)
+        ci = screen["current"]
+        for goal in GOALS:
+            def ok(name):
+                e = screen["options"][name]
+                return goal["gain"](e, ci) > 0 and (not goal["guard"] or _eligible(e, ci))
+            helpful = sorted((n for n in singles if ok(n)), key=lambda n: -goal["gain"](screen["options"][n], ci))
+            for name in [n for n in helpful if not singles[n][0].get("whole")][:2]:  # a whole proposal is already in
+                finalists.setdefault(name, singles[name])
+            # two mixes: best units first (a whole proposal may come first), and sleeves and moves only, so a
+            # proposal's best sleeve can sit beside a move on a holding the rest of that proposal would change
+            for label, pool in (("", helpful), (" (sleeves)", [n for n in helpful if not singles[n][0].get("whole")])):
+                mix = _combine([singles[n][0] for n in pool])
+                if len(mix) > 1:
+                    finalists.setdefault(f"Best mix for {goal['title'].lower()}{label}", mix)
+    # the same portfolio reached two ways is scored once
+    unique, seen = {}, set()
+    for name, us in finalists.items():
+        signature = frozenset(u["key"] for u in us)
+        if signature not in seen:
+            seen.add(signature)
+            unique[name] = us
+    contest = {**advisor, **(plans(unique) if unique else {})}
+    if not contest:
+        return {"goals": [{k: g[k] for k in ("goal", "title", "means")} for g in GOALS], "suggestions": [],
+                "table": [], "draws": 0,
+                "note": "There is nothing to change: no proposal was entered and no move applies to these holdings."}
+    final = _with_costs(_score(client, current, contest, scenario, draws_final, seed + 1, sampler), client, current, contest)
+    ci = final["current"]
+    ci_cost = _cost(ci)
+    by_name: dict[str, dict] = {}
+    for goal in GOALS:
+        candidates = [n for n, e in final["options"].items() if not goal["guard"] or _eligible(e, ci)]
+        best = max(candidates, key=lambda n: goal["gain"](final["options"][n], ci), default=None)
+        if best is None or goal["gain"](final["options"][best], ci) < goal["min_gain"]:
+            continue  # the current portfolio is already the best found for this goal
+        if best not in by_name:
+            us = unique.get(best)
+            by_name[best] = {
+                "name": best, "goals": [], "source": "advisor" if best in advisor else "suggested",
+                "changes": [u["label"] for u in us] if us else ["The advisor's proposal as entered"],
+                "from": sorted({u["source"] for u in us}) if us else [best],
+                "option": option_from_units(us, f"Suggested: {best}", f"suggested-{len(by_name) + 1}") if us else None,
+                "metrics": _metrics(final["options"][best], ci_cost), "_plan": contest[best]}
+        by_name[best]["goals"].append(goal["goal"])
+    titles = {g["goal"]: g["title"] for g in GOALS}
+    for s in by_name.values():  # named by what it is best at, e.g. "Best for: Lowest tax"
+        s["title"] = ("Best for: " if s["source"] == "suggested" else f"{s['name']}, best for: ") +             ", ".join(titles[g] for g in s["goals"])
+        if s["option"]:
+            s["option"]["option_name"] = s["title"]
+    reasons = {}
+    for goal in GOALS:
+        winner = next((s for s in by_name.values() if goal["goal"] in s["goals"]), None)
+        reasons[goal["goal"]] = (f"{winner['title']}: the best of {len(contest)} portfolios compared for this goal."
+                                 if winner else "Nothing tried beats the current portfolio on this goal, so keep it.")
+    table = [{"name": "Current portfolio (CI)", "kind": "current", "goals": [], "metrics": _metrics(ci, ci_cost)}]
+    table += [{"name": n, "kind": "advisor", "goals": by_name.get(n, {}).get("goals", []),
+               "metrics": _metrics(final["options"][n], ci_cost)} for n in advisor]
+    table += [{"name": s["title"], "kind": "suggested", "goals": s["goals"], "metrics": s["metrics"]}
+              for s in by_name.values() if s["source"] == "suggested"]
+    return {"goals": [{k: g[k] for k in ("goal", "title", "means")} | {"result": reasons[g["goal"]]} for g in GOALS],
+            "suggestions": list(by_name.values()), "table": table, "draws": final["draws"],
+            "tried": len(singles) + len(unique)}

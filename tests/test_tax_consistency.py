@@ -1,5 +1,6 @@
 """The backtest's day-one sale tax and the projection engine's day-one tax come from the same rules."""
 import json
+from datetime import date
 import sys
 from pathlib import Path
 
@@ -105,3 +106,56 @@ def test_early_penalty_on_an_annuity_gain_matches_the_engine_and_stops_at_60():
 def test_a_penalty_rate_on_the_sleeve_replaces_the_automatic_one():
     from backtest.engine import Holding, Sleeve
     assert Sleeve("a", Holding("SP500_INDEX", 1), Holding("SP500_INDEX", 1), "LIQUIDATE_AND_REBUY").early_penalty_rate == 0.0
+
+
+# --- exit charges: a fund's CDSC and an annuity's surrender charge, the same in both engines
+def charged_sale():
+    """A fund with a 2% CDSC and a non-qualified fixed annuity in contract year 2 of a 7/6/5% schedule (10% free),
+    both sold for an ETF, for a 50-year-old single filer in Texas (15% long-term rate, no NIIT, no state tax)."""
+    client = {"persona_id": "A", "current_age": 50, "retirement_age": 65, "eval_ages": [65, 90],
+              "annual_income_need": 20000, "state_code": "TX", "filing_status": "SINGLE",
+              "current_earned_income": 100000, "inflation_assumption": 0.025}
+    issued = date.today().replace(year=date.today().year - 1).isoformat()  # one full year ago: contract year 2
+    return {"client": client, "options": {"start": "2019-12-31", "end": "2025-12-31"}, "current_holdings": [
+        {"holding_id": "h1", "asset_class": "MUTUAL_FUND", "ticker": "FXAIX", "current_market_value": 100000,
+         "expense_ratio": 0.0001, "exit_surrender_pct": 0.02, "cost_basis": 60000, "purchase_date": "2015-01-02"},
+        {"holding_id": "h2", "asset_class": "FIXED_ANNUITY", "current_market_value": 100000, "cost_basis": 80000,
+         "annuity_issue_date": issued, "annuity_wrapper": "non_qualified", "contract_status": "accumulation",
+         "annuity_term_years": "7", "surrender_schedule": "7,6,5", "free_withdrawal_pct": 0.10, "payout_rate": 0.05,
+         "payout_frequency": "monthly", "payout_start_date": "2040-01-01", "fixed_rate": 0.05}],
+        "proposed_options": [{"option_id": "p", "option_name": "Sell both", "holdings": [
+            {"replaces": "h1", "asset_class": "ETF", "ticker": "VOO", "proposed_value": 100000, "expense_ratio": 0.0003},
+            {"replaces": "h2", "asset_class": "ETF", "ticker": "VOO", "proposed_value": 100000, "expense_ratio": 0.0003}]}]}
+
+
+def test_a_sale_is_taxed_on_the_gain_after_its_exit_charge():
+    client, current, options = intake.convert(charged_sale())
+    charges = run(client, current, options["Sell both"], [intake.DEFAULT_SCENARIOS[1]])["scenarios"][0][
+        "strategies"]["PI"]["day1_charges"]
+    assert charges["tax_capital_gains_tax"] == pytest.approx(0.15 * (100000 * 0.98 - 60000))  # 15% of 38,000
+    surrender = 0.06 * 100000 * (1 - 0.10)  # the free 10% is not charged, also on a full surrender
+    assert charges["exit_and_surrender"] == pytest.approx(0.02 * 100000 + surrender)
+    assert charges["tax_early_withdrawal_penalty"] == pytest.approx(0.10 * (100000 - surrender - 80000))
+
+
+def test_backtest_and_engine_charge_the_same_exit_charges_and_tax():
+    data = charged_sale()
+    client, current, options = intake.convert(data)
+    engine = run(client, current, options["Sell both"], [intake.DEFAULT_SCENARIOS[1]])["scenarios"][0]["strategies"]["PI"]
+    result = service.analyze(data)
+    assert result["status"] == "ok"
+    backtest = {d["sleeve_id"]: d["upfront_friction"] for d in result["decisions"]}
+    charges = engine["day1_charges"]
+    assert backtest["h1"] + backtest["h2"] == pytest.approx(charges["total"], abs=1.0)
+    assert backtest["h1"] == pytest.approx(0.02 * 100000 + 0.15 * 38000, abs=1.0)
+
+
+def test_a_typed_expense_ratio_far_from_the_sec_filing_is_flagged():
+    if not service._filed_fees("MUTUAL_FUND", "FXAIX").get("expense"):
+        pytest.skip("the SEC fund archive is not on this computer")
+    data = charged_sale()
+    data["current_holdings"][0]["expense_ratio"] = 0.0078
+    warnings = service.fund_fee_warnings(data)
+    assert len(warnings) == 1 and warnings[0].startswith("FXAIX: the expense ratio entered is 0.78%")
+    data["current_holdings"][0]["expense_ratio"] = service._filed_fees("MUTUAL_FUND", "FXAIX")["expense"]
+    assert service.fund_fee_warnings(data) == []

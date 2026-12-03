@@ -237,8 +237,10 @@ def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool
     if not gross:
         charge += amount * s["exit_fee_pct"]
         if s["surrender_schedule"]:
+            # the yearly free withdrawal is never charged, also when the whole contract is surrendered or exchanged
+            # (the same rule as the history backtest, backtest/annuity_terms.surrender_charge)
             free = max(0.0, s["free_withdrawal_pct"] * p.year_start_value - p.withdrawn_this_year)
-            charge += surrender_rate(p) * max(0.0, amount - (0.0 if inside_pool else free))
+            charge += surrender_rate(p) * max(0.0, amount - free)
         if p.kind == "CD" and p.years_held < s["maturity_years"]:
             charge += amount * s["income_yield"] * s["early_withdrawal_months"] / 12
         if inside_pool:
@@ -246,7 +248,7 @@ def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool
         charge = min(charge, amount)
         early = age < PENALTY_FREE_AGE
         if p.pool == "TAXABLE":
-            gain = amount - basis_out
+            gain = amount - charge - basis_out  # the exit charge (a CDSC, redemption fee) lowers the amount realised
             if gain > 0:
                 if p.kind == "GOLD":
                     income.collectibles = gain

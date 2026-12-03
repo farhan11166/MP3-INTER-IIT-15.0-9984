@@ -674,14 +674,14 @@ function renderStrategies(payload, analysis) {
   const has = code => rows.some(row => row.recommendation_verdict === code);
   const sentence = (rows.length === 1
     ? 'No proposal entered, so only the current portfolio is shown.'
-    : winner > 0 ? 'Best after costs on this backtest: ' + labels[winner] + '.'
+    : winner > 0 ? 'On past market data, ' + labels[winner] + ' did best after costs.'
       : rows[0].recommendation_verdict === 'RETAIN_CURRENT'
-        ? 'Retain the current portfolio: no proposal beat it after costs on this backtest.'
+        ? 'On past market data, no proposal did better than the current portfolio after costs.'
         : has('HISTORY_REVIEW')
-          ? 'Needs review: part of this history is an industry or fund proxy, so the backtest cannot approve the switch.'
+          ? 'Past data for part of this portfolio is estimated, so the history check cannot confirm the switch.'
           : has('COST_REVIEW')
-            ? 'Needs review: some costs could not be priced, so the backtest cannot approve the switch.'
-            : 'No proposal was approved on this backtest.');
+            ? 'Some costs could not be priced, so the history check cannot confirm the switch.'
+            : 'On past market data, no proposal was confirmed.');
   block.append(title, textBlock('p', 'result-note', 'On real history: ' + sentence + ' This is one check behind the verdict at the top, not the verdict itself.'), table);
   const commodityCosts = (analysis.series || []).filter(row => row.commodity_day1_charges);
   if (commodityCosts.length) {
@@ -1560,6 +1560,60 @@ function renderRoth(out) {
 
 // The one lead verdict (from POST /api/recommend_intake: rec.lead): a headline, a confidence, and the three checks behind it.
 const CHECK_MARK = { supports: '✓', against: '✗', unclear: '~', unavailable: '–' };
+// The plain-language answer at the top of the results (rec.plain from POST /api/recommend_intake): what we suggest
+// and why in dollars, each entered proposal against keeping, whether the money lasts, and problems to fix.
+function renderPlainSummary(rec) {
+  const plain = rec && rec.plain;
+  if (!plain || plain.error) return renderLeadVerdict(rec);
+  const card = document.createElement('section');
+  card.className = 'lead-card plain-card' + (plain.warnings.length ? ' plain-warn' : '');
+  card.append(textBlock('p', 'lead-kicker', 'Our answer'), textBlock('h2', 'lead-headline', plain.headline));
+  setText('resultsHeadline', plain.headline + '.');
+  const list = (items, className = '') => {
+    const ul = document.createElement('ul');
+    if (className) ul.className = className;
+    items.forEach(text => ul.append(textBlock('li', '', text)));
+    return ul;
+  };
+  card.append(list(plain.why, 'plain-why'));
+  if (plain.changes.length) {
+    card.append(textBlock('h3', 'plain-sub', 'What changes'), list(plain.changes));
+    if (plain.suggested_option) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'btn line';
+      add.textContent = 'Add this as a proposal';
+      add.addEventListener('click', () => addSuggestedProposal(plain.suggested_option, add));
+      card.append(add);
+    }
+  }
+  if (plain.warnings.length) card.append(textBlock('h3', 'plain-sub plain-alert', 'Check before acting'), list(plain.warnings));
+  if (plain.proposals.length) {
+    card.append(textBlock('h3', 'plain-sub', plain.proposals.length === 1 ? 'The proposal you entered' : 'The proposals you entered'));
+    plain.proposals.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'plain-proposal';
+      const head = document.createElement('p');
+      head.append(textBlock('strong', '', item.name + ': '), textBlock('span', 'plain-verdict', item.verdict + '. '), item.text);
+      row.append(head);
+      if (item.warnings.length) row.append(list(item.warnings, 'plain-warnings'));
+      card.append(row);
+    });
+  }
+  const lasts = plain.money_lasts;
+  if (lasts) {
+    card.append(textBlock('h3', 'plain-sub', 'Will the money last?'));
+    const answer = document.createElement('p');
+    answer.append(textBlock('strong', '', lasts.answer + '. '), lasts.text);
+    card.append(answer);
+    if (lasts.note) card.append(textBlock('p', 'result-note', lasts.note));
+  }
+  if (plain.alternatives.length) card.append(textBlock('h3', 'plain-sub', 'Other options'), list(plain.alternatives));
+  card.append(textBlock('p', 'result-note', 'All amounts are after fees, switching costs and taxes, averaged over many market '
+    + 'simulations that include random crash years, and shown in today’s money. Not a guarantee. Full details are below.'));
+  return card;
+}
+
 function renderLeadVerdict(rec) {
   if (!rec || rec.error || !rec.lead) {
     setText('resultsHeadline', rec && rec.error ? 'No verdict: the recommendation could not run. ' + rec.error : 'No verdict: add a proposal or let the tool look for one.');
@@ -1612,6 +1666,79 @@ function recommendedBacktest(backtest) {
   return box;
 }
 
+// Suggested proposals (rec.suggestions from POST /api/recommend_intake): for each goal (most money, safest income,
+// lowest tax, lowest cost, best score) the best portfolio found, built from the current holdings, the generated moves
+// and the advisor's own proposals; shown beside the current portfolio and the advisor's proposals.
+function addSuggestedProposal(option, button) {
+  showProposed();
+  const panel = createOption(option.option_name);
+  const percentText = value => (value === null || value === undefined ? undefined : String(Math.round(value * 1e8) / 1e6));
+  option.holdings.forEach(row => addProposed(rowsOf(panel), {
+    ...row, replaces: row.replaces || '', asset_class: assetCode(row.asset_class), ticker: row.ticker || '',
+    advisory_fee: percentText(row.advisory_fee), expense_ratio: percentText(row.expense_ratio),
+    exit_surrender_pct: percentText(row.exit_surrender_pct)
+  }));
+  syncProposed();  // every holding the suggestion leaves alone is kept as it is
+  renderTabs();
+  changed();
+  if (button) { button.disabled = true; button.textContent = 'Added as a proposal'; }
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderSuggestions(sug) {
+  const box = document.createElement('div');
+  box.className = 'suggestions';
+  box.append(textBlock('h4', 'score-sub', 'Suggested proposals, one per goal'));
+  if (!sug) return box;
+  if (sug.error) {
+    box.append(textBlock('p', 'result-note', 'The suggested proposals could not be worked out: ' + sug.error));
+    return box;
+  }
+  if (!sug.table.length) {
+    box.append(textBlock('p', 'result-note', sug.note || 'Nothing to suggest for this portfolio.'));
+    return box;
+  }
+  const goals = document.createElement('ul');
+  sug.goals.forEach(goal => goals.append(textBlock('li', '', goal.title + ' (' + goal.means + '). ' + goal.result)));
+  box.append(goals);
+  const titles = Object.fromEntries(sug.goals.map(goal => [goal.goal, goal.title]));
+  box.append(makeTable(['Portfolio', 'Best for', 'Money lasts', 'After-tax wealth vs current', 'Tax vs current',
+    'Fees and switch costs vs current', 'Overall rating (0\u2013100)'], sug.table.map(row => {
+    const m = row.metrics;
+    return {
+      picked: row.kind === 'suggested',
+      cells: [[row.name, row.kind === 'current' ? 'today' : row.kind === 'advisor' ? 'advisor’s proposal' : 'suggested'],
+        row.goals.map(goal => titles[goal]).join(', ') || '—', percent(m.prob_money_lasts),
+        [signedMoney(m.wealth_vs_current), 'bad case (10th pct.) ' + money(m.p10_after_tax_wealth)],
+        signedMoney(m.tax_vs_current),
+        [signedMoney(m.costs_vs_current), 'fees ' + percent2(m.yearly_fee_rate) + ' a year' + (m.day1_cost ? ', day 1: ' + money(m.day1_cost) : '')],
+        oneDecimal(m.score)]
+    };
+  })));
+  sug.suggestions.filter(item => item.option).forEach(item => {
+    const details = document.createElement('details');
+    details.className = 'score-details';
+    details.append(textBlock('summary', '', item.title));
+    const list = document.createElement('ul');
+    item.changes.forEach(text => list.append(textBlock('li', '', text)));
+    details.append(list, textBlock('p', 'result-note', 'Every other holding stays as it is. Built from: '
+      + item.from.map(source => source === 'generated' ? 'low-cost index moves' : source).join(', ') + '.'));
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn line';
+    add.textContent = 'Add as a proposal';
+    add.addEventListener('click', () => addSuggestedProposal(item.option, add));
+    details.append(add);
+    box.append(details);
+  });
+  box.append(textBlock('p', 'result-note', 'Wealth and tax are averages over ' + sug.draws + ' simulations at the last evaluation age, '
+    + 'after fees, switch costs and taxes, against the current portfolio. Fees and switch costs are the day-1 charges plus the '
+    + 'yearly fee rate on today’s money to that age. A negative tax or cost figure is a saving. '
+    + 'Every suggestion except the safest income keeps the money lasting at least as often as today’s. '
+    + 'Adding one creates a new proposal tab; run the analysis again to backtest it.'));
+  return box;
+}
+
 function renderRecommendation(rec) {
   if (!rec) return document.createElement('div');
   const section = document.createElement('section');
@@ -1661,6 +1788,7 @@ function renderRecommendation(rec) {
           percent(c.prob_money_lasts), c.eligible ? 'yes' : 'no']
       }))));
   }
+  if (rec.suggestions) section.append(renderSuggestions(rec.suggestions));
   if (switching && rec.winner_option) {
     const details = document.createElement('details');
     details.className = 'score-details';
@@ -1672,11 +1800,13 @@ function renderRecommendation(rec) {
     section.append(details);
     section.append(recommendedBacktest(rec.backtest));
   }
-  section.append(textBlock('p', 'result-note', 'Best overall outcome means the highest portfolio score (50% holding scores, 50% simulation of the money '
-    + 'lasting, the income margin and the after-tax wealth at the last age) among portfolios whose money lasts at least as often as today\'s. A change is recommended only if it '
-    + 'leaves more after-tax money at the last age on average (at least ' + money(rec.rule.min_money_gain) + ' and ' + Math.round(rec.rule.min_money_gain_share * 100) + '% of the current portfolio\'s), does not score lower, and is ahead in ' + rec.rule.min_batch_wins + ' of 5 batches of simulations. '
-    + 'Generated portfolios only move money into low-cost index funds (cheaper copy, trim a big holding, bring stocks toward an age-based mix). '
-    + 'The limits are choices (recommend/config.py), not facts.'));
+  section.append(textBlock('p', 'result-note', 'The overall rating (0 to 100) is half how good each holding is (return, risk, fees, taxes, '
+    + 'how easy it is to sell) and half the simulations: how often the money lasts, the income margin and the after-tax wealth at the last age. '
+    + 'A change is suggested only if it leaves more after-tax money at the last age on average (at least ' + money(rec.rule.min_money_gain)
+    + ' and ' + Math.round(rec.rule.min_money_gain_share * 100) + '% of the current portfolio\'s), does not lower the rating, comes out ahead in '
+    + rec.rule.min_batch_wins + ' of 5 groups of tests, and does not make the money run out more often. '
+    + 'Our own changes only move money into low-cost index funds (a cheaper copy, trimming a big holding, a stock/bond mix for your age) '
+    + 'or convert a traditional IRA to a Roth over the years. The limits are choices (recommend/config.py), not facts.'));
   return section;
 }
 
@@ -1865,9 +1995,6 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
   });
 
   setText('resultsHeadline', 'Working out the verdict…');
-  const verdict = document.createElement('section');
-  verdict.className = 'results-part';
-  verdict.append(slot(recommendation, renderLeadVerdict, 'Working out the verdict… (the recommendation, the projection and the backtest check take about 10 to 30 seconds)', 'lead-waiting'));
   const forward = document.createElement('section');
   forward.className = 'results-part';
   forward.append(textBlock('h2', 'result-heading', 'Looking forward: what could happen'),
@@ -1885,13 +2012,23 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
     textBlock('p', 'result-intro', 'The same switch replayed on real market history (the backtest): what the current and proposed portfolios actually did over the '
       + 'last 1, 3, 5 and 10 years, with the day-one cost charged at the start. One real sequence of events, so it is a check on the projection, not a forecast.'),
     summary, backtest, switchPanel);
+  // the plain answer first (renderPlainSummary falls back to the lead verdict when there is none); every table,
+  // chart and method note behind it, looking forward and looking back, is one click away
+  const more = document.createElement('details');
+  more.className = 'more-details';
+  more.append(textBlock('summary', '', 'See the full analysis (tables, charts and how we worked it out)'), forward, back);
+  more.addEventListener('toggle', () => { if (more.open) Charts.redrawAll(); });  // charts need a visible width
+  const verdict = document.createElement('section');
+  verdict.className = 'results-part';
+  verdict.append(slot(recommendation, renderPlainSummary, 'Working out our answer… (the recommendation, the projection and the backtest check take about 20 to 40 seconds)', 'lead-waiting'),
+    textBlock('h2', 'result-heading', 'Portfolio analysis'), more);
   const each = document.createElement('section');
   each.className = 'results-part';
   const eachBox = document.createElement('details');
   eachBox.className = 'results-fold';
   eachBox.append(textBlock('summary', 'result-heading', 'Analysis of each asset'), assets);
   each.append(eachBox);
-  body.replaceChildren(verdict, forward, back, each);
+  body.replaceChildren(verdict, each);
   document.getElementById('resultsStale').hidden = true;
   resultsSection.hidden = false;
   Charts.redrawAll();

@@ -126,6 +126,48 @@ def _asset_backtests(clients, market, requested_start, requested_end, as_of):
     return rows
 
 
+FEE_TOLERANCE = 0.0005  # a typed expense ratio this far (0.05 percentage points) from the filing is flagged
+
+
+@lru_cache(maxsize=512)
+def _filed_fees(kind: str, ticker: str) -> dict:
+    """The fund's latest SEC-filed fees (expense ratio, front load, CDSC), or {} when the archive has none."""
+    try:
+        market = Registry()
+        provider = market.provider(kind)
+        today = date.today()
+        return dict(provider.fees(provider.profile(AssetRequest(kind, ticker), today), today) or {})
+    except (HistoryUnavailable, OSError, ValueError, KeyError):
+        return {}
+
+
+def fund_fee_warnings(payload: dict) -> list[str]:
+    """Plain warnings where a typed fund fee disagrees with the fund's own SEC filing, and for sales loads on funds
+    the proposals buy. Every engine charges the expense ratio typed on the form, while the history backtest replays
+    the fund's real returns (already net of its real expenses), so a wrong figure makes the two disagree."""
+    rows = [(row, "holding") for row in payload.get("current_holdings") or []]
+    rows += [(row, "proposal") for option in payload.get("proposed_options") or [] for row in option.get("holdings") or []]
+    warnings, seen = [], set()
+    for row, side in rows:
+        kind, ticker = str(row.get("asset_class") or "").upper(), str(row.get("ticker") or "").strip().upper()
+        if kind not in ("MUTUAL_FUND", "ETF") or not ticker:
+            continue
+        filed = _filed_fees(kind, ticker)
+        typed = row.get("expense_ratio")
+        if typed is not None and filed.get("expense") is not None and (ticker, "er") not in seen                 and abs(float(typed) - float(filed["expense"])) > FEE_TOLERANCE:
+            seen.add((ticker, "er"))
+            warnings.append(f"{ticker}: the expense ratio entered is {float(typed):.2%} a year, but the fund's SEC filing "
+                            f"says {float(filed['expense']):.2%}. The projections charge the figure entered, so please "
+                            "check it; a wrong figure makes keeping or swapping this fund look better or worse than it is.")
+        load = filed.get("front_load_max") or 0
+        if side == "proposal" and load > 0 and (ticker, "load") not in seen and                 str(row.get("replaces") or "") not in {str(h.get("holding_id")) for h in payload.get("current_holdings") or []
+                                                       if str(h.get("ticker") or "").upper() == ticker}:
+            seen.add((ticker, "load"))
+            warnings.append(f"{ticker}: buying it can cost a sales charge of up to {load:.2%} (from its SEC filing). The "
+                            "history check includes it; the after-tax projections do not.")
+    return warnings
+
+
 def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     """Run the backtest for the intake JSON in `payload`.
 
@@ -280,6 +322,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             row["total_day1_friction"] == 0 for row in results):
         notes.append("All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
                      "were supplied. Real costs will be higher, so do not read this as a cost-free transition.")
+    notes.extend(fund_fee_warnings(payload))
     notes.append("Historical results are evidence, not a guarantee of future performance.")
     return _clean({
         "status": "ok", "results": results, "decisions": decisions, "notes": notes,
