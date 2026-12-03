@@ -64,8 +64,19 @@ HOLDING_DEFAULTS = {
     # or with bracket None, the whole holding in equal parts. The tax is ordinary income that year.
     "roth_conversion": None,
 }
-WITHDRAWAL_ORDER = {"TAXABLE": 0, "CONTRACT": 1, "TRAD_IRA": 2, "ROTH_IRA": 3}
-TAXABLE_ORDER = {"CASH": 0, "CD": 1, "BOND": 2, "EQUITY": 3, "OTHER": 4, "GOLD": 4, "CRYPTO": 4, "REAL_ESTATE": 5}
+# Withdrawal order. Tiers: taxable first, then tax-deferred (traditional IRAs and non-qualified contracts), Roth last.
+# Within a tier: cash, then whichever side of the stock/bond mix is overweight against the age target, then the
+# underweight side, then annuities; life-insurance cash value is the very last thing touched anywhere.
+WITHDRAWAL_ORDER = {"TAXABLE": 0, "TRAD_IRA": 1, "CONTRACT": 1, "ROTH_IRA": 2}
+GROWTH_CLASSES = {"EQUITY", "GOLD", "CRYPTO", "REAL_ESTATE", "OTHER"}      # the "stocks" side of the mix
+DEFENSIVE_CLASSES = {"BOND", "CASH", "CD", "FIXED_ANNUITY"}               # the "bonds" side
+CLASS_ORDER = {"BOND": 0, "EQUITY": 0, "OTHER": 1, "GOLD": 1, "CRYPTO": 1, "REAL_ESTATE": 2}  # inside a side
+MIX_BAND = 0.15   # a side is overweight when its share is more than this far above the age target (recommend/ uses the same)
+
+def target_equity_share(age: int, tolerance: float | None = 5) -> float:
+    """A plain age rule for the stocks side of the mix: 110 minus age, tilted 2 points for every step of risk
+    tolerance (1..10) away from the middle, kept between 30% and 80%."""
+    return min(0.80, max(0.30, (110 - age) / 100 + 0.02 * (float(tolerance or 5) - 5)))
 
 def normalise(raw: dict, *, proposed: bool = False) -> dict:
     """Fill defaults, check the values, return a clean holding spec."""
@@ -286,8 +297,65 @@ def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool
     p.withdrawn_this_year += amount
     return amount - charge, income, charge
 
-def withdrawal_order(p: Position) -> tuple:
-    """Taxable (cash, CDs, bonds, equity, other, real estate), annuities, Traditional IRA, Roth, life insurance."""
-    if p.kind == "WHOLE_LIFE":
-        return (9, 0)
-    return (WITHDRAWAL_ORDER[p.pool], TAXABLE_ORDER.get(ASSET_TYPES[p.kind], 6))
+def growth_share(positions: list) -> float | None:
+    """The stocks side (equity, gold, crypto, real estate, other) as a share of the liquid investments, cash and
+    annuities included; None when there is nothing to weigh."""
+    total = growth = 0.0
+    for p in positions:
+        cls = ASSET_TYPES[p.kind]
+        if not p.liquid or p.value <= 0 or cls not in GROWTH_CLASSES | DEFENSIVE_CLASSES:
+            continue
+        total += p.value
+        growth += p.value if cls in GROWTH_CLASSES else 0.0
+    return growth / total if total > 0 else None
+
+def withdrawal_order(positions: list, age: int, *, tolerance: float | None = 5, reserve: float = 0.0, capped: bool = True):
+    """(key, cap): the key sorts `positions` into the order money is taken out at this age, and cap(p) is the most a
+    position gives up in this pass.
+      1. taxable accounts, 2. tax-deferred (traditional IRAs and non-qualified contracts), 3. Roth, and life-insurance
+         cash value after everything;
+      inside each tier: cash, CDs, then the side of the stock/bond mix that is overweight against the age target
+      (110 minus age tilted by risk tolerance, 30%..80% in stocks, with a band of MIX_BAND either way), then an
+      annuity's charge-free yearly allowance, then the other side, then annuities. Selling the overweight side first
+      is a rebalance paid for by the spending the client needs anyway; inside the band bonds go before stocks, the
+      classic order that keeps the growth assets compounding.
+    With capped=True, cash below `reserve` (a liquidity reserve, taxable cash first) and annuity money beyond the
+    free allowance are held back; the caller makes a second, uncapped pass when that is not enough."""
+    share, target = growth_share(positions), target_equity_share(age, tolerance)
+    stocks_heavy = share is not None and share > target + MIX_BAND
+    protected, left = {}, (reserve if capped else 0.0)
+    for p in sorted((p for p in positions if ASSET_TYPES[p.kind] == "CASH" and p.value > 0), key=lambda p: WITHDRAWAL_ORDER[p.pool]):
+        protected[id(p)] = min(p.value, left)
+        left -= protected[id(p)]
+
+    def free_room(p: Position) -> float:
+        """An annuity's withdrawal this year that carries no surrender charge, while a charge is in force."""
+        if not (p.kind in ("FIXED_ANNUITY", "VARIABLE_ANNUITY") and surrender_rate(p) > 0 and age >= PENALTY_FREE_AGE):
+            return 0.0
+        return max(0.0, p.spec["free_withdrawal_pct"] * p.year_start_value - p.withdrawn_this_year)
+
+    def key(p: Position) -> tuple:
+        if p.kind == "WHOLE_LIFE":
+            return (9, 0, 0)
+        cls = ASSET_TYPES[p.kind]
+        if cls == "CASH":
+            rank = 0
+        elif cls == "CD":
+            rank = 1
+        elif p.kind in ("FIXED_ANNUITY", "VARIABLE_ANNUITY"):
+            rank = 2.5 if capped and free_room(p) > 0 else 4
+        elif (cls in GROWTH_CLASSES) == stocks_heavy:
+            rank = 2   # the overweight side (bonds, when stocks are not overweight)
+        else:
+            rank = 3   # the other side
+        return (WITHDRAWAL_ORDER[p.pool], rank, CLASS_ORDER.get(cls, 1))
+
+    def cap(p: Position) -> float:
+        if not capped:
+            return float("inf")
+        if id(p) in protected:
+            return max(0.0, p.value - protected[id(p)])
+        if p.kind in ("FIXED_ANNUITY", "VARIABLE_ANNUITY") and surrender_rate(p) > 0:
+            return free_room(p)
+        return float("inf")
+    return key, cap

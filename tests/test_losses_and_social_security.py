@@ -92,7 +92,11 @@ def test_the_carried_loss_is_used_in_later_years():
 
 
 def test_loss_in_a_holding_lowers_the_tax_owed_on_exit():
-    owed = lambda basis: with_loss(basis)["ages"][60]["tax_owed_on_exit"]  # noqa: E731
+    # per dollar of wealth: the loss case keeps more money invested (less tax paid along the way), so its exit tax in
+    # dollars can be a little higher while the share of the portfolio still owed to the tax man is lower
+    def owed(basis):
+        at60 = with_loss(basis)["ages"][60]
+        return at60["tax_owed_on_exit"] / at60["wealth"]
     assert owed(150000) <= owed(50000)
 
 

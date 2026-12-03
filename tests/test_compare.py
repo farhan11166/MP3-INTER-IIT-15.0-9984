@@ -103,7 +103,8 @@ def test_intake_conversion_rules():
         convert(data)
     data = json.loads((SAMPLES / "with_cost_details_example.json").read_text())
     data["client"].pop("annual_income_need")
-    data["client"]["current_earned_income"] = None   # no salary to take 80% of either
+    data["client"]["current_earned_income"] = None   # no salary to take 80% of, and no withdrawal rate either
+    data["client"]["withdrawal_rate_rule"] = None
     with pytest.raises(ValueError):
         convert(data)
 
@@ -214,5 +215,8 @@ def test_a_blank_spending_need_falls_back_to_80_percent_of_salary():
     data["client"]["annual_income_need"] = None            # salary 90,000 on the form
     assert convert(data)[0]["annual_income_need"] == 72000
     data["client"]["current_earned_income"] = None
+    rate = data["client"].pop("withdrawal_rate_rule", None)     # the rate is the last fallback
     with pytest.raises(ValueError, match="annual_income_need is required"):
         convert(data)
+    data["client"]["withdrawal_rate_rule"] = rate or 0.04
+    assert convert(data)[0]["annual_income_need"] > 0

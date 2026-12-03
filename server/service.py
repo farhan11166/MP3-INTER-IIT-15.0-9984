@@ -665,7 +665,8 @@ def compare_intake(payload: dict) -> dict:
     for name in options:
         marks = {sc: verdicts[sc][name]["verdict"] for sc in verdicts}
         overall[name] = {"verdict": intake.overall_verdict(marks), "by_scenario": marks}
-    out.update(verdicts=verdicts, overall=overall, options=list(options))
+    out.update(verdicts=verdicts, overall=overall, options=list(options),
+               spending={"annual_income_need": client["annual_income_need"], "rule": intake.spending_rule(payload)})
     return out
 
 

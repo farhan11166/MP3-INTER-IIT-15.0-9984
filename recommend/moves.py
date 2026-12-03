@@ -6,16 +6,11 @@ A move is {"key", "name", "kind", "holding", "label", "amount", "new"}; `new` is
 from __future__ import annotations
 
 from . import config as K
-from assets import CONTRACT_TYPES, ASSET_TYPES, NOT_LIQUID, normalise, pool_of
+from assets import CONTRACT_TYPES, ASSET_TYPES, NOT_LIQUID, normalise, pool_of, target_equity_share  # noqa: F401
 
 EQUITY_COPY, BOND_COPY = "EQUITY_COPY", "BOND_COPY"
 LOW_COST_TYPES = {"MUTUAL_FUND": "ETF", "ETF": "ETF", "VARIABLE_ANNUITY": "ETF", "BOND_FUND": "BOND_FUND"}
 CONCENTRATION_TYPES = {"STOCK": "ETF", "CRYPTO": "ETF", "GOLD": "ETF", "REAL_ESTATE": "ETF", "CORPORATE_BOND": "BOND_FUND"}
-
-
-def target_equity_share(age: int) -> float:
-    """A plain age rule: 110 minus age, kept between 30% and 80%."""
-    return min(0.80, max(0.30, (110 - age) / 100))
 
 
 def _index_fund(source: dict, asset_type: str, *, keep_yield: bool) -> dict:
@@ -79,7 +74,7 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
                 used.add(s["id"])
     # 3. bring the stock/bond mix toward an age-based target
     equity = sum(s["value"] for s in specs if ASSET_TYPES[s["asset_type"]] == "EQUITY")
-    share, target = equity / total, target_equity_share(client["current_age"])
+    share, target = equity / total, target_equity_share(client["current_age"], client.get("risk_tolerance"))
     sheltered = lambda s: 0 if s["account"] in ("TRAD_IRA", "ROTH_IRA") else 1  # noqa: E731
     if share > target + K.EQUITY_TOLERANCE:
         pool = [s for s in specs if ASSET_TYPES[s["asset_type"]] == "EQUITY" and s["id"] not in used

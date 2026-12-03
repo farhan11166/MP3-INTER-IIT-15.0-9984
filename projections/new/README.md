@@ -67,7 +67,7 @@ A JSON input has four keys (see `sample_input.json`):
 |---|---|---|
 | `current_age` | age today | **required** |
 | `retirement_age` | salary stops, spending from the portfolio starts | **required** |
-| `annual_income_need` | yearly spending in retirement, today's $, after tax | **required** |
+| `annual_income_need` | yearly spending in retirement, today's $, after tax; raised by inflation each year. The intake form (`server/compare_intake.py`) fills it when blank: 80% of `current_earned_income`, else `withdrawal_rate_rule` × the balance at the start of retirement on the Base path | **required** |
 | `filing_status` | `SINGLE`, `MFJ`, `MFS`, `HOH` | `SINGLE` |
 | `state` | two-letter code (`CA`, `TX`, …); `""` = no state tax | `""` |
 | `earned_income` | wages per year until retirement, today's $ | 0 |
@@ -259,12 +259,33 @@ The projection runs from the current age to the last evaluation age (at least 90
    - before retirement, only the tax the portfolio causes (salary pays living costs and its own tax);
    - in retirement, `annual_income_need × (1 + inflation)^t` plus all tax.
 6. **Withdraw** (`take` in `assets.py`) until the cash covers the need and the tax on the withdrawals
-   themselves. This repeats, because each withdrawal adds tax. The order (`withdrawal_order`) is:
-   1. Taxable: cash, then CDs, bonds, equity, other, gold, crypto, real estate
-   2. Annuities
-   3. Traditional IRA
-   4. Roth IRA
-   5. Life-insurance cash value last
+   themselves. This repeats, because each withdrawal adds tax. The order (`withdrawal_order`) is the
+   conventional one, with a rebalance built in:
+   1. Taxable accounts
+   2. Tax-deferred: Traditional IRAs and non-qualified annuity contracts
+   3. Roth IRA
+   4. Life-insurance cash value last of all
+
+   Inside each tier: cash, then CDs, then whichever side of the stock/bond mix is **overweight** against the
+   age target (`target_equity_share`: 110 − age in stocks, tilted 2 points per step of `risk_tolerance` from 5,
+   kept between 30% and 80%, with a band of `MIX_BAND` = 15 points; stocks = equity, gold, crypto, real estate,
+   other; bonds = bonds, cash, CDs, fixed annuities), then an annuity's charge-free yearly allowance (from the
+   penalty-free age, while a surrender charge is in force), then the other side, then annuities. Selling the
+   overweight side first rebalances with the money the client has to draw anyway; inside the band bonds go before
+   stocks, so the growth assets keep compounding. RMDs (step 4) are taken before any of this, wherever they apply.
+
+   Client settings that change this (`CLIENT_DEFAULTS`):
+   - `withdrawal_strategy = "bracket_fill"`: from the penalty-free age, the traditional IRA is drawn first, up to
+     the top of the federal bracket `withdrawal_bracket` (default 12%) and no more than the year's cash need, so
+     the low brackets are used before RMDs begin; the conventional order covers the rest.
+   - `spending_rule = "guardrails"`: when the draw from the portfolio (spending less guaranteed income, over the
+     year's starting wealth) drifts `GUARDRAIL_BAND` (20%) above the first retirement year's rate, real spending is
+     cut by `GUARDRAIL_CUT` (10%), except inside the last `GUARDRAIL_LAST_YEARS` (15) of the projection; it is
+     restored, never above the plan, when the rate drifts 20% below. The run reports `spending_cuts` (years
+     reduced, lowest real spending).
+   - `liquidity_buffer` (today's $): cash up to this amount is held back in years the stock side did not fall,
+     so it is spent in a down year instead of selling stocks low. A second, uncapped pass runs when the rest of the
+     portfolio cannot cover the year.
 
    Each withdrawal is taxed by its pool:
    - Taxable: the gain share of the sale.

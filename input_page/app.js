@@ -31,8 +31,11 @@ const incomeFields = [
   ['social_security_start_age', 'Age Social Security starts (blank = 67)', 'age'],
   ['annual_income_need', 'Retirement income needed / year ($)', 'money'],
   ['min_liquidity_buffer', 'Minimum liquidity reserve ($)', 'money'],
-  ['withdrawal_rate_rule', 'Planned withdrawal rate (% of portfolio / year)', 'percent'],
-  ['inflation_assumption', 'Inflation assumption (% / year)', 'percent']
+  ['withdrawal_rate_rule', 'Planned withdrawal rate (% of the balance at retirement / year; sets the spending when the need is blank)', 'percent'],
+  ['inflation_assumption', 'Inflation assumption (% / year)', 'percent'],
+  ['withdrawal_strategy', 'Withdrawal order', 'strategy'],
+  ['spending_rule', 'Spending rule in retirement', 'spendingrule'],
+  ['cash_reserve', 'Liquidity reserve', 'cashreserve']
 ];
 const STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 // What the holdings dropdown offers. Mutual funds and ETFs carry an expense ratio and a CDSC; annuities are fixed (FA)
@@ -76,6 +79,11 @@ const selectChoices = {
     ['standard_capital', 'Standard capital gain on shares or notes'], ['section_1256', 'Direct contract subject to Section 1256']],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
+  // the engine's withdrawal settings (projections/new/projection.py CLIENT_DEFAULTS); the spending card shows the others in dollars
+  strategy: [['conventional', 'Conventional: taxable, then IRA, then Roth'], ['bracket_0.12', 'Tax-aware: IRA first up to the top of the 12% bracket'],
+    ['bracket_0.22', 'Tax-aware: IRA first up to the top of the 22% bracket'], ['bracket_0.24', 'Tax-aware: IRA first up to the top of the 24% bracket']],
+  spendingrule: [['fixed', 'Fixed: the need, raised by inflation each year'], ['guardrails', 'Guardrails: cut 10% when the draw drifts 20% above plan, restored when it recovers']],
+  cashreserve: [['spend_first', 'Spend cash first'], ['keep_for_down_years', 'Keep the minimum liquidity reserve for years stocks fall']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
   industry: [['', 'Select industry']], // filled from /api/industries
   stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']],
@@ -283,8 +291,8 @@ function importedValue(type, raw, notes) {
     if (RISK_WORDS[word]) { notes.risk = true; return String(RISK_WORDS[word]); }
     return Number.isFinite(Number(text)) ? text : '';
   }
-  if (type === 'state' || type === 'filing') {
-    const code = text.toUpperCase();
+  if (selectChoices[type]) {
+    const code = type === 'state' || type === 'filing' ? text.toUpperCase() : text.toLowerCase().replace(/[\s-]+/g, '_');
     return selectChoices[type].some(([value]) => value === code) ? code : '';
   }
   return text;
@@ -1478,6 +1486,19 @@ function renderScores(scores) {
 
 // Will the money last card (POST /api/withdrawal_intake): how often it lasts, the spending it can sustain, the
 // withdrawal rate that means, the extra capital that would do instead, and why it runs out.
+// how the yearly spending was set (server/compare_intake.py: entered, else 80% of salary, else the withdrawal rate)
+const SPENDING_RULE = {
+  entered: 'Spending is the retirement income need entered, raised by inflation each year.',
+  salary: 'No income need was entered, so spending is 80% of the current earned income (the usual replacement rate), raised by inflation each year.',
+  rate: 'No income need or salary was entered, so spending is the planned withdrawal rate times the starting balance (the portfolio at the start of retirement on the Base path), raised by inflation each year.'
+};
+// Money comes out in this order (projections/new/assets.py withdrawal_order): taxable accounts, then tax-deferred
+// (traditional IRAs and non-qualified annuities), then Roth; inside each: cash, the overweight side of the stock/bond
+// mix against the age target, the underweight side, annuities last. RMDs are taken first wherever they apply.
+const WITHDRAWAL_ORDER_NOTE = 'Withdrawals come from taxable accounts first, then tax-deferred (traditional IRAs and non-qualified annuities), then Roth; '
+  + 'within each, cash first, then whichever side of the stock/bond mix is overweight for the client\'s age (more than 15 points over the 110-minus-age target; otherwise bonds before stocks), then the other side, annuities last. '
+  + 'Required minimum distributions are taken first wherever they apply. The tax-aware order instead takes from the traditional IRA first, up to the top of the chosen federal bracket and no more than the year\'s need, so the low brackets are not wasted before RMDs begin.';
+
 function renderWithdrawal(out) {
   const section = document.createElement('section');
   if (!out || out.status === 'none') return section;   // nothing to project (the client is already at the last age)
@@ -1488,6 +1509,15 @@ function renderWithdrawal(out) {
     return section;
   }
   const pct1 = value => (value === null || value === undefined ? '—' : (value * 100).toFixed(1) + '%');
+  if (out.suggestion) section.append(textBlock('p', 'withdrawal-suggestion', out.suggestion));
+  section.append(textBlock('p', 'result-note', SPENDING_RULE[out.spending_rule] || SPENDING_RULE.entered));
+  if (out.strategy_notes && out.strategy_notes.length) {
+    section.append(textBlock('h4', 'strategy-title', 'Other ways to draw the money, for the current portfolio'));
+    const list = document.createElement('ul');
+    list.className = 'score-facts strategy-notes';
+    out.strategy_notes.forEach(text => list.append(textBlock('li', '', text)));
+    section.append(list);
+  }
   section.append(makeTable(['Portfolio', 'Money lasts to ' + out.last_age, 'Runs out at (Base path)', 'Spending now (today\'s $)', 'Withdrawal rate at ' + out.retirement_age,
     'Spending that lasts in ' + Math.round(out.target * 100) + '%', 'Change', 'Sustainable withdrawal rate', 'Or: extra capital needed now'],
     out.portfolios.map(r => ({
@@ -1510,7 +1540,7 @@ function renderWithdrawal(out) {
     details.append(list);
     section.append(details);
   });
-  section.append(textBlock('p', 'result-note', out.note + ' A withdrawal rate is only sustainable for a given mix, horizon and guaranteed income, so the rate differs by portfolio and by client; the 4% rule of thumb is a 30-year, 50/50 US average and is not applied here.'));
+  section.append(textBlock('p', 'result-note', out.note + ' A withdrawal rate is only sustainable for a given mix, horizon and guaranteed income, so the rate differs by portfolio and by client; the 4% rule of thumb is a 30-year, 50/50 US average and is not applied here. ' + WITHDRAWAL_ORDER_NOTE));
   return section;
 }
 
@@ -2187,6 +2217,9 @@ const CLIENT_DEFAULTS = {
   other_retire_income: () => '0',
   social_security_start_age: () => '67',           // full retirement age for anyone born 1960 or later
   withdrawal_rate_rule: () => '4',                 // the classic sustainable withdrawal rate, in %
+  withdrawal_strategy: () => 'conventional',       // taxable, then IRA, then Roth (the engine's default)
+  spending_rule: () => 'fixed',
+  cash_reserve: () => 'spend_first',
   inflation_assumption: () => '2.5',               // the backend's DEFAULT_INFLATION, in %
   // derived from other fields, and kept in step with them while still a default
   retirement_age: get => String(get('current_age') && Number(get('current_age')) >= 65 ? Number(get('current_age')) + 1 : 65),
