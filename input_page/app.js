@@ -46,14 +46,15 @@ const SUPPORTED_ASSETS = [
   ['MONEY_MARKET', 'Money market / cash'], ['REIT', 'REIT (listed REIT or REIT fund)'],
   ['FIXED_ANNUITY', 'Fixed annuity (FA)'], ['INDEXED_ANNUITY', 'Fixed index annuity (FIA)']
 ];
-const LATER_ASSETS = [['CORPORATE_BOND', 'Corporate bond'], ['OTHER', 'Other']];
-const ASSET_TYPES = [...SUPPORTED_ASSETS, ...LATER_ASSETS.map(([code, text]) => [code, text + ' (no history source yet)'])];
-// No longer offered, but an older file that holds one still opens, shown with this label.
+const ASSET_TYPES = [...SUPPORTED_ASSETS];
+// No longer offered, but an older file that holds one still opens, shown with this label. Corporate bonds and
+// "other" have no history source, so the backtest cannot run for a client that holds one.
 const REMOVED_ASSETS = [
   ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
   ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['BOND_FUND', 'Bond mutual fund / ETF'],
   ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'],
-  ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity']
+  ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity'],
+  ['CORPORATE_BOND', 'Corporate bond'], ['OTHER', 'Other']
 ].map(([code, text]) => [code, text + ' (no longer offered)']);
 const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
 // older sessions and files; a US Treasury / T-bill holding opens as money market / cash (both grow with the T-bill rate)
@@ -2057,6 +2058,7 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
   const eachBox = document.createElement('details');
   eachBox.className = 'results-fold';
   eachBox.append(textBlock('summary', 'result-heading', 'Analysis of each asset'), assets);
+  eachBox.addEventListener('toggle', () => { if (eachBox.open) Charts.redrawAll(); });  // the asset charts are drawn inside it
   each.append(eachBox);
   body.replaceChildren(verdict, each);
   document.getElementById('resultsStale').hidden = true;

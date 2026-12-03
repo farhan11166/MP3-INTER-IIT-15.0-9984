@@ -163,6 +163,7 @@
       cursor = null;
       const visible = series.filter(item => !hidden.has(item.id));
       const width = Math.max(320, plot.clientWidth || 720);
+      figure.drawnWidth = plot.clientWidth || 0;   // 0 while hidden: the chart is redrawn once it has a real width
       const height = spec.height || 260;
       svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
       svg.setAttribute('width', width);
@@ -329,8 +330,20 @@
     figure.redraw = draw;
     registry.push(figure);
     draw();
+    if (watcher) watcher.observe(plot);
     return figure;
   }
+
+  // A chart drawn while its box is closed (a details fold, a card still loading) has no width and falls back to
+  // 720px, which then stretches to whatever width the box opens at. The observer redraws it at its real width, and
+  // again whenever the column changes (the results rail, a narrower window).
+  const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+    entries.forEach(entry => {
+      const figure = entry.target.closest('figure.chart');
+      const width = entry.contentRect.width;
+      if (figure && figure.redraw && figure.isConnected && width > 0 && Math.abs(width - (figure.drawnWidth || 0)) > 1) figure.redraw();
+    });
+  }) : null;
 
   let timer = null;
   function redrawAll() {

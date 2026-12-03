@@ -34,6 +34,8 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   const wc = doc.querySelector('.withdrawal-card');
   check('withdrawal card rendered with the sustainable spending table and reasons', !!wc && /Spending that lasts in 90%/.test(wc.textContent) && wc.querySelectorAll('tbody tr').length >= 1 && /the money lasts|why the money runs out/.test(wc.textContent));
   const strat = [...doc.querySelectorAll('.strategy-notes li')].map(li => li.textContent);
+  const offered = w.__t.selectChoices.assetclass.map(([code]) => code);
+  check('corporate bond and other are no longer offered as holding types', !offered.includes('CORPORATE_BOND') && !offered.includes('OTHER') && offered.includes('ETF'));
   check('withdrawal card lists the other withdrawal strategies for the current portfolio in dollars', strat.length >= 2 && strat.some(t => /IRA first/.test(t)) && strat.some(t => /guardrails/i.test(t)) && strat.every(t => /\d a year|little difference/.test(t)));
   const strategySel = doc.querySelector('#income [name=withdrawal_strategy]'), ruleSel = doc.querySelector('#income [name=spending_rule]'), reserveSel = doc.querySelector('#income [name=cash_reserve]');
   check('form offers the withdrawal order, spending rule and cash reserve as selects with the conventional defaults', strategySel && strategySel.tagName === 'SELECT' && strategySel.value === 'conventional' && ruleSel && ruleSel.value === 'fixed' && reserveSel && reserveSel.value === 'spend_first' && [...strategySel.options].some(o => o.value === 'bracket_0.12'));
