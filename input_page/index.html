@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#FFFFFF">
 <title>LPL · Client intake</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230E0E10'/%3E%3Cpath d='M9 21c4-1 7-4 9-9' stroke='%23FFD60A' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='9' cy='21' r='3.2' fill='%23F4F1E8'/%3E%3Ccircle cx='22.5' cy='10.5' r='4' fill='%23FFD60A'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2315171B'/%3E%3Cpath d='M8 11h16M8 16h11' stroke='%23F3F0E8' stroke-width='2.4' stroke-linecap='square'/%3E%3Cpath d='M8 21.5h16' stroke='%23FFE14D' stroke-width='4.2'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/InstrumentSans-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/SchibstedGrotesk-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
@@ -14,12 +15,11 @@
 
 <header class="bar">
   <div class="bar-in">
-    <a href="#" class="brand" aria-label="LPL Transition workspace">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="mark-tile"/><path d="M9 21c4-1 7-4 9-9" class="mark-path"/><circle cx="9" cy="21" r="3.2" class="mark-from"/><circle cx="22.5" cy="10.5" r="4" class="mark-to"/></svg>
-      <span class="brand-word">LPL<span class="brand-sub">Transition</span></span>
+    <a href="#" class="brand" aria-label="LPL">
+      <span class="brand-word">LPL</span>
     </a>
 
-    <div class="who" title="Client"><span class="who-dot" aria-hidden="true"></span><span class="who-text"><span id="summaryName">Client not entered</span><span id="summaryId">Add a client reference</span></span></div>
+    <div class="who" title="Client"><span class="who-text"><span id="summaryName">Client not entered</span><span id="summaryId">Add a client reference</span></span></div>
 
     <div class="figures">
       <div class="fig"><span class="fig-k"><i class="sw ci" aria-hidden="true"></i>Current</span><strong id="total">—</strong><span class="fig-n" id="count">0 holdings entered</span></div>
@@ -31,7 +31,7 @@
       <button id="import" type="button" class="btn ghost"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Import</span></button>
       <input id="importFile" type="file" accept=".json,.csv,application/json,text/csv" hidden>
       <button id="export" type="button" class="btn ghost"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Export inputs</span></button>
-      <button id="barRun" type="button" class="btn sun" hidden aria-label="Run analysis"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z"/></svg><span class="btn-t">Run analysis</span></button>
+      <button id="barRun" type="button" class="btn ink" hidden aria-label="Run analysis"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z"/></svg><span class="btn-t">Run analysis</span></button>
     </div>
   </div>
   <div class="bar-progress" aria-hidden="true"><i></i></div>
@@ -43,7 +43,7 @@
       <h1>Current vs. proposed, <em>after every cost.</em></h1>
       <div class="hero-actions">
         <button type="button" class="btn ink big" id="heroStart">Start with client details <span aria-hidden="true">→</span></button>
-        <button type="button" class="btn line big" id="heroImport">Import a client file</button>
+        <button type="button" class="btn line big" id="heroImport"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10"/></svg>Import a client file</button>
       </div>
     </div>
 
@@ -71,14 +71,17 @@
     </ol>
   </nav>
 
-  <div id="restore" class="notice" hidden><span class="notice-icon" aria-hidden="true"></span><p id="restoreText"></p><div><button type="button" id="restoreYes" class="btn sun">Restore session</button><button type="button" id="restoreNo" class="btn line">Start fresh</button></div></div>
-  <div id="importPick" class="notice" hidden><span class="notice-icon" aria-hidden="true"></span><p>This file contains several clients. Choose one to load:</p><div><select id="importSelect" aria-label="Client to import"></select><button type="button" id="importLoad" class="btn sun">Load client</button></div></div>
+  <div id="restore" class="notice" hidden><span class="notice-icon" aria-hidden="true"></span><p id="restoreText"></p><div><button type="button" id="restoreYes" class="btn ink">Restore session</button><button type="button" id="restoreNo" class="btn line">Start fresh</button></div></div>
+  <div id="importPick" class="notice" hidden><span class="notice-icon" aria-hidden="true"></span><p>This file contains several clients. Choose one to load:</p><div><select id="importSelect" aria-label="Client to import"></select><button type="button" id="importLoad" class="btn ink">Load client</button></div></div>
 
   <form id="clientForm">
 
     <section class="block" id="s-client">
       <div class="side"><b class="n">01</b><h2>Client details</h2><p>Who the plan is for. All amounts in USD.</p></div>
-      <div class="main card"><div class="fields" id="identity"></div></div>
+      <div class="main card">
+        <div class="fields" id="identity"></div>
+        <label class="notes">Client notes <span class="opt">optional, saved with the client file</span><textarea name="client_notes" rows="3" maxlength="4000" placeholder="Goals, restrictions or additional context"></textarea></label>
+      </div>
     </section>
 
     <section class="block" id="s-income">
@@ -89,7 +92,7 @@
       </div>
     </section>
 
-    <section class="block" id="holdingsSection" hidden>
+    <section class="block span" id="holdingsSection" hidden>
       <div class="side"><b class="n">03</b><h2>Current investments</h2><p>Choose the type of each existing holding from the list, then enter its current amount.</p><div id="addSlot" class="add-slot"></div></div>
       <div class="main">
         <div class="ledger card flush">
@@ -97,9 +100,10 @@
           <div id="holdings"></div>
           <div id="empty">
             <svg class="empty-art" viewBox="0 0 220 120" aria-hidden="true">
-              <rect class="ea-card" x="34" y="20" width="152" height="86" rx="14"/>
-              <rect class="ea-row" x="50" y="40" width="70" height="8" rx="4"/><rect class="ea-row soft" x="50" y="58" width="104" height="8" rx="4"/><rect class="ea-row soft" x="50" y="76" width="54" height="8" rx="4"/>
-              <circle class="ea-plus" cx="180" cy="26" r="18"/><path class="ea-plus-x" d="M180 18v16M172 26h16"/>
+              <rect class="ea-card" x="40" y="14" width="140" height="96" rx="4"/>
+              <path class="ea-rule" d="M54 38h112M54 58h112M54 78h112"/>
+              <path class="ea-row" d="M54 32h58"/><path class="ea-row soft" d="M54 52h84M54 72h40"/>
+              <path class="ea-hl" d="M54 94h66"/>
             </svg>
             <h3>No holdings yet</h3><p>Add each investment the client owns today. Its type decides how it is modelled.</p><div id="emptySlot" class="add-slot"></div>
           </div>
@@ -108,7 +112,7 @@
       </div>
     </section>
 
-    <section class="block" id="proposedSection" hidden>
+    <section class="block span" id="proposedSection" hidden>
       <div class="side"><b class="n">04</b><h2>Proposed investments</h2><p>Each proposal starts as a copy of the current holdings, and you can add several proposals to compare. Change a type or amount to propose a transition, set an amount to 0 to sell it all, or add a new purchase. Rows you leave unchanged are retained as they are.</p><div id="addPiSlot" class="add-slot"></div></div>
       <div class="main">
         <div id="piTabs" class="pi-tabs"></div>
@@ -128,13 +132,13 @@
             <label>Slide the window every (months)<input type="number" id="btStep" min="1" max="60" step="1" value="12"></label>
           </div>
         </details>
-        <div class="go run-row"><button type="button" id="run" class="btn sun huge">Run analysis <span aria-hidden="true">→</span></button><span class="kbd-hint" aria-hidden="true"><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd></span></div>
+        <div class="go run-row"><button type="button" id="run" class="btn ink huge">Run analysis <span aria-hidden="true">→</span></button><span class="kbd-hint" aria-hidden="true"><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd></span></div>
         <div class="missing" id="missing" role="status" aria-live="polite" hidden></div>
       </div>
     </section>
 
     <div class="run-skeleton" aria-hidden="true">
-      <div class="sk-band"><i class="sk sk-l"></i><i class="sk sk-m"></i><div class="sk-tiles"><i></i><i></i><i></i><i></i></div></div>
+      <div class="sk-band"><i class="sk sk-s"></i><i class="sk sk-l"></i><i class="sk sk-m"></i><div class="sk-tiles"><i></i><i></i><i></i><i></i><i></i></div></div>
       <div class="sk-chart"><i class="sk sk-s"></i><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M0 100C60 90 110 96 160 74s90-10 130-34 80-20 110-30"/></svg></div>
     </div>
 
@@ -144,7 +148,7 @@
           <div><b class="n">05 · Results</b><p id="resultsHeadline"></p></div>
           <div class="proposal-download">
             <label id="proposalPicker" hidden>Proposal to include <select id="proposalOption"></select></label>
-            <button type="button" id="generateProposal" class="btn line" disabled>Generate proposal</button>
+            <button type="button" id="generateProposal" class="btn line" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg>Generate proposal</button>
             <p id="proposalStatus" class="hint" role="status"></p>
           </div>
         </div>
@@ -152,11 +156,6 @@
         <div class="scorecard" id="scorecard" hidden></div>
       </div>
       <div id="resultsBody"></div>
-    </section>
-
-    <section class="block" id="s-notes">
-      <div class="side"><h2>Client notes</h2><p>Optional. Saved with the client file.</p></div>
-      <div class="main card"><label class="notes">Goals, restrictions or additional context<textarea name="client_notes" rows="4" maxlength="4000"></textarea></label></div>
     </section>
 
     <div class="tail">
