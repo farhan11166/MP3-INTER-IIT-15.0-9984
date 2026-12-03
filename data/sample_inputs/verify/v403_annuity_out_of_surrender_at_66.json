@@ -1,0 +1,77 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "V403",
+    "persona_name": "Annuity past its surrender schedule, sold at 66",
+    "current_age": 66,
+    "retirement_age": 65,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 4,
+    "state_code": "FL",
+    "filing_status": "SINGLE",
+    "current_earned_income": 0,
+    "other_retire_income": 40000,
+    "annual_income_need": 65000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Check: the same contract issued 2015-06-30 (contract year 12, no surrender charge), sold at 66: no penalty, the gain taxed as ordinary income with the age-65 deductions.",
+    "social_security_income": 0,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h1",
+      "current_market_value": 450000,
+      "cost_basis": 450000
+    },
+    {
+      "asset_class": "FIXED_ANNUITY",
+      "fixed_rate": 0.03,
+      "annuity_issue_date": "2015-06-30",
+      "annuity_wrapper": "non_qualified",
+      "contract_status": "accumulation",
+      "annuity_term_years": 10,
+      "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+      "free_withdrawal_pct": 0.1,
+      "payout_rate": 0.03,
+      "payout_frequency": "annual",
+      "payout_start_date": "2040-01-01",
+      "holding_id": "h2",
+      "current_market_value": 250000,
+      "cost_basis": 190000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Sell the annuity into Treasuries",
+      "holdings": [
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h1",
+          "proposed_value": 450000
+        },
+        {
+          "asset_class": "TREASURY",
+          "replaces": "h2",
+          "proposed_value": 250000,
+          "transition_action": "LIQUIDATE_AND_REBUY"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

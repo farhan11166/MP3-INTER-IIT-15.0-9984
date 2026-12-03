@@ -1,0 +1,69 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "V404",
+    "persona_name": "Traditional IRA converted to a Roth in one year",
+    "current_age": 58,
+    "retirement_age": 65,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 6,
+    "state_code": "FL",
+    "filing_status": "MFJ",
+    "current_earned_income": 110000,
+    "other_retire_income": 0,
+    "annual_income_need": 75000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Check: $300,000 converted from a traditional IRA to a Roth is ordinary income in full.",
+    "social_security_income": 0,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h1",
+      "current_market_value": 300000,
+      "account_tax_wrapper": "TRAD_IRA"
+    },
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h2",
+      "current_market_value": 250000,
+      "cost_basis": 250000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Convert the whole IRA to a Roth now",
+      "holdings": [
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h1",
+          "proposed_value": 300000,
+          "account_tax_wrapper": "ROTH_IRA"
+        },
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h2",
+          "proposed_value": 250000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "V402",
+    "persona_name": "Annuity surrendered at 52: surrender charge, income tax and the 10% penalty",
+    "current_age": 52,
+    "retirement_age": 65,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 6,
+    "state_code": "FL",
+    "filing_status": "SINGLE",
+    "current_earned_income": 95000,
+    "other_retire_income": 0,
+    "annual_income_need": 60000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Check: a non-qualified fixed annuity issued 2024-03-01 (contract year 3, a 5% surrender charge, 10% free withdrawal) is surrendered at 52.",
+    "social_security_income": 0,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h1",
+      "current_market_value": 300000,
+      "cost_basis": 300000
+    },
+    {
+      "asset_class": "FIXED_ANNUITY",
+      "fixed_rate": 0.03,
+      "annuity_issue_date": "2024-03-01",
+      "annuity_wrapper": "non_qualified",
+      "contract_status": "accumulation",
+      "annuity_term_years": 10,
+      "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+      "free_withdrawal_pct": 0.1,
+      "payout_rate": 0.03,
+      "payout_frequency": "annual",
+      "payout_start_date": "2040-01-01",
+      "holding_id": "h2",
+      "current_market_value": 200000,
+      "cost_basis": 150000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Surrender the annuity into Treasuries",
+      "holdings": [
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h1",
+          "proposed_value": 300000
+        },
+        {
+          "asset_class": "TREASURY",
+          "replaces": "h2",
+          "proposed_value": 200000,
+          "transition_action": "LIQUIDATE_AND_REBUY"
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "V405",
+    "persona_name": "Same holding, advisory fee cut from 1.20% to 0.40%",
+    "current_age": 45,
+    "retirement_age": 65,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 7,
+    "state_code": "WA",
+    "filing_status": "SINGLE",
+    "current_earned_income": 120000,
+    "other_retire_income": 0,
+    "annual_income_need": 60000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Check: nothing is sold, so day-one costs are zero and the only difference is the yearly fee.",
+    "social_security_income": 0,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h1",
+      "current_market_value": 500000,
+      "cost_basis": 300000,
+      "advisory_fee": 0.012
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Negotiate the advisory fee down to 0.40%",
+      "holdings": [
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h1",
+          "proposed_value": 500000,
+          "advisory_fee": 0.004
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

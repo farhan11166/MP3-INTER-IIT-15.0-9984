@@ -847,8 +847,8 @@
     const metrics = [
       ['Day-1 cost', col('Day-1 cost'), 'main'],
       ['Break-even', col('Break-even'), 'main'],
-      [heads[heads.findIndex(text => text.endsWith('net CAGR'))], heads.findIndex(text => text.endsWith('net CAGR')), 'main'],
-      [heads[col('Max drawdown')], col('Max drawdown'), 'main'],
+      [heads[heads.findIndex(text => text.endsWith('yearly return'))], heads.findIndex(text => text.endsWith('yearly return')), 'main'],
+      [heads[col('Worst fall')], col('Worst fall'), 'main'],
       [age ? 'Wealth at ' + age + ', after inflation' : 'Wealth, after inflation', lastWealth, 'sub']
     ].filter(([, index]) => index >= 0);
     const same = picked === current;
@@ -857,7 +857,42 @@
     // nothing picked means the server neither recommended a proposal nor said to retain: a review, not a keep
     const badge = backtestPick.dataset.review ? 'Needs review'
       : !backtestKeeps ? 'Recommended' : current.classList.contains('picked') ? 'Retain current' : 'Needs review';
-    const key = name + '|' + badge + '|' + metrics.map(([, index, part]) => cellText(picked.cells[index], part) + '/' + cellText(current.cells[index], part)).join('|');
+    // Why these figures: which portfolio the tiles show, what its day-1 cost is made of, and how each proposal compares.
+    const cagrCol = heads.findIndex(text => text.endsWith('yearly return'));
+    const span = cagrCol >= 0 ? heads[cagrCol].replace(' yearly return', '') : '';
+    const cell = (row, prefix) => (col(prefix) >= 0 ? cellText(row.cells[col(prefix)], 'main') : '—');
+    const paidBack = row => {
+      const text = cell(row, 'Break-even'), free = cell(row, 'Day-1 cost') === '$0';
+      if (text === 'Not within horizon') return free ? 'Never catches up with the current portfolio.' : 'The cost is never earned back.';
+      if (/^0\.0 yrs$/.test(text)) return free ? '' : 'The cost is earned back at once.';
+      return /yrs$/.test(text) ? 'The cost is earned back in ' + text.replace(' yrs', ' years') + '.' : '';
+    };
+    const costOf = row => {
+      const cost = cell(row, 'Day-1 cost');
+      return cost === '$0' ? 'Costs $0 on day one: nothing taxable is sold.'
+        : 'Costs ' + cost + ' on day one' + (row.dataset.costs ? ': ' + row.dataset.costs : '') + '.';
+    };
+    const versus = row => 'Returned ' + cellText(row.cells[cagrCol], 'main') + ' a year vs ' + cellText(current.cells[cagrCol], 'main')
+      + ' for the current portfolio (' + span + '). Worst fall ' + cell(row, 'Worst fall') + ' vs ' + cell(current, 'Worst fall') + '.';
+    const sentence = row => {
+      const label = cellText(row.cells[0], 'main').replace(/^(Full proposal \(PI\)|Selective \(RI\)) · /, '');
+      return [label + '. ' + costOf(row), versus(row), paidBack(row)].filter(Boolean).join(' ');
+    };
+    const proposals = rows.filter(row => /^Full proposal \(PI\)/.test(cellText(row.cells[0], 'main')));
+    const why = [];
+    if (same) {
+      why.push(!proposals.length
+        ? 'Showing the current portfolio. No proposal was entered, so nothing is sold and the day-1 cost is $0.'
+        : badge === 'Retain current'
+          ? 'Showing the current portfolio: no proposal beat it on past data after costs. Keeping it costs $0 on day one.'
+          : 'Showing the current portfolio: history could not confirm a proposal. Keeping it costs $0 on day one.');
+      proposals.slice(0, 3).forEach(row => why.push(sentence(row)));
+    } else {
+      why.push('Showing the proposal ' + (picked === backtestPick && badge === 'Recommended' ? 'the backtest recommends'
+        : picked === backtestPick ? 'under review' : 'suggested at the top') + '. The current portfolio’s figure is under each number.');
+      why.push(sentence(picked));
+    }
+    const key = name + '|' + badge + '|' + why.join(' ') + '|' + metrics.map(([, index, part]) => cellText(picked.cells[index], part) + '/' + cellText(current.cells[index], part)).join('|');
     if (score.dataset.key === key) { score.hidden = false; return; }
     score.dataset.key = key;
     const head = el('div', 'sc-head');
@@ -877,14 +912,26 @@
       const show = text => (part === 'sub' ? shortMoney(text) : text === 'Not within horizon' ? 'Never' : text);
       const tile = el('div', 'sc-tile');
       const full = cellText(picked.cells[index], part);
-      const value = el('b', 'sc-v', show(full));
-      if (show(full) !== full) value.title = full === 'Not within horizon'
+      // the current portfolio is kept: say so, instead of a bare $0 and a dash that read like the proposal's figures
+      const keptText = same && proposals.length ? { 'Day-1 cost': 'No switch', 'Break-even': 'Not needed' }[label] : null;
+      const value = el('b', 'sc-v', keptText || show(full));
+      if (keptText) value.title = 'The current portfolio is kept, so nothing is sold: ' + (label === 'Day-1 cost' ? 'no day-1 cost' : 'no cost to earn back');
+      else if (show(full) !== full) value.title = full === 'Not within horizon'
         ? 'The day-1 cost is not paid back within the planning horizon' : full;  // the full text on hover
       tile.append(el('span', 'sc-k', label), value);
       if (!same) tile.append(el('span', 'sc-was', 'Current ' + show(cellText(current.cells[index], part))));
+      // the current portfolio is shown: put each proposal's figure under it, so its cost is always on screen
+      else if (proposals.length) {
+        const theirs = proposals.slice(0, 3).map(row => show(cellText(row.cells[index], part)));
+        const line = el('span', 'sc-was', (theirs.length > 1 ? 'Proposals ' : 'Proposal ') + theirs.join(' / '));
+        line.title = proposals.slice(0, 3).map(row => cellText(row.cells[0], 'main')).join(' / ');
+        tile.append(line);
+      }
       grid.append(tile);
     });
-    score.replaceChildren(head, grid);
+    const reason = el('div', 'sc-why');
+    reason.append(el('b', 'sc-why-k', 'Why these figures'), ...why.map(text => el('p', '', text)));
+    score.replaceChildren(head, grid, reason);
     score.hidden = false;
     celebrate(grid, backtestKeeps || Boolean(backtestPick.dataset.review));
   }
@@ -1040,6 +1087,7 @@
     social_security_income:   'Enter the expected yearly Social Security benefit in today\'s dollars. Leave blank if none or unknown.',
     social_security_start_age:'Enter the age Social Security payments begin. Leave blank to use the default age of 67.',
     annual_income_need:       'Enter the client\'s expected yearly retirement spending, in dollars.',
+    spendingUnit:             'Choose how to enter retirement spending: a dollar amount a year, or a percentage of the balance at retirement (the tool turns it into dollars).',
     min_liquidity_buffer:     'Enter the minimum amount that should remain readily available after transition costs.',
     withdrawal_strategy:      'Choose the order money is drawn in retirement. Conventional: taxable accounts, then tax-deferred (traditional IRA, non-qualified annuities), then Roth. Tax-aware: the traditional IRA first, up to the top of the chosen federal bracket and no more than the year\'s need, then the conventional order. Within each, cash first, then the overweight side of the stock/bond mix, then the other side, annuities last. RMDs apply either way.',
     spending_rule:            'Fixed: spending is the retirement income need, raised by inflation each year. Guardrails: when the draw from the portfolio drifts 20% above the first retirement year\'s rate, spending is cut 10%; it is restored (never above the plan) when the rate drifts 20% below.',
@@ -1096,6 +1144,25 @@
     'Selective (RI)':         'A version of the proposal that applies only selected changes.',
     'Day-1 cost':             'The estimated one-time costs and taxes applied when making the change.',
     'Net start':              'The amount left invested after the modeled day-one costs.',
+    'Invested after costs':   'The amount left invested after the day-one costs of switching.',
+    'Safe spending':          'The most that can be spent each year (today\'s dollars, rising with inflation) with the money still lasting in that many simulated markets.',
+    'Change from the plan':   'Safe spending minus the planned spending. Negative means the plan spends more than is safe.',
+    'Share of the portfolio taken': 'The first retirement year\'s withdrawal (spending minus Social Security, pension and annuity income) as a share of the portfolio then.',
+    'Safe share to take':     'The same share at the safe spending level.',
+    'add this much now':      'Extra money invested today that would make the planned spending safe.',
+    'yearly return':          'Growth per year, compounded, after the costs in this analysis. It is an average over the period and hides the ups and downs between years.',
+    'Yearly return':          'Growth per year, compounded, over this period. It is an average and hides the ups and downs between years.',
+    'Total growth':           'The whole gain or loss over the period, not converted to a yearly rate.',
+    'Ups and downs':          'How much returns swung from period to period (volatility). Higher means a bumpier ride; it does not say whether the investment gained or lost.',
+    'Worst fall':             'The largest drop from a previous high during the period (max drawdown). The worst fall seen in this history, not the most that could be lost.',
+    'Dates covered':          'The dates of the history used. Results depend on this specific period.',
+    'Chance the money lasts': 'The share of simulated markets in which the portfolio pays the planned spending every year to age 90. It depends on the assumptions and is not a guarantee.',
+    'Age it runs out':        'The average age at which the spending could no longer be paid, counting only the simulated markets where that happened.',
+    'Cash available on day one': 'Money that can be reached straight away after the day-one costs: holdings with no lock-up.',
+    'Covers the cash reserve': 'Whether that cash is at least the liquidity reserve entered for the client.',
+    'Proposal minus current': 'The proposal\'s value minus the current portfolio\'s. Positive means the proposal is ahead.',
+    'worst 1 in 10':          'The outcome that only 1 simulated market in 10 did worse than (the 10th percentile).',
+    'Range across test groups': 'The lowest and highest score when the simulations are split into five groups. A narrow range means the score is steady.',
     'Break-even':             'How long the proposal took to catch up with the current portfolio after the modeled transition costs.',
     'net CAGR':               'The annualized growth rate after the costs included in this analysis. Smoothed over the period; does not show year-to-year ups and downs.',
     'CAGR':                   'The average yearly compounded growth rate over this period. It smooths returns and does not show year-to-year ups and downs.',
@@ -1111,10 +1178,12 @@
     'Meets liquidity reserve':'Whether the money available after modeled costs meets the minimum reserve entered above.',
     'Day-1 liquidity':        'The estimated amount available immediately after modeled transition costs are applied.',
     'Wealth at':              'Projected portfolio value at this age, in today\'s dollars (adjusted for inflation). Illustrative only, not a guarantee.',
-    'Verdict':                'From how often the proposal ends ahead of the current portfolio after tax: Switch at 65% or more of simulations, Leans switch above 50%, Leans keep from 35% to 50% (or when the money runs out more often), Keep at 35% or less. Needs cost basis: a holding it sells has no cost basis, so its tax is understated. Review the results and client circumstances before deciding.',
+    'Verdict':                'From how often the proposal ends ahead of the current portfolio after tax: Switch at 65% or more of simulations, Probably switch above 50%, Probably don\'t switch from 35% to 50% (or when the money runs out more often), Don\'t switch at 35% or less (keep the current portfolio). Needs cost basis: a holding it sells has no cost basis, so its tax is understated. Review the results and client circumstances before deciding.',
     'Recommendation':         'A summary from the model\'s rules and assumptions. Review the results and client circumstances before making a decision.',
     'Proposal':               'The proposed portfolio option being compared here.',
     'Action':                 'What the model recommends doing with this holding.',
+    'Side':                   'Current (kept) is this holding left as it is; Proposed is what the proposal turns it into.',
+    'History used':           'The price or return series this row was replayed on.',
     'Historical window':      'The dates covered by the historical comparison. Results depend on this specific period.',
     'return':                 'The percentage gain or loss over the period shown.',
     'worst fall':             'The largest peak-to-trough decline for this holding during the period.',

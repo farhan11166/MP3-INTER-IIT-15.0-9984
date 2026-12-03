@@ -160,7 +160,11 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
     table = (suggestions or {}).get("table") or []
     ci = table[0]["metrics"] if table else (rec.get("current") or {})  # the same simulations as the options
     ci_fees = _fee_cost(client, current, None)["yearly_rate"]
-    out = {"why": [], "changes": [], "proposals": [], "alternatives": []}
+    # how many simulated markets the figures below come from, so every share is written as a count ("75 of 100")
+    draws = int(((suggestions or {}).get("draws") if table else None) or rec.get("draws") or 0)
+    runs = f"{draws} simulated markets" if draws else "our simulated markets"
+    count = lambda share: f"{round(share * draws)} of {draws}" if draws else f"{share:.0%}"  # noqa: E731
+    out = {"why": [], "changes": [], "proposals": [], "alternatives": [], "draws": draws}
 
     def warnings_of(plan) -> list[str]:
         """Plain warnings, the ones that move money (cash left over, a wrong account) first."""
@@ -181,24 +185,24 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
         out["suggested_name"] = pick["name"] if from_advisor else None  # the page's backtest card follows this proposal
         out["warnings"] = warnings_of(plan)
         if wealth > 0:
-            out["why"].append(f"It leaves about {_dollars(wealth)} more after tax at age {last} (in today's money) "
-                              "than keeping things as they are.")
+            out["why"].append(f"Averaged over {runs}, it ends with about {_dollars(wealth)} more after tax at age {last} "
+                              "(today's money) than the current portfolio.")
         if fees < ci_fees - 0.0001:
             out["why"].append(f"Yearly fees fall from {ci_fees:.2%} to {fees:.2%} of the portfolio: about "
                               f"{_dollars((ci_fees - fees) * total)} a year less on today's balance.")
         out["why"].append(f"Switching costs about {_dollars(day1)} once (exit charges and tax on what is sold)."
                           if day1 >= 50 else "Switching costs nothing up front: no exit charges and no tax on the sales.")
         if m["prob_money_lasts"] > ci.get("prob_money_lasts", 0) + 0.005:
-            out["why"].append(f"The money lasts to {last} a little more often in our tests: {m['prob_money_lasts']:.0%} "
-                              f"of the time, against {ci['prob_money_lasts']:.0%} now.")
+            out["why"].append(f"The money lasts to {last} in {count(m['prob_money_lasts'])} simulated markets, against "
+                              f"{count(ci['prob_money_lasts'])} for the current portfolio.")
         if out["warnings"]:
             out["why"].append("Fix the problems listed below before acting on this; they change the numbers.")
         out["changes"] = [c.replace("Everything ", "All of ").replace(" changes", "") if c.startswith("Everything ") else c
                           for c in pick["changes"]] if not from_advisor else [f"Use {pick['name']} as entered."]
     else:
         out["headline"] = "We suggest keeping the current portfolio"
-        out["why"].append("None of the changes we tried, including the proposals entered, leaves clearly more money "
-                          "after fees, switching costs and taxes.")
+        out["why"].append(f"No change we tested, including the proposals entered, ends with clearly more money after fees, "
+                          f"switching costs and taxes{f' across {runs}' if draws else ''}.")
 
     # each proposal the advisor entered, against keeping the current portfolio
     rows = {r["name"]: r["metrics"] for r in (suggestions or {}).get("table", []) if r.get("kind") == "advisor"}
@@ -211,8 +215,8 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
         wealth = today(m["wealth_vs_current"])
         verdict = ("Better than keeping" if wealth > BETTER_SHARE * total
                    else "Worse than keeping" if wealth < -BETTER_SHARE * total else "About the same as keeping")
-        text = (f"It leaves about {_dollars(wealth)} {'more' if wealth > 0 else 'less'} after tax at age {last} "
-                "(in today's money)." if abs(wealth) >= 100 else "It hardly changes the money left at the end.")
+        text = (f"Averaged over {runs}, it ends with about {_dollars(wealth)} {'more' if wealth > 0 else 'less'} after tax "
+                f"at age {last} (today's money)." if abs(wealth) >= 100 else "It hardly changes the money left at the end.")
         if abs(m["yearly_fee_rate"] - ci_fees) >= 0.0001:
             text += f" Yearly fees: {m['yearly_fee_rate']:.2%} instead of {ci_fees:.2%}."
         if wealth < -BETTER_SHARE * total and any("cash" in w or "wrapper" in w for w in warnings):
@@ -225,21 +229,21 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
     chance = ci.get("prob_money_lasts")
     if normal is None and (chance is None or chance >= 0.5):
         out["money_lasts"] = {"answer": "Yes, most likely", "note": "",
-                              "text": f"Spending {_dollars(need)} a year (in today's money), the savings last past {last} in a "
-                                      "normal market" + (f", and in {chance:.0%} of our tests with random market crashes."
-                                                         if chance is not None else ".")}
+                              "text": f"Spending {_dollars(need)} a year (today's money), the savings last past {last} at steady "
+                                      "average returns" + (f", and in {count(chance)} simulated markets that include random "
+                                                           "crash years." if chance is not None else ".")}
     else:
         affordable = _affordable(client, current, scenario)
         at_retirement = need * (1 + inflation) ** max(0, client["retirement_age"] - age0)
         text = (f"The client plans to spend {_dollars(need)} a year in today's money (about {_dollars(at_retirement)} a year "
                 f"by age {client['retirement_age']} with {inflation:.1%} inflation). ")
-        text += (f"Even in a normal market the savings run out at about age {normal}. " if normal is not None
-                 else "In a normal market the savings last, but bad market years can empty them. ")
+        text += (f"Even at steady average returns the savings run out at about age {normal}. " if normal is not None
+                 else "At steady average returns the savings last, but bad market years can empty them. ")
         if chance is not None:
-            text += f"In our tests with random market crashes, the money lasted to {last} only {chance:.0%} of the time. "
-        text += (f"To last to {last} in a normal market, spending would need to be about {_dollars(affordable)} a year "
+            text += f"The money lasted to {last} in only {count(chance)} simulated markets that include random crash years. "
+        text += (f"To last to {last} at steady average returns, spending would need to be about {_dollars(affordable)} a year "
                  "(today's money), or the client would need to save more or retire later.")
-        out["money_lasts"] = {"answer": "Probably not" if (chance or 0) < 0.5 else "Not in a normal market",
+        out["money_lasts"] = {"answer": "Probably not" if (chance or 0) < 0.5 else "Not at average returns",
                               "text": text, "affordable": affordable, "runs_out_age": normal,
                               "note": "Switching investments changes this only a little; how much is spent each year "
                                       "matters far more."}

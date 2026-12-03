@@ -215,10 +215,18 @@ def spending_from_rate(client: dict, current: list[dict], rate: float) -> float:
     return rate * balance / index
 
 
+def _by_rate_chosen(form: dict) -> bool:
+    """The page's spending box is set to "% of the balance at retirement" (client.spending_input == "rate") and a rate
+    is given: the rate then sets the spending, ahead of a dollar need and of the 80%-of-salary rule."""
+    return form.get("spending_input") == "rate" and form.get("withdrawal_rate_rule") not in (None, "")
+
+
 def spending_rule(payload: dict) -> str:
     """Which rule set the yearly spending: "entered", "salary" (80% of earned income) or "rate" (withdrawal rate
     times the starting balance)."""
     form = payload.get("client") or {}
+    if _by_rate_chosen(form):
+        return "rate"
     if form.get("annual_income_need") not in (None, ""):
         return "entered"
     if form.get("current_earned_income") not in (None, ""):
@@ -246,7 +254,9 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     form = payload.get("client") or {}
-    if form.get("annual_income_need") in (None, "") and form.get("current_earned_income") not in (None, ""):
+    if _by_rate_chosen(form):
+        form = {**form, "annual_income_need": None}   # the rate is the entry; it is turned into dollars below
+    elif form.get("annual_income_need") in (None, "") and form.get("current_earned_income") not in (None, ""):
         # the page's own rule when the need is blank: 80% of the salary (the usual replacement rate)
         form = {**form, "annual_income_need": round(0.8 * _num(form, "current_earned_income", "client"))}
     by_rate = form.get("annual_income_need") in (None, "") and form.get("withdrawal_rate_rule") not in (None, "")
@@ -359,14 +369,14 @@ def verdict(result: dict, day1_notes: list[str], current_age: int | None = None,
         lasts = o["prob_money_lasts"]
         lasts_ok = lasts >= ci_lasts - 0.02
         gain = sum(v["pi_minus_ci"]["median"] for v in ages.values()) / len(ages)
-        reasons = [f"Ahead of the current portfolio in {ahead:.0%} of simulations.",
-                   f"Money lasts in {lasts:.0%} of simulations (current: {ci_lasts:.0%}).",
-                   f"Typical difference after tax: {gain:+,.0f} dollars."]
+        reasons = [f"Ahead of the current portfolio in {ahead:.0%} of simulated markets (average of the ages checked).",
+                   f"The money lasts in {lasts:.0%} of them (current portfolio: {ci_lasts:.0%}).",
+                   f"Middle difference after tax: {'-' if gain < 0 else '+'}${abs(gain):,.0f}."]
         if ahead <= KEEP_AT:
             label = KEEP
         elif not lasts_ok:
             label = LEANS_KEEP
-            reasons.append("It is ahead in many simulations, but the money runs out more often than with the current portfolio.")
+            reasons.append("It is ahead often, but the money runs out more often than with the current portfolio.")
         elif ahead >= SWITCH_AT:
             label = SWITCH
             if no_basis and (sold is None or no_basis & sold.get(name, set())):
@@ -374,11 +384,11 @@ def verdict(result: dict, day1_notes: list[str], current_age: int | None = None,
                 reasons.append("A cost basis is missing on a holding this option sells, so the tax on selling is understated. Enter it to firm this up.")
         elif ahead > LEAN_AT:
             label = LEANS_SWITCH
-            reasons.append(f"Ahead more often than not, but below the {SWITCH_AT:.0%} needed for a clear Switch: "
+            reasons.append(f"That is ahead more often than not, but under the {SWITCH_AT:.0%} needed for a firm \"switch\": "
                            "the result depends on how markets turn out.")
         else:
             label = LEANS_KEEP
-            reasons.append(f"Ahead in at most half of the simulations, but above the {KEEP_AT:.0%} of a clear Keep: "
+            reasons.append(f"That is ahead in half or fewer, but above the {KEEP_AT:.0%} that would make it a firm \"don’t switch\": "
                            "the result depends on how markets turn out.")
         out[name] = {"verdict": label, "prob_ahead": ahead, "prob_lasts": lasts, "typical_gain": gain, "reasons": reasons}
     return out

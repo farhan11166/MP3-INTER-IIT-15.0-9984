@@ -203,10 +203,10 @@ def withdrawal_intake(payload: dict) -> dict:
             "suggested_withdrawal_rate": ci["sustainable_withdrawal_rate"], "suggested_need_today": ci["sustainable_need_today"],
             "suggestion": _suggestion(ci, retire, target),
             "strategy_notes": [_strategy_note(r, ci, target) for r in rows if r["variant"]],
-            "note": "Spending is in today's dollars and rises with inflation. The sustainable level is the highest spending "
-                    f"whose money lasts to {last} in at least {target:.0%} of {draws} simulations drawn from real history; the "
-                    "withdrawal rate is the first retirement year's draw from the portfolio (spending less guaranteed income) "
-                    "over the portfolio's value that year. Evidence, not a guarantee."}
+            "note": f"Spending is in today's dollars and rises with inflation. Spending \"lasts\" when the money reaches age {last} "
+                    f"in at least {target:.0%} of {draws} simulated markets drawn from real history. The withdrawal rate is what "
+                    "the portfolio pays in the first retirement year (spending minus Social Security, pension and annuity "
+                    "income) divided by its value that year. Evidence, not a guarantee."}
 
 
 def _variants(client: dict, current: list[dict], form: dict) -> dict[str, dict]:
@@ -214,13 +214,13 @@ def _variants(client: dict, current: list[dict], form: dict) -> dict[str, dict]:
     out = {}
     if any(h.get("account") == "TRAD_IRA" for h in current):
         if client["withdrawal_strategy"] == "conventional":
-            out[f"Current portfolio: IRA first, up to the top of the {client['withdrawal_bracket']:.0%} bracket"] = {"withdrawal_strategy": "bracket_fill"}
+            out[f"Current portfolio: what if money comes from the IRA first, up to the top of the {client['withdrawal_bracket']:.0%} tax bracket"] = {"withdrawal_strategy": "bracket_fill"}
         else:
-            out["Current portfolio: conventional order (taxable, then IRA, then Roth)"] = {"withdrawal_strategy": "conventional"}
+            out["Current portfolio: what if taxable money is spent first, then the IRA, then the Roth"] = {"withdrawal_strategy": "conventional"}
     if client["spending_rule"] == "fixed":
-        out["Current portfolio: spending guardrails (cut 10% when the draw drifts 20% above plan)"] = {"spending_rule": "guardrails"}
+        out["Current portfolio: what if spending is cut 10% after the portfolio falls behind plan (guardrails)"] = {"spending_rule": "guardrails"}
     else:
-        out["Current portfolio: fixed spending (no guardrails)"] = {"spending_rule": "fixed"}
+        out["Current portfolio: what if spending is never cut (no guardrails)"] = {"spending_rule": "fixed"}
     buffer = form.get("min_liquidity_buffer")
     try:
         buffer = float(buffer) if buffer not in (None, "") else 0.0
@@ -228,78 +228,84 @@ def _variants(client: dict, current: list[dict], form: dict) -> dict[str, dict]:
         buffer = 0.0
     has_cash = any(h.get("asset_type") in ("CHECKING", "SAVINGS", "MONEY_MARKET") for h in current)
     if buffer > 0 and has_cash and not client["liquidity_buffer"]:
-        out[f"Current portfolio: cash reserve of {buffer:,.0f} kept for years stocks fall"] = {"liquidity_buffer": buffer}
+        out[f"Current portfolio: what if ${buffer:,.0f} is kept in cash to spend in years stocks fall"] = {"liquidity_buffer": buffer}
     elif client["liquidity_buffer"]:
-        out["Current portfolio: cash spent first (no reserve held back)"] = {"liquidity_buffer": 0.0}
+        out["Current portfolio: what if cash is spent first (no reserve held back)"] = {"liquidity_buffer": 0.0}
     return out
 
 
 def _strategy_note(r: dict, ci: dict, target: float) -> str:
     """One sentence on what a withdrawal setting changes for the current portfolio, in dollars."""
-    label = r["name"].split(": ", 1)[1]
+    label = r["name"].split(": ", 1)[1].removeprefix("what if ")
     a, b = r["sustainable_need_today"], ci["sustainable_need_today"]
+    odds = f"{target:.0%} of simulated markets"
     if b > 0 and abs(a - b) / b < 0.01:
-        verdict = f"makes little difference: spending of about {a:,.0f} a year lasts with {target:.0%} confidence either way"
+        verdict = f"makes little difference: about ${a:,.0f} a year lasts in {odds} either way"
     elif a > b:
         change = f" ({(a - b) / b:+.0%})" if b else ""
-        verdict = f"lets spending rise to about {a:,.0f} a year instead of {b:,.0f}{change} with {target:.0%} confidence"
+        verdict = f"lets spending rise to about ${a:,.0f} a year from ${b:,.0f}{change}, still lasting in {odds}"
     else:
-        verdict = f"lowers the spending that lasts with {target:.0%} confidence to about {a:,.0f} a year from {b:,.0f}"
+        verdict = f"lowers the spending that lasts in {odds} to about ${a:,.0f} a year, from ${b:,.0f}"
     extra = ""
+    lasts = f"; at today's spending the money lasts in {r['prob_money_lasts']:.0%} of them, against {ci['prob_money_lasts']:.0%} now"
     if r["settings"].get("spending_rule") == "guardrails":
         share, lowest = r["cut_share_at_sustainable"], r["lowest_spending_at_sustainable"]
-        cost = (f"at the cost of a spending cut in some year in {share:.0%} of the simulations at that level (down to about "
-                f"{lowest:,.0f} in today's dollars at the lowest)" if share else "with no cut in any simulation at that level")
-        extra = f"; the money lasts in {r['prob_money_lasts']:.0%} of simulations against {ci['prob_money_lasts']:.0%}, {cost}"
+        cost = (f"but spending is cut in some year in {share:.0%} of them (to about ${lowest:,.0f} at the lowest, in today's dollars)"
+                if share else "with no spending cut in any of them")
+        extra = f"{lasts}, {cost}"
     elif r["prob_money_lasts"] != ci["prob_money_lasts"]:
-        extra = f"; the money lasts in {r['prob_money_lasts']:.0%} of simulations against {ci['prob_money_lasts']:.0%}"
-    return f"{label[0].upper() + label[1:]} {verdict}{extra}."
+        extra = lasts
+    return f"If {label}: this {verdict}{extra}."
 
 
 def _suggestion(r: dict, retire: int, target: float) -> str:
     """One sentence on the withdrawal rate the current portfolio can carry, against the one planned."""
     now, can = r["withdrawal_rate_now"], r["sustainable_withdrawal_rate"]
+    odds = f"{target:.0%} of simulated markets"
+    amount = f"${r['sustainable_need_today']:,.0f} a year in today's dollars"
     if now is None or can is None:
-        return (f"Spending of about {r['sustainable_need_today']:,.0f} a year in today's dollars is the most the current portfolio "
-                f"sustains with {target:.0%} confidence.")
-    verb = "could rise to" if can > now * 1.02 else "should come down to" if can < now * 0.98 else "is about right at"
-    return (f"The plan draws {now:.1%} of the portfolio in the first retirement year (age {retire}); for the current portfolio "
-            f"the rate {verb} about {can:.1%}, which is {r['sustainable_need_today']:,.0f} a year in today's dollars "
-            f"(spending less guaranteed income), to last with {target:.0%} confidence.")
+        return f"The current portfolio can pay about {amount} and still last in {odds}."
+    takes = f"The plan takes {now:.1%} of the portfolio in the first retirement year (age {retire})."
+    if can > now * 1.02:
+        return f"{takes} There is room for more: {can:.1%}, about {amount}, still lasts in {odds}."
+    if can < now * 0.98:
+        return f"{takes} That is too much: only {can:.1%}, about {amount}, lasts in {odds}."
+    return f"{takes} That is about right: {can:.1%}, about {amount}, lasts in {odds}."
 
 
 def _why(r: dict, client: dict, retire: int, last: int, draws: int) -> list[str]:
     """Plain sentences on why the money does or does not last at today's spending."""
     out = []
     if r["prob_money_lasts"] >= r["target"]:
-        out.append(f"At {r['need_today']:,.0f} dollars a year the money lasts to {last} in {r['prob_money_lasts']:.0%} of simulations. "
-                   f"Spending could rise to about {r['sustainable_need_today']:,.0f} and still last in {r['target']:.0%}.")
+        out.append(f"At ${r['need_today']:,.0f} a year the money lasts to {last} in {r['prob_money_lasts']:.0%} of simulated markets. "
+                   f"Spending could rise to about ${r['sustainable_need_today']:,.0f} and still last in {r['target']:.0%}.")
         return out
-    out.append(f"At {r['need_today']:,.0f} dollars a year the money lasts to {last} in only {r['prob_money_lasts']:.0%} of simulations"
-               + (f", running out at {r['average_failure_age']:.0f} on average" if r["average_failure_age"] else "")
-               + (f"; on the Base path it runs out at {r['base_runs_out_at']}, {r['base_years_short']} years short." if r["base_runs_out_at"] else "."))
+    out.append(f"At ${r['need_today']:,.0f} a year the money lasts to {last} in only {r['prob_money_lasts']:.0%} of simulated markets"
+               + (f", and runs out at about {r['average_failure_age']:.0f} on average" if r["average_failure_age"] else "")
+               + (f". At steady average returns it runs out at {r['base_runs_out_at']}, {r['base_years_short']} years short." if r["base_runs_out_at"] else "."))
     if r["withdrawal_rate_now"] is not None:
-        out.append(f"At retirement ({retire}) spending is {r['need_at_retirement']:,.0f} a year in that year's dollars; guaranteed income "
-                   f"(Social Security, pension, annuity payments) covers {r['guaranteed_at_retirement']:,.0f}, so the portfolio must pay "
-                   f"{r['from_portfolio_at_retirement']:,.0f}: {r['withdrawal_rate_now']:.1%} of the {r['wealth_at_retirement']:,.0f} it holds then. "
-                   f"A draw this portfolio sustains with {r['target']:.0%} confidence is about {r['sustainable_withdrawal_rate']:.1%}.")
+        out.append(f"At retirement ({retire}) spending is ${r['need_at_retirement']:,.0f} a year in that year's dollars. Social Security, "
+                   f"pension and annuity payments cover ${r['guaranteed_at_retirement']:,.0f}, so the portfolio must pay "
+                   f"${r['from_portfolio_at_retirement']:,.0f}: {r['withdrawal_rate_now']:.1%} of the ${r['wealth_at_retirement']:,.0f} it holds then. "
+                   f"It can safely pay about {r['sustainable_withdrawal_rate']:.1%}.")
     share = f", {r['spending_change_share']:+.0%}" if r["spending_change_share"] is not None else ""
-    out.append(f"Spending of {r['sustainable_need_today']:,.0f} a year today ({r['spending_change']:+,.0f}{share}) "
-               f"would last in {r['target']:.0%} of simulations"
-               + (f"; so would today's spending with about {r['extra_capital_needed']:,.0f} more invested now." if r["extra_capital_needed"] else "."))
+    out.append(f"Spending of ${r['sustainable_need_today']:,.0f} a year today ({r['spending_change']:+,.0f}{share}) "
+               f"would last in {r['target']:.0%} of simulated markets"
+               + (f". So would today's spending with about ${r['extra_capital_needed']:,.0f} more invested now." if r["extra_capital_needed"] else "."))
     failing, lasting = r["early_return_when_failing"], r["early_return_when_lasting"]
     if failing is not None and lasting is not None:
         if failing < lasting:
-            out.append(f"Sequence risk: in the runs where the money ran out, stocks returned {failing:.1%} a year on average "
-                       f"in the first five retirement years, against {lasting:.1%} in the runs where it lasted. "
-                       "Selling into a weak market early in retirement is what breaks a plan; the withdrawal rate decides how exposed it is.")
+            out.append(f"Sequence risk: where the money ran out, stocks returned {failing:.1%} a year in the first five retirement "
+                       f"years, against {lasting:.1%} where it lasted. A weak market early in retirement, while money is being "
+                       "taken out, is what breaks the plan.")
         else:
-            out.append(f"Not a sequence-risk story: the runs where the money ran out had stocks returning {failing:.1%} a year on average "
-                       f"in the first five retirement years, no worse than the {lasting:.1%} in the runs where it lasted. "
-                       "The spending level itself is too high for this portfolio, whatever the early markets do.")
+            out.append(f"Not a sequence-risk story: early markets were no worse where the money ran out ({failing:.1%} a year in the "
+                       f"first five retirement years, against {lasting:.1%} where it lasted). The spending is simply too high "
+                       "for this portfolio.")
     elif failing is not None:
-        out.append("Every simulation ran out of money, so there is no run where it lasted to compare early markets against: "
-                   "the spending level is the problem, not the timing of a bad market.")
-    out.append(f"On the Base path, fees and charges take {r['fees_paid_base']:,.0f} and taxes {r['taxes_paid_base']:,.0f} over the projection; "
-               "every dollar of either is a dollar not compounding.")
+        out.append("Every simulation ran out of money, so the spending level is the problem, not the timing of a bad market.")
+    out.append(f"At steady average returns, fees and charges take ${r['fees_paid_base']:,.0f} and taxes ${r['taxes_paid_base']:,.0f} "
+               "over the projection.")
     return out
+
+

@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "V401",
+    "persona_name": "Taxable sale: half the S&P 500 into Treasuries",
+    "current_age": 50,
+    "retirement_age": 65,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "TX",
+    "filing_status": "MFJ",
+    "current_earned_income": 150000,
+    "other_retire_income": 0,
+    "annual_income_need": 70000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Check: capital gains tax on a partial sale. Sells $200,000 of a $400,000 holding with a $160,000 basis, so the realised gain is $120,000.",
+    "social_security_income": 0,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "holding_id": "h1",
+      "current_market_value": 400000,
+      "cost_basis": 160000
+    },
+    {
+      "asset_class": "TREASURY",
+      "holding_id": "h2",
+      "current_market_value": 100000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Move half the S&P 500 into Treasuries",
+      "holdings": [
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h1",
+          "proposed_value": 200000
+        },
+        {
+          "asset_class": "TREASURY",
+          "replaces": "h2",
+          "proposed_value": 300000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}

@@ -25,7 +25,7 @@ FONT_DIR = Path(__file__).resolve().parents[1] / "input_page" / "fonts"
 SERIF, ITALIC = "InstrumentSerif", "InstrumentSerifItalic"
 BODY_FONT, BOLD = "ProposalSans", "ProposalSansBold"
 AXIS, KPI_INK = map(colors.HexColor, ("#7A7F88", "#141B6E"))
-SECTIONS = ("Verdict", "Brief", "Futures", "Costs", "Decision")
+SECTIONS = ("Verdict", "The client", "Costs", "Outlook", "Decision")
 WINDOWS = (("1 year", "1yr"), ("3 years", "3yr"), ("5 years", "5yr"), ("10 years", "10yr"), ("Max", "max"))
 COSTS = (
     ("Capital gains tax on holdings sold", "tax_capital_gains_tax"),
@@ -79,7 +79,8 @@ def holding(row):
     kind = row.get("asset_class") or "Investment"
     if kind == "COMMODITY":
         return "Commodity benchmark" + (f" ({row['commodity']})" if row.get("commodity") else "")
-    label = {"SP500_INDEX": "S&P 500 index", "ETF": "ETF", "FIXED_INDEX_ANNUITY": "Fixed indexed annuity",
+    label = {"SP500_INDEX": "S&P 500 index", "RUSSELL2000_INDEX": "Russell 2000 index", "DJIA_INDEX": "Dow Jones index",
+             "NASDAQ_INDEX": "Nasdaq index", "ETF": "ETF", "FIXED_INDEX_ANNUITY": "Fixed indexed annuity",
              "LISTED_EQUITY": "Individual stock"}.get(kind, str(kind).replace("_", " ").title())
     return f"{label} ({row['ticker']})" if row.get("ticker") else label
 
@@ -225,7 +226,7 @@ class Proposal:
         self.title(label, 576, 29.25, 212, 6.7, BODY_FONT, MUTED, align="right")
         self.rule(M, 38.25, 576, color=INK, weight=.75)
         self.rule(M, 759.25, 576)
-        self.text("Historical results are evidence for a decision, not a guarantee of future performance. Figures are nominal dollars unless marked.",
+        self.text("Past results and simulations are evidence, not a guarantee. Amounts are in future (not inflation-adjusted) dollars unless marked.",
                   M, 774.75, 6.4, color=MUTED)
         if section != 1:
             self.title(title, M, 73.5)
@@ -295,12 +296,12 @@ class Proposal:
 
     def summary(self):
         self.page(1)
-        titles = {"Switch": ("Consider the switch,", "after counting every cost."),
-                  "Keep": ("Keep your portfolio,", "and weigh what a switch costs."),
-                  "Leans switch": ("The switch looks better,", "but the outcome varies."),
-                  "Leans keep": ("Keeping looks better,", "but the outcome varies."),
-                  "Needs cost basis": ("Enter the cost basis,", "then the answer firms up.")}
-        first, second = titles.get(self.verdict, ("Your portfolio, reviewed.", "See what the analysis shows."))
+        titles = {"Switch": ("Make the switch.", "It comes out ahead after every cost."),
+                  "Keep": ("Do not switch.", "The current portfolio does better."),
+                  "Leans switch": ("Probably switch.", "It is ahead more often than not."),
+                  "Leans keep": ("Probably do not switch.", "It is behind more often than not."),
+                  "Needs cost basis": ("Enter the cost basis first.", "The tax on selling depends on it.")}
+        first, second = titles.get(self.verdict, ("Portfolio review.", "The figures are on the next pages."))
         self.title("Prepared for " + clipped(self.client_name, 92), M, 60.75, BODY, 7.9, BODY_FONT, MUTED)
         # The cover's background lines echo the reference using the actual historical replay.
         for x in (318, 377, 436, 495, 554):
@@ -321,9 +322,9 @@ class Proposal:
         self.title(first, M, 114, size=54)
         self.title(second, M, 164.25, size=54, font=ITALIC, color=BLUE)
         total = sum(h["current_market_value"] for h in self.current if number(h.get("current_market_value")))
-        detail = (f"We compared {len(self.alternatives)} advisor proposal{'s' if len(self.alternatives) != 1 else ''} with "
-                  f"your {money(total)} portfolio. The results include modeled taxes, fees and withdrawals. "
-                  f"This review focuses on <b>{self.name}</b>." if self.alternatives
+        detail = (f"We compared {len(self.alternatives)} proposal{'s' if len(self.alternatives) != 1 else ''} with "
+                  f"the current {money(total)} portfolio, after fees, taxes and yearly spending. "
+                  f"This report covers <b>{self.name}</b>." if self.alternatives
                   else f"The review covers your {money(total)} current portfolio.")
         self.paragraph(detail, M, 183, 475, 10.5, leading=15.75)
         rows = list(enumerate(self.alternatives, 1))
@@ -334,27 +335,28 @@ class Proposal:
         if age is None:
             ages = [a for _, item in shown for a, _ in age_rows(item.get("checkpoints"))]
             age = max(ages) if ages else None
-        heading = f"What each move does to your wealth at age {age}" if age else "What each move does to your wealth"
+        heading = f"How much more or less the client has at age {age}" if age else "How much more or less the client has"
         self.text(heading, M, 251.25, 9.7, BOLD)
-        self.text(clipped(self.base_name, 20) + " case, after tax, against changing nothing",
+        self.text("After tax, at steady " + clipped(self.base_name, 20) + "-case growth, against making no change",
                   M + pdfmetrics.stringWidth(heading, BOLD, 9.7) + 8, 251.25, 7, color=MUTED)
         if not self.scenarios:
             self.paragraph(safe(self.compare.get("error") or "Scenario results are unavailable in this snapshot."), M, 258, BODY)
         self.verdict_chart(shown, age)
         if age is not None and final_age is not None and age < final_age:
-            self.text(f"Age {age} is the latest checkpoint where any proposal differs in the {clipped(self.base_name, 20)} case.",
+            self.text(f"Age {age} is the last age at which any proposal differs from the current portfolio in the {clipped(self.base_name, 20)} case.",
                       M, 448, 6.6, color=MUTED)
         elif len(rows) > len(shown):
-            self.text("See Costs for every proposal’s day-one receipt.", M, 446, 7, color=MUTED)
+            self.text("The Costs page lists the day-one cost of every proposal.", M, 446, 7, color=MUTED)
         stat = self.mc.get(self.base_name) or {}
         break_even = self.base.get("break_even_age")
         self.kpis([
-            ("Cost to make the move", money(self.charges.get("total")), "Selected proposal"),
-            (f"Money lasts to age {self.horizon}", pct(stat.get("prob_lasts")), f"Current portfolio: {pct(stat.get('current'))}"),
-            ("Spending in retirement", money(self.client.get("annual_income_need")), "Entered annual spending"),
-            ("Recovers its cost", "No upfront cost" if self.charges.get("total") == 0 else
+            ("Cost to switch, paid once", money(self.charges.get("total")), "Tax and charges on day one"),
+            (f"Chance the money lasts to {self.horizon}", pct(stat.get("prob_lasts")), f"Without switching: {pct(stat.get('current'))}"),
+            ("Yearly spending in retirement", money(self.client.get("annual_income_need")), "Today's dollars, as entered"),
+            ("Switch pays for itself", "No cost to recover" if self.charges.get("total") == 0 else
              f"by age {break_even}" if break_even is not None else "—",
-             "First lasting lead after tax" if break_even is not None else "No lasting lead shown" if self.base else "Unavailable"),
+             "Age from which it stays ahead, after tax" if break_even is not None
+             else f"It does not get ahead by age {self.horizon}" if self.base else "Unavailable"),
         ], 461.25)
         width = BODY / 3
         proposals = rows[:3] if selected is None or selected in rows[:3] else [*rows[:2], selected]
@@ -364,27 +366,45 @@ class Proposal:
             label, color = self.verdict_style(verdict)
             charges = item.get("charges") or {}
             stats = item.get("base_verdict") or {}
-            reason = (f"Base case: ahead at {pct(stats['prob_ahead'])} of modeled checkpoints across simulations. "
+            reason = (f"Ahead of the current portfolio in {stats['prob_ahead']:.0%} of simulated markets. "
                       if number(stats.get("prob_ahead")) else "")
             actions.append((label, safe(item.get("name"), 75),
-                            reason + "Day-one cost: " + money(charges.get("total")), color, index))
+                            reason + "Costs " + money(charges.get("total")) + " on day one.", color, index))
         if len(actions) < 3:
-            actions.extend([
-                ("Compare", "Check downside risk", "Look at the Bear case and the first age spending is unfunded.", AMBER, None),
-                ("Confirm", "Check the costs", "Review the itemized taxes and fees before making a change.", BLUE, None),
-                ("Review", "Historical evidence", "Compare the portfolios over the same historical dates.", GREY, None),
-            ][:3 - len(actions)])
+            actions.extend(self.cover_facts()[:3 - len(actions)])
         for i, (label, title, note, color, badge) in enumerate(actions):
             self.action_card(M + i * width, 546, width, label, title, note, color, badge, divider=i > 0)
         self.rule(M, 650.25, W - M, color=INK, weight=.75)
         self.text("Inside", M, 671.25, 14.25, SERIF)
-        captions = ("Where you stand and the moves", "Bear, base and bull scenarios",
-                    "The day-one bill and history", "What would change the answer")
+        captions = ("Who the client is, and the trades", "Day-one costs and the past record",
+                    "Poor, average and strong markets", "Recommendation and next steps")
+        numbers = {2: 2, 3: 3, 4: self.page_count - 1, 5: self.page_count}
         for i, (name, detail) in enumerate(zip(SECTIONS[1:], captions), 2):
             x = M + 42 + (i - 2) * 127
-            self.text(str(i if i != 5 else self.page_count), x, 672, 15, SERIF, BLUE)
+            self.text(str(numbers[i]), x, 672, 15, SERIF, BLUE)
             self.text(name, x + 17, 667.5, 7.8, BOLD)
             self.paragraph(detail, x + 17, 670, 104, 6.7, color=MUTED)
+
+    def cover_facts(self):
+        """Three plain facts for the cover when there are fewer than three proposals: poor markets, cost, the past."""
+        bear = self.scenarios[0] if self.scenarios else {}
+        short = [bear.get("strategies", {}).get(key, {}).get("first_shortfall_age") for key in ("CI", "PI")]
+        when = lambda age: f"at age {age}" if age is not None else f"not before {self.horizon}"
+        risk = (f"The money runs short {when(short[1])} with the proposal and {when(short[0])} without it."
+                if bear and any(age is not None for age in short) else
+                f"Neither portfolio runs short before age {self.horizon}." if bear else "The poor-market case was not available.")
+        parts = sorted(((self.charges.get(key), label.replace(chr(10), " ")) for label, key in COSTS
+                        if number(self.charges.get(key)) and self.charges[key] > 0), reverse=True)
+        cost = (f"{money(self.charges.get('total'))} in total. The largest part: {parts[0][1].lower()}, {money(parts[0][0])}."
+                if parts else "Nothing is paid on day one." if self.charges.get("total") == 0 else "See the Costs page.")
+        stats = self.series.get("window_metrics") or {}
+        ci, pi = stats.get("CI", {}).get("cagr"), stats.get("PI", {}).get("cagr")
+        dates = self.series.get("dates") or []
+        past = (f"From {str(dates[0])[:4]} to {str(dates[-1])[:4]} the proposal returned {pct(pi)} a year and the current portfolio {pct(ci)}."
+                if number(ci) and number(pi) and dates else "No shared price history was available.")
+        return [("Risk", "If markets are poor (Bear case)", risk, AMBER, None),
+                ("Cost", "What is paid on day one", cost, BLUE, None),
+                ("Past", "What actually happened", past, GREY, None)]
 
     def verdict_chart(self, rows, age):
         marks = []
@@ -441,14 +461,14 @@ class Proposal:
         name = safe(item.get("name"), 76)
         height = self.paragraph(name, M + 22, top - 5, 207, 8.1, BOLD)
         cost = money((item.get("charges") or {}).get("total"))
-        self.text(f"Day-one cost {cost}" + (" · selected" if item.get("selected") else ""),
+        self.text(f"Day-one cost {cost}" + (" · covered in this report" if item.get("selected") else ""),
                   M + 22, top + height + 1, 6.7, color=MUTED)
 
     @staticmethod
     def verdict_style(verdict):
-        return {"Switch": ("Consider", BLUE), "Keep": ("Decline", RED),
-                "Leans switch": ("Leaning yes", AMBER), "Leans keep": ("Leaning no", AMBER),
-                "Needs cost basis": ("Needs data", AMBER)}.get(verdict, ("Review", GREY))
+        return {"Switch": ("Switch", BLUE), "Keep": ("Don’t switch", RED),
+                "Leans switch": ("Probably switch", AMBER), "Leans keep": ("Probably not", AMBER),
+                "Needs cost basis": ("Needs cost basis", AMBER)}.get(verdict, ("Review", GREY))
 
     def kpis(self, items, top):
         width = BODY / 4
@@ -476,7 +496,7 @@ class Proposal:
         self.paragraph(note, x, top + 35 + used, width - 13, 7.2, leading=10.5)
 
     def brief(self):
-        self.page(2, "Where you stand, and what was proposed")
+        self.page(2, "The client today, and the proposed trades")
         client = self.client
         modeled = self.plain.get("client") or {}
         current_age, retirement_age = client.get("current_age"), client.get("retirement_age")
@@ -485,11 +505,11 @@ class Proposal:
             timing = f"In {max(0, retirement_age - current_age)} years · " + timing
         facts = [
             ("Retire at", clipped(retirement_age), timing),
-            ("Spending in retirement", money(client.get("annual_income_need")) + " a year", "Entered annual spending"),
+            ("Spending in retirement", money(client.get("annual_income_need")) + " a year", "Today's dollars, as entered"),
             ("Salary until then", money(client.get("current_earned_income")) + " a year", "Before tax"),
-            ("Other retirement income", money(client.get("other_retire_income")) + " a year", "Entered annual income"),
-            ("State and filing", clipped(client.get("state_code"), 16) + " · " + clipped(client.get("filing_status"), 18), "Tax inputs"),
-            ("Inflation", pct(modeled.get("inflation", client.get("inflation_assumption"))) + " a year", "Projection assumption"),
+            ("Other retirement income", money(client.get("other_retire_income")) + " a year", "Pension and similar, as entered"),
+            ("State and filing", clipped(client.get("state_code"), 16) + " · " + clipped(client.get("filing_status"), 18), "Used to work out tax"),
+            ("Inflation", pct(modeled.get("inflation", client.get("inflation_assumption"))) + " a year", "Assumed for every year"),
         ]
         width = (BODY - 24) / 3
         for i, (label, value, note) in enumerate(facts):
@@ -499,31 +519,34 @@ class Proposal:
             self.title(value, x, top + 26, width, 11.5, BOLD)
             self.text(note, x, top + 37, 6.9, color=MUTED)
         buckets = {}
-        selected = self.option.get("holdings") or []
+        by_id = {h.get("holding_id"): h for h in self.current}
+        # a row that keeps the same holding at the same value is not a trade
+        same = lambda row: (lambda old: bool(old) and holding(old) == holding(row)
+                            and old.get("current_market_value") == row.get("proposed_value"))(by_id.get(row.get("replaces")))
+        selected = [row for row in self.option.get("holdings") or [] if not same(row)]
         touched = {row["replaces"]: i for i, row in enumerate(selected, 1) if row.get("replaces")}
         for row in self.current:
             raw = row.get("account_tax_wrapper")
             label = {"TAXABLE": "Taxable accounts", "IRA": "Traditional IRA", "ROTH_IRA": "Roth IRA",
-                     "TRAD_IRA": "Traditional IRA", "TAX_DEFERRED": "Tax-deferred"}.get(raw, clipped(raw or "Unspecified", 24))
+                     "TRAD_IRA": "Traditional IRA", "TAX_DEFERRED": "Tax-deferred"}.get(raw, clipped(raw or "Taxable accounts", 24))
             buckets.setdefault(label, []).append(row)
         total = sum(row["current_market_value"] for row in self.current if number(row.get("current_market_value")))
-        self.heading("Your " + money(total) + " by tax bucket", M, 202.5)
-        self.text("Outlined tiles are the holdings the proposal changes. The number is the move.", M, 215.25, 7, color=MUTED)
+        self.heading("The " + money(total) + " portfolio, by account type", M, 202.5)
+        self.text("Outlined boxes are the holdings the proposal changes. The numbers match the trades below.", M, 215.25, 7, color=MUTED)
         self.allocation(buckets, touched, M, 225.5, 330, 217)
         x = 382.5
-        self.heading("Why a change came up", x, 202.5)
-        self.paragraph(f"The selected proposal is <b>{self.name}</b>. It includes {len(selected)} holding "
-                       f"instruction{'s' if len(selected) != 1 else ''}. The table summarizes the trades and their entered terms.",
+        self.heading("What is proposed", x, 202.5)
+        self.paragraph(f"<b>{self.name}</b>: {len(selected)} trade{'s' if len(selected) != 1 else ''}, listed below. "
+                       f"Tax and charges on day one: {money(self.charges.get('total'))}.",
                        x, 207, 193, 7.9, leading=12)
         self.rule(x, 291, x + 193, color=BLUE, weight=1.5)
-        self.text("How we decide what is better", x, 306.75, 9, BOLD, KPI_INK)
-        self.paragraph(f"The model compares after-tax wealth and whether spending can be funded through age {self.horizon}. "
-                       "It tests both portfolios on the same simulated market paths.", x, 313, 193, 7.9, leading=12)
-        self.heading("The proposed moves", M, 462)
-        by_id = {h.get("holding_id"): h for h in self.current}
+        self.text("How the two are compared", x, 306.75, 9, BOLD, KPI_INK)
+        self.paragraph("Both portfolios go through the same simulated markets. We compare what is left after tax, "
+                       f"and whether the yearly spending is covered to age {self.horizon}.", x, 313, 193, 7.9, leading=12)
+        self.heading("The proposed trades", M, 462)
         if selected:
             shown = selected[:4]
-            for label, x in (("Move", 63), ("What changes", 214.5), ("Proposed value", 336), ("Entered terms", 403.5)):
+            for label, x in (("Buy (and what it replaces)", 63), ("Amount, before to after", 214.5), ("Value after", 336), ("Fees and terms", 403.5)):
                 self.text(label, x, 477, 6.7, color=MUTED)
             row_height = 57 if len(shown) <= 3 else 41
             for i, row in enumerate(shown, 1):
@@ -538,18 +561,18 @@ class Proposal:
                 self.paragraph(old_label, 63, y + 7 + used, 142, 6.9, color=MUTED)
                 amount = row.get("proposed_value")
                 prior_amount = (old or {}).get("current_market_value")
-                self.paragraph(f"{money(prior_amount)} to {money(amount)}" if old else "New allocation",
+                self.paragraph(f"{money(prior_amount)} to {money(amount)}" if old else "New holding",
                                214.5, y + 6, 113, 7.3)
                 self.title(money(amount), 336, y + 19, 64, 14.2)
                 self.paragraph(safe(terms(row) or "—", 83), 403.5, y + 6, 170, 7.3)
             self.rule(M, 484 + len(shown) * row_height, M + BODY)
             if len(selected) > len(shown):
-                self.text(f"{len(selected) - len(shown)} additional instructions are in the dashboard.", M, 658, 6.5, color=MUTED)
+                self.text(f"{len(selected) - len(shown)} more trades are listed on the results page.", M, 658, 6.5, color=MUTED)
         else:
-            self.paragraph("No proposed holding instructions were supplied.", M, 487, BODY)
+            self.paragraph("No trades were entered for this proposal.", M, 487, BODY)
         untouched = sum(1 for row in self.current if row.get("holding_id") not in touched)
         self.rule(M, 662, M + BODY)
-        self.paragraph(f"<b>Left as they are:</b> {untouched} of {len(self.current)} current holdings have no explicit change instruction.",
+        self.paragraph(f"<b>Left unchanged:</b> {untouched} of {len(self.current)} current holdings.",
                        M, 668, BODY, 7.3)
 
     def allocation(self, buckets, touched, x, top, width, height):
@@ -583,10 +606,10 @@ class Proposal:
             x += col + 3
 
     def futures(self):
-        self.page(3, "Three futures, three portfolios" if self.other_cases else "Three futures, two portfolios")
-        self.paragraph("Bear, base and bull differ in how fast stocks grow. Fees, taxes, withdrawals and inflation follow the "
-                       "model assumptions. The charts show nominal value. Tables show wealth after tax still owed on exit. "
-                       "A ringed cross marks the first spending shortfall.", M, 87, 490, 7.9, leading=12)
+        self.page(4, "The outlook: poor, average and strong markets")
+        self.paragraph("Bear, Base and Bull assume slow, average and fast stock growth. Charts: portfolio value by age, after fees, "
+                       "taxes and yearly spending. Tables: what is left after tax. A ringed cross marks the first year spending "
+                       "cannot be paid.", M, 87, 520, 7.9, leading=12)
         legend = [("Today's portfolio", GREY), ("As proposed", AMBER)]
         if self.other_cases:
             legend.append(("Other proposal", BLUE))
@@ -601,19 +624,19 @@ class Proposal:
         bear = self.scenarios[0]
         ages = [bear.get("strategies", {}).get(key, {}).get("first_shortfall_age") for key in ("CI", "PI")]
         if any(age is not None for age in ages):
-            labels = [f"age {age}" if age is not None else "none during the modeled period" for age in ages]
-            message = f"Current: {labels[0]}. Proposed: {labels[1]}."
-            shortfall_title = f"First spending shortfall in {safe(bear.get('name'), 20)}."
+            labels = [f"at age {age}" if age is not None else f"not before age {self.horizon}" for age in ages]
+            message = f"Current portfolio: {labels[0]}. Proposal: {labels[1]}."
+            shortfall_title = f"In the {safe(bear.get('name'), 20)} case the money runs short."
         else:
-            message = "Neither portfolio has a spending shortfall during the modeled period."
+            message = f"Neither portfolio runs short of money before age {self.horizon}."
             shortfall_title = f"{safe(bear.get('name'), 20)} case."
         self.callout(shortfall_title, message, 362, 407.5)
-        self.heading(f"Out of 100 possible futures, how many keep paying to {self.horizon}?", M, 426)
+        self.heading(f"In 100 simulated markets, how often does the money last to {self.horizon}?", M, 426)
         stat = self.mc.get(self.base_name) or {}
         settings = stat.get("settings") or {}
-        how = "Each path is a run of real market years, so every asset keeps its own ups and downs."
-        self.paragraph(f"{safe(self.base_name, 20)} case · {safe(stat.get('draws'))} simulated paths. "
-                       f"{how} Both portfolios see the same random years.",
+        how = "Each one is a run of real past market years, so crashes and recoveries are included."
+        self.paragraph(f"{safe(self.base_name, 20)} case · {safe(stat.get('draws'))} simulated markets. "
+                       f"{how} Both portfolios face the same ones.",
                        M, 432, 355, 7, color=MUTED)
         probabilities = [("Today's portfolio", stat.get("current"), GREY),
                          ("As proposed", stat.get("prob_lasts"), AMBER)]
@@ -622,9 +645,9 @@ class Proposal:
         for i, (label, rate, color) in enumerate(probabilities):
             self.probability(label, rate, color, M + i * 129, 462)
         x = 420
-        self.heading("By future", x, 426)
+        self.heading("By market case", x, 426)
         self.text(f"Chance the money lasts to {self.horizon}.", x, 439, 7, color=MUTED)
-        columns = [("Scenario", 44), ("Current", 39), ("Selected", 39)]
+        columns = [("Case", 44), ("Current", 39), ("Proposed", 39)]
         if self.other_cases:
             columns.append(("Other", 36))
         self.table(columns, [
@@ -634,25 +657,25 @@ class Proposal:
         ], x, 447.5, min_row=15)
         self.break_even_timeline()
         x = 334.5
-        self.heading("In a bad run of markets", x, 597.75)
+        self.heading("How big is the difference?", x, 597.75)
         stat = self.mc.get(self.base_name) or {}
         if stat:
-            self.paragraph(f"{safe(self.base_name, 20)} case, {safe(stat.get('draws'))} runs of real market years. "
-                           "How often each portfolio keeps paying, and the typical after-tax difference.",
+            self.paragraph(f"{safe(self.base_name, 20)} case, {safe(stat.get('draws'))} simulated markets: how often the money "
+                           f"lasts, and the middle after-tax difference at age {self.horizon}.",
                            x, 604.5, 241.5, 7, color=MUTED)
             rows = [("Today's portfolio", pct(stat.get("current")), "—"),
-                    ("As proposed", pct(stat.get("prob_lasts")), money(stat.get("typical_gain")))]
+                    ("As proposed", pct(stat.get("prob_lasts")), money(stat.get("typical_gain"), signed=True))]
             other = self.other_cases.get(self.base_name) or {}
             if other:
                 rows.append(("Other proposal", pct(other.get("prob_lasts")), "—"))
-            self.table([("Portfolio", 114), ("Money lasts", 65), ("Typical difference", 63)],
-                       rows, x, 620.5, size=6.7, min_row=15.75)
+            self.table([("Portfolio", 114), ("Money lasts", 65), ("Middle difference", 63)],
+                       rows, x, 630, size=6.7, min_row=15.75)
         else:
             self.paragraph("Simulation results were unavailable.", x, 608.5, 242, 7.4, color=MUTED)
 
     def break_even_timeline(self):
-        self.heading("When does each option pull ahead?", M, 597.75)
-        self.text("First checkpoint from which it stays ahead of today's portfolio, after tax.", M, 610.5, 7, color=MUTED)
+        self.heading("From what age is the proposal ahead?", M, 597.75)
+        self.text("The first age from which it stays ahead of the current portfolio, after tax.", M, 610.5, 7, color=MUTED)
         ages = sorted({age for b in self.scenarios for age, _ in age_rows(b.get("comparison"))})
         if not ages:
             return
@@ -688,7 +711,7 @@ class Proposal:
         paths = []
         marks = []
         strategies = block.get("strategies") or {}
-        portfolios = [(strategies.get("CI", {}), "Current", GREY), (strategies.get("PI", {}), "Selected", AMBER)]
+        portfolios = [(strategies.get("CI", {}), "Current", GREY), (strategies.get("PI", {}), "Proposed", AMBER)]
         if self.other_cases:
             portfolios.append((self.other_cases.get(block.get("name"), {}).get("strategy", {}), "Other", BLUE))
         for strategy, label, color in portfolios:
@@ -706,7 +729,7 @@ class Proposal:
         if not ages:
             return
         space = (width - 49) / len(ages)
-        self.text("At age", x, 303, 6.5, color=MUTED)
+        self.text("After tax, at", x, 303, 6.5, color=MUTED)
         for i, age in enumerate(ages):
             self.text(str(age), x + 45 + (i + 1) * space, 303, 6.6, color=MUTED, align="right")
         for j, (label, values, color) in enumerate(marks):
@@ -717,7 +740,7 @@ class Proposal:
             for i, age in enumerate(ages):
                 record = values.get(age) or {}
                 out = record.get("money_lasts") is False
-                self.text("out" if out else money(record.get("after_tax_wealth"), compact=True), x + 45 + (i + 1) * space,
+                self.text("spent" if out else money(record.get("after_tax_wealth"), compact=True), x + 45 + (i + 1) * space,
                           top, 6.6, BOLD, RED if out else INK, align="right")
 
     def probability(self, label, rate, color, x, top):
@@ -730,16 +753,19 @@ class Proposal:
                          None if fill else LINE)
         shown = pct(rate)
         self.text(shown, x, top + 109.75, 12, SERIF)
-        self.text(f"keep paying to {self.horizon}" if number(rate) else "Result unavailable",
+        self.text(f"last to age {self.horizon}" if number(rate) else "Result unavailable",
                   x + pdfmetrics.stringWidth(shown, SERIF, 12) + 2, top + 109.75, 7, color=MUTED)
 
     def receipt(self, item, index, x, top, width):
         charges = item.get("charges") or {}
-        present = [(label, charges[key]) for label, key in COSTS if key in charges and number(charges[key])]
+        costly = any(number(charges.get(key)) and charges[key] for _, key in COSTS)
+        # list only the lines that cost something; a free switch still shows its zero lines
+        listed = lambda key: number(charges.get(key)) and (bool(charges[key]) or not costly)
+        present = [(label, charges[key]) for label, key in COSTS if listed(key)]
         row_heights = {"tax_capital_gains_tax": 21.5, "tax_roth_conversion_tax": 21.5,
                        "tax_distribution_tax": 21.5, "tax_early_withdrawal_penalty": 13.5,
                        "exit_and_surrender": 13.5, "purchase_fees": 13.5}
-        body = max(30, sum(row_heights[key] for _, key in COSTS if number(charges.get(key))))
+        body = max(30, sum(row_heights[key] for _, key in COSTS if listed(key)))
         height = 92 + body
         c = self.c
         path = c.beginPath()
@@ -756,11 +782,11 @@ class Proposal:
         self.title("As proposed" if item.get("selected") else f"Proposal {index}", x + 9.5, top + 20, width - 19, 15.75)
         self.paragraph(safe(item.get("name"), 66), x + 9.5, top + 24, width - 19, 6.3, color=MUTED, leading=7.3)
         if not present:
-            self.paragraph("Itemized costs were unavailable in this analysis.", x + 10, top + 51, width - 20, 7.1)
+            self.paragraph("The cost breakdown was not available.", x + 10, top + 51, width - 20, 7.1)
         y = top + 45
         for label, key in COSTS:
             value = charges.get(key)
-            if not number(value):
+            if not listed(key):
                 continue
             val = money(value)
             val_width = pdfmetrics.stringWidth(val, BOLD, 6.9)
@@ -774,12 +800,12 @@ class Proposal:
         self.text("Known day-one costs" if item.get("unpriced_costs") else "Paid on day one", x + 9.5, y + 11, 8, BOLD)
         self.text(money(charges.get("total")), x + width - 9.5, y + 11, 8.25, BOLD, align="right")
         self.paragraph("Some costs still need review." if item.get("unpriced_costs")
-                       else "Taken from the portfolio at the start of the model.", x + 9.5, y + 21, width - 19,
+                       else "Taken out of the portfolio on the day of the switch.", x + 9.5, y + 21, width - 19,
                        6.4, color=MUTED, leading=8.35)
         return height
 
     def costs_and_history(self):
-        self.page(4, "What it really costs, and what history says")
+        self.page(3, "What the switch costs, and how both did in the past")
         receipts = list(enumerate(self.alternatives, 1))
         ordered = sorted(receipts, key=lambda pair: not pair[1].get("selected"))
         for i, (index, item) in enumerate(ordered[:self.receipt_count]):
@@ -788,42 +814,42 @@ class Proposal:
             self.paragraph("There is no proposed transaction in this analysis.", M, 115, 298)
         self.cost_notes(M + 324, 97.5, 216)
         if len(ordered) > self.receipt_count:
-            self.text("Additional proposal receipts continue on the next page.", M + 324, 280, 6.6, color=MUTED)
+            self.text("The other proposals’ costs are on the next page.", M + 324, 280, 6.6, color=MUTED)
         self.gross_net()
         self.history_summary()
         self.finish()
         remaining = ordered[self.receipt_count:]
         for start in range(0, len(remaining), 6):
-            self.page(4, "Day-one cost receipts", continuation=True)
-            self.paragraph("Each receipt shows the modeled cost of choosing that proposal on its own.", M, 88, BODY, 8.4)
+            self.page(3, "Day-one costs of the other proposals", continuation=True)
+            self.paragraph("Each box is the day-one cost of choosing that proposal on its own.", M, 88, BODY, 8.4)
             width = (BODY - 24) / 3
             for i, (index, item) in enumerate(remaining[start:start + 6]):
                 self.receipt(item, index, M + i % 3 * (width + 12), 128 + i // 3 * 239, width)
             self.finish()
 
     def cost_notes(self, x, top, width):
-        self.heading("Cost of staying put", x, top)
+        self.heading("Cost of not switching", x, top)
         ci = self.strategies.get("CI", {}).get("day1_charges") or {}
         entered_fees = sum(row["current_market_value"] * row[key] for row in self.current
                            for key in ("advisory_fee", "expense_ratio")
                            if number(row.get(key)) and number(row.get("current_market_value")))
-        messages = [f"The entered fund and advisory rates cost about <b>{money(entered_fees)} a year</b> on today's balances."] if entered_fees else []
+        messages = [f"Fund and advisory fees on the current portfolio are about <b>{money(entered_fees)} a year</b>."] if entered_fees else []
         if number(ci.get("total")):
-            messages.append(f"Keeping the current portfolio has <b>{money(ci['total'])}</b> in modeled upfront costs.")
+            messages.append(f"Keeping the current portfolio costs <b>{money(ci['total'])}</b> on day one.")
         self.paragraph(" ".join(messages) or "The current portfolio's costs are unavailable.", x, top + 6, width, 7.9, leading=12)
-        self.heading("Hidden costs and trade-offs", x, 159)
+        self.heading("What to check before switching", x, 159)
         charges = self.charges
         risk = self.series.get("window_metrics") or {}
         ci_risk = risk.get("CI", {}).get("max_drawdown")
         pi_risk = risk.get("PI", {}).get("max_drawdown")
-        drawdown = (f"Maximum drawdown in the shared history was {pct(ci_risk)} for the current portfolio and {pct(pi_risk)} "
-                    "for the proposal." if number(ci_risk) and number(pi_risk) else "Compare downside risk over the shared history when both series are available.")
+        drawdown = (f"The worst fall in the shared history was {pct(ci_risk)} for the current portfolio and {pct(pi_risk)} "
+                    "for the proposal." if number(ci_risk) and number(pi_risk) else "The worst past fall could not be compared: one side has no price history.")
         tradeoffs = [
-            ("Tax on sale.", f"The proposal has {money(charges['tax_capital_gains_tax'])} in modeled capital gains tax on day one."
-             if number(charges.get("tax_capital_gains_tax")) else "Verify the tax basis before estimating taxes on sales."),
-            ("Exit costs.", f"Modeled exit and surrender charges are {money(charges['exit_and_surrender'])}."
-             if number(charges.get("exit_and_surrender")) else "Check exit and surrender charges against the contract terms."),
-            ("A change in risk.", drawdown),
+            ("Tax on selling.", f"Selling triggers {money(charges['tax_capital_gains_tax'])} of capital gains tax on day one. Confirm the cost basis."
+             if number(charges.get("tax_capital_gains_tax")) else "Confirm the cost basis: the tax on selling depends on it."),
+            ("Exit charges.", f"Exit and surrender charges come to {money(charges['exit_and_surrender'])}. Confirm them with the provider."
+             if number(charges.get("exit_and_surrender")) else "Confirm any exit or surrender charge with the provider."),
+            ("Risk.", drawdown),
         ]
         y = 165
         for label, detail in tradeoffs:
@@ -837,13 +863,13 @@ class Proposal:
         final_age = self.checkpoints[-1][0] if self.checkpoints else None
         age = comparison_age([{"checkpoints": self.base.get("comparison")}], final_age)
         checkpoint = dict(self.checkpoints).get(age, {})
-        self.heading(f"Gross versus net, to age {age}" if age is not None else "Gross versus net", M, 309)
+        self.heading(f"Wealth at age {age}, before and after fees and tax" if age is not None else "Wealth before and after fees and tax", M, 309)
         if age is None:
-            self.paragraph("Gross and after-tax wealth were unavailable in the comparison.", M, 325, BODY, color=MUTED)
+            self.paragraph("Before-tax and after-tax wealth were not available.", M, 325, BODY, color=MUTED)
             return
-        self.paragraph("Dashed outline: gross. Light: after fees and tax paid. Solid: after tax still owed on exit.",
+        self.paragraph("Dashed outline: before fees and tax. Light bar: after fees and tax paid along the way. Solid bar: after the tax still due if cashed out.",
                        M, 325, 261, 7, color=MUTED)
-        self.paragraph("Return per year. Open dot: before fees and tax. Filled dot: after.", M + 280, 325, 260, 7, color=MUTED)
+        self.paragraph("Yearly return: before fees and tax, then after.", M + 280, 325, 260, 7, color=MUTED)
         portfolios = [(self.strategies.get("CI", {}), "Today's portfolio", GREY, LIGHT_LINE),
                       (self.strategies.get("PI", {}), "As proposed", AMBER, TAN)]
         other = self.other_cases.get(self.base_name, {}).get("strategy")
@@ -867,7 +893,7 @@ class Proposal:
                     self.rule(a, b, c, d, color, dash=(2, 1))
             self.text(money(row.get("after_tax_wealth"), compact=True), x + 119, y, 8, BOLD)
             if number(gross):
-                self.text("from " + money(gross, compact=True) + " gross", x + 119, y + 8, 5.8, color=MUTED)
+                self.text(money(gross, compact=True) + " before fees and tax", x + 119, y + 8, 5.8, color=MUTED)
             y = 352.5 + i * 19.5
             self.text(label, M + 280, y, 7.9, BOLD)
             self.dot(M + 387, y - 3, 3.4, color)
@@ -877,20 +903,20 @@ class Proposal:
             rate = lambda value: f"{value:.2%}" if number(value) else "—"
             self.text(f"{rate(gross_rate)} → {rate(net_rate)}", 466, y, 8.6, BOLD)
         delta = checkpoint.get("difference_after_tax")
-        copy = (f"At age {age}, the proposal is {money(abs(delta))} "
-                f"{'ahead of' if delta > 0 else 'behind'} the current portfolio in the {safe(self.base_name, 20)} case."
+        copy = (f"At age {age} the proposal leaves {money(abs(delta))} "
+                f"{'more' if delta > 0 else 'less'} than the current portfolio, after every cost and tax (steady {safe(self.base_name, 20)}-case growth)."
                 if number(delta) and delta != 0 else
-                f"Both portfolios end at the same modeled value at age {age}." if delta == 0 else
-                "This comparison did not return a gap at the final checkpoint.")
-        self.callout("The pitch versus the bill.", copy, 431.5, 493)
+                f"Both portfolios are worth the same at age {age}." if delta == 0 else
+                "The difference at the last age was not available.")
+        self.callout("Bottom line.", copy, 431.5, 493)
 
     def history_summary(self):
-        self.heading("What history says", M, 512.25)
+        self.heading("The past record", M, 512.25)
         timeline = self.series.get("dates") or []
         if timeline:
             basis = str(self.series.get("return_basis") or "unavailable").replace("_", " ")
-            self.text(f"{timeline[0]} to {timeline[-1]}", 148.4, 512.25, 7.5, color=MUTED)
-            self.paragraph(f"<b>Shared portfolio window.</b> Annualized return. Basis: {safe(basis, 45)}.",
+            self.text(f"{timeline[0]} to {timeline[-1]}", 118, 512.25, 7.5, color=MUTED)
+            self.paragraph(f"<b>Yearly return</b> of each portfolio over the same dates ({safe(basis, 45)}).",
                            M, 520.5, 260, 7, color=MUTED)
             rows = []
             for label, key in WINDOWS:
@@ -898,17 +924,17 @@ class Proposal:
                 stats = window.get("window_metrics") or {}
                 rows.append((label, pct(stats.get("CI", {}).get("cagr")), pct(stats.get("PI", {}).get("cagr"))))
             stats = self.series.get("window_metrics") or {}
-            for label, key in (("Max-window volatility", "volatility"), ("Max-window drawdown", "max_drawdown")):
+            for label, key in (("Ups and downs (volatility), whole period", "volatility"), ("Worst fall, whole period", "max_drawdown")):
                 rows.append((label, pct(stats.get("CI", {}).get(key)), pct(stats.get("PI", {}).get(key))))
-            self.table([("Window", 133), ("Current", 65), ("Proposed", 66)], rows, M, 543, size=6.7, min_row=14.4)
+            self.table([("Period", 133), ("Current", 65), ("Proposed", 66)], rows, M, 543, size=6.7, min_row=14.4)
         else:
-            self.paragraph(safe(self.history.get("error") or "Common-window history unavailable."), M, 532, 265, 8.1)
+            self.paragraph(safe(self.history.get("error") or "No shared price history was available."), M, 532, 265, 8.1)
         yearly = self.replay.get("yearly") or {}
         summary = yearly.get("summary") or {}
         x = M + 280
         if summary:
-            self.paragraph(f"<b>Whole household, replayed.</b> {safe(self.replay.get('start'), 12)} to "
-                           f"{safe(self.replay.get('end'), 12)}. After-tax ending values.", x, 520.5, 260, 7, color=MUTED)
+            self.paragraph(f"<b>If the switch had been made on {safe(self.replay.get('start'), 12)}:</b> value on "
+                           f"{safe(self.replay.get('end'), 12)}, after tax.", x, 520.5, 260, 7, color=MUTED)
             values = [(summary.get("CI", {}).get("after_tax"), "Today's portfolio", GREY),
                       (summary.get("PI", {}).get("after_tax"), "As proposed", AMBER)]
             other = (self.other.get("replay_summary") or {}).get("PI", {}).get("after_tax")
@@ -922,17 +948,17 @@ class Proposal:
                     self.rect(x + 87, y - 8, value / cap * 106, 10, color, radius=1)
                 self.text(money(value, compact=True), x + 200, y, 8.2, BOLD)
             dates = [r for r in self.replay.get("later_switch") or [] if number(r.get("pi_after_tax")) and number(r.get("ci_after_tax"))]
-            note = (f"The proposal finished ahead for {sum(r['pi_after_tax'] > r['ci_after_tax'] for r in dates)} of "
-                    f"{len(dates)} tested yearly switch dates." if dates else
-                    f"The proposal led at {safe(summary.get('pi_ahead'))} of {safe(summary.get('periods'))} year ends.")
+            note = (f"Switching at each of {len(dates)} past year-ends instead, the proposal ended ahead "
+                    f"{sum(r['pi_after_tax'] > r['ci_after_tax'] for r in dates)} times." if dates else
+                    f"The proposal was ahead at {safe(summary.get('pi_ahead'))} of {safe(summary.get('periods'))} year-ends.")
             self.paragraph(note, x, 602.5, 260, 6.5, color=MUTED)
         else:
-            self.heading("Whole household, replayed", x, 519.75)
-            self.paragraph(safe(yearly.get("unavailable") or self.replay.get("error") or "Switch replay unavailable."),
+            self.heading("If the switch had been made in the past", x, 519.75)
+            self.paragraph(safe(yearly.get("unavailable") or self.replay.get("error") or "The past-switch replay was not available."),
                            x, 532, 260, 8.1)
-        self.callout("Why history and the forward view can disagree.", "The historical backtest uses the available "
-                     "observed return series. The projection uses modeled growth, spending and taxes. The separate switch "
-                     "replay can apply scenario rates to holdings without observed history.", 662.5, 723.5, colors.HexColor("#9A6608"))
+        self.callout("Why the past record and the outlook can differ.", "The past record replays what markets actually did. "
+                     "The outlook uses assumed growth rates, with spending and taxes taken out each year. A holding with no "
+                     "price history grows at the assumed rate in both.", 662.5, 723.5, colors.HexColor("#9A6608"))
 
     def decision_notes(self, items, x, top, width, marks, color):
         for item, mark in zip(items, marks):
@@ -942,7 +968,7 @@ class Proposal:
             self.rule(x, top - 4, x + width)
 
     def decision_chart(self):
-        self.heading("Where each move tips from loss to gain", M, 304.5)
+        self.heading("How the result changes with market growth", M, 304.5)
         if not self.alternatives:
             self.paragraph("No proposed moves were supplied.", M, 314, 313)
             return
@@ -962,9 +988,9 @@ class Proposal:
                     points[rate] = score
                     rates[rate] = case.get("scenario")
             paths.append((index, sorted(points.items()), color))
-        subtitle = (f"Gap to today's portfolio{f' at age {age}' if age is not None else ''}, after tax, at each modeled stock growth rate. "
-                    + (f"Age {age} is the last checkpoint with a difference across these scenarios." if age and final_age and age < final_age
-                       else "The vertical scale gives smaller dollar differences more space."))
+        subtitle = (f"Difference from the current portfolio{f' at age {age}' if age is not None else ''}, after tax, at each assumed stock growth rate. "
+                    + (f"Age {age} is the last age at which the cases differ." if age and final_age and age < final_age
+                       else "Small differences are stretched so they stay visible."))
         self.paragraph(subtitle, M, 310, 314, 7, color=MUTED, leading=10)
         self.rule(373.5, 296.25, 576, color=INK, weight=.75)
         for j, (index, item) in enumerate(choices):
@@ -977,12 +1003,12 @@ class Proposal:
             used = self.paragraph(safe(item.get("name"), 74), x + 25.5, top + 6, width - 28, 7.8, BOLD, leading=10.2)
             stats = item.get("base_verdict") or {}
             gain = stats.get("typical_gain")
-            detail = (f"{label}. Typical after-tax gap in the {safe(self.base_name, 20)} case: "
+            detail = (f"{label}. Middle after-tax difference across the simulated markets, {safe(self.base_name, 20)} case: "
                       f"<b>{money(gain, signed=True, compact=True)}</b>." if number(gain)
-                      else f"{label}. No simulated after-tax gap was available.")
+                      else f"{label}. The after-tax difference was not available.")
             self.paragraph(detail, x + 25.5, top + used + 9, width - 28, 7, leading=9.3)
         if not rates:
-            self.paragraph("Scenario comparison unavailable.", M, 333, 300, 7.4)
+            self.paragraph("The market-case comparison was not available.", M, 333, 300, 7.4)
             return
         left, right, top, bottom = 70, 341, 354, 474
         min_rate, max_rate = min(rates), max(rates)
@@ -1023,7 +1049,7 @@ class Proposal:
         self.page(5, "The recommendation, and what would change it")
         self.rule(M, 89, 576, color=INK, weight=1.25)
         self.heading("Recommendation", M, 104.25)
-        self.text("The advisor reviews the assumptions and owns the final decision.", 576, 104.25, 7, color=MUTED, align="right")
+        self.text("The advisor checks the inputs and makes the final decision.", 576, 104.25, 7, color=MUTED, align="right")
         shown = self.decision_choices()
         end_age = self.checkpoints[-1][0] if self.checkpoints else None
         display_age = comparison_age([item for _, item in shown], end_age)
@@ -1037,16 +1063,22 @@ class Proposal:
             self.title(clipped(item.get("name"), 78), 189, y + 24.75, 302, 16.5)
             point = dict(age_rows(item.get("checkpoints"))).get(display_age)
             if point and number(point.get("difference_after_tax")):
-                detail = f"{money(point['difference_after_tax'], signed=True, compact=True)} at {display_age}, {self.base_name.lower()} case"
+                detail = f"{money(point['difference_after_tax'], signed=True, compact=True)} at age {display_age}, steady {self.base_name} growth"
                 self.title(detail, 576, y + 24, 84, 6.4, BODY_FONT, MUTED, align="right")
+        if len(shown) == 1:   # one proposal leaves room to say why, in the simulation's own words
+            reasons = [r for r in (self.mc.get(self.base_name) or {}).get("reasons") or [] if isinstance(r, str)][:3]
+            top = 160
+            for reason in reasons:
+                self.dot(72, top + 6, 1.6, MUTED)
+                top += self.paragraph(safe(reason, 210), 80, top, 470, 7.6, leading=10.5) + 5
         if not shown:
-            self.paragraph("There are no proposed moves to review.", M, 122, BODY, 10)
+            self.paragraph("There are no proposals to review.", M, 122, BODY, 10)
         elif len(self.alternatives) > len(shown):
-            self.text("See the Verdict and Costs pages for more proposals.", 576, 230, 6.4, color=MUTED, align="right")
+            self.text("The other proposals are on the Verdict and Costs pages.", 576, 230, 6.4, color=MUTED, align="right")
         steps = [
-            ("Confirm the terms in writing", "Verify tax basis, purchase fees and any exit or surrender charges."),
-            ("Keep spending flexible", "Review funding and liquidity, particularly in the downside scenario."),
-            ("Review each year", "Re-run the comparison when balances, spending, costs or tax inputs change."),
+            ("Before acting: confirm the costs", "Check the cost basis, purchase fees and any exit or surrender charge with the provider."),
+            ("Plan for a poor market", "Agree which spending would be cut if markets fall early in retirement."),
+            ("Review every year", "Run this again when balances, spending, fees or tax rules change."),
         ]
         width = BODY / 3
         self.rule(M, 234.5, 576, color=INK, weight=.75)
@@ -1065,20 +1097,20 @@ class Proposal:
         sources = sorted({str(h["source"]) for side in ("current", "proposed") for h in self.replay.get(side) or [] if h.get("source")})
         history_notes = self.history.get("notes") or []
         methods = [
-            "Day one: sell, pay modeled taxes and charges, and allocate the remaining balance.",
-            "Each year: grow holdings at the scenario rates, then reflect modeled taxes, fees and cash flows.",
-            f"Compare after-tax outcomes and the chance of covering spending to age {self.horizon}.",
+            "Day one: sell, pay the tax and charges, and reinvest what is left.",
+            "Each year: grow every holding, then take out fees, taxes and spending.",
+            f"Compare what is left after tax, and how often spending is covered to age {self.horizon}.",
         ]
-        reference = [f"Switch replay: {s}" for s in sources[:3]] or ["The completed analysis did not identify a switch replay source."]
+        reference = [f"Price history used: {s}" for s in sources[:3]] or ["No price history source was recorded for this run."]
         if history_notes:
             reference.append(history_notes[0])
-        limits = ["Scenario returns and simulated paths are uncertain. Historic returns do not guarantee future results.",
-                  "Review tax basis, fees and restrictions on access to cash before acting.", *warnings[:2]]
+        limits = ["Markets may do better or worse than any case shown. Past returns do not guarantee future ones.",
+                  "Check the cost basis, fees and any lock-up on the money before acting.", *warnings[:2]]
         if len(warnings) > 2:
-            limits.append("See the dashboard for the remaining analysis notes.")
-        columns = (("How the numbers were made", methods, range(1, 7), BLUE),
+            limits.append("The results page lists the remaining notes.")
+        columns = (("How the numbers were worked out", methods, range(1, 7), BLUE),
                    ("Data and sources", reference, [f"[{i}]" for i in range(1, 7)], MUTED),
-                   ("Limits and disclosures", limits, "abcdef", RED))
+                   ("Limits", limits, "abcdef", RED))
         for i, (title, items, marks, color) in enumerate(columns):
             x = M + i * 185
             self.rule(x, 504, x + 170, color=INK, weight=.75)
@@ -1108,10 +1140,13 @@ def build_proposal(payload: dict) -> bytes:
         raise ValueError("Generate the proposal from the completed dashboard analysis.")
     output = BytesIO()
     report = Proposal(payload, output)
-    for draw in (report.summary, report.brief, report.futures):
+    # reading order: the answer, the client and the trades, what it costs, what it buys, the decision
+    for draw in (report.summary, report.brief):
         draw()
         report.finish()
     report.costs_and_history()
+    report.futures()
+    report.finish()
     report.decision()
     report.finish()
     report.c.save()

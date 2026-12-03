@@ -17,6 +17,7 @@ These fictional personas use the same schema as the dashboard's portfolio input.
 | `demos/d304_underfunded_on_purpose.json` | $200,000 against a $30,000 yearly gap, so the money runs out in most runs and the score warns |
 | `demos/d305_traditional_ira_roth_question.json` | $600,000 in a traditional IRA: convert to a Roth all at once, or a bracket at a time? Two proposals and the Roth card |
 | `equity_proxy.json` | $10,000 in the Software versus Chips industry proxies, mapped from MSFT and NVDA |
+| `verify/v40x_*.json` | Seven clients that each test one rule (capital gains, annuity surrender, Roth conversion, fees, running out, a recommended switch), with hand-worked results in [verify](verify/README.md) |
 
 Run the benchmark inputs with the existing S&P 500 price series. Install the supplied French and ticker files in [data/equity](../equity/README.md) for the equity proxy example.
 

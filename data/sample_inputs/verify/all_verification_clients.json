@@ -1,0 +1,479 @@
+[
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V401",
+      "persona_name": "Taxable sale: half the S&P 500 into Treasuries",
+      "current_age": 50,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 5,
+      "state_code": "TX",
+      "filing_status": "MFJ",
+      "current_earned_income": 150000,
+      "other_retire_income": 0,
+      "annual_income_need": 70000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: capital gains tax on a partial sale. Sells $200,000 of a $400,000 holding with a $160,000 basis, so the realised gain is $120,000.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h1",
+        "current_market_value": 400000,
+        "cost_basis": 160000
+      },
+      {
+        "asset_class": "TREASURY",
+        "holding_id": "h2",
+        "current_market_value": 100000
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Move half the S&P 500 into Treasuries",
+        "holdings": [
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h1",
+            "proposed_value": 200000
+          },
+          {
+            "asset_class": "TREASURY",
+            "replaces": "h2",
+            "proposed_value": 300000
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V402",
+      "persona_name": "Annuity surrendered at 52: surrender charge, income tax and the 10% penalty",
+      "current_age": 52,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 6,
+      "state_code": "FL",
+      "filing_status": "SINGLE",
+      "current_earned_income": 95000,
+      "other_retire_income": 0,
+      "annual_income_need": 60000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: a non-qualified fixed annuity issued 2024-03-01 (contract year 3, a 5% surrender charge, 10% free withdrawal) is surrendered at 52.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h1",
+        "current_market_value": 300000,
+        "cost_basis": 300000
+      },
+      {
+        "asset_class": "FIXED_ANNUITY",
+        "fixed_rate": 0.03,
+        "annuity_issue_date": "2024-03-01",
+        "annuity_wrapper": "non_qualified",
+        "contract_status": "accumulation",
+        "annuity_term_years": 10,
+        "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+        "free_withdrawal_pct": 0.1,
+        "payout_rate": 0.03,
+        "payout_frequency": "annual",
+        "payout_start_date": "2040-01-01",
+        "holding_id": "h2",
+        "current_market_value": 200000,
+        "cost_basis": 150000
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Surrender the annuity into Treasuries",
+        "holdings": [
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h1",
+            "proposed_value": 300000
+          },
+          {
+            "asset_class": "TREASURY",
+            "replaces": "h2",
+            "proposed_value": 200000,
+            "transition_action": "LIQUIDATE_AND_REBUY"
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V403",
+      "persona_name": "Annuity past its surrender schedule, sold at 66",
+      "current_age": 66,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 4,
+      "state_code": "FL",
+      "filing_status": "SINGLE",
+      "current_earned_income": 0,
+      "other_retire_income": 40000,
+      "annual_income_need": 65000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: the same contract issued 2015-06-30 (contract year 12, no surrender charge), sold at 66: no penalty, the gain taxed as ordinary income with the age-65 deductions.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h1",
+        "current_market_value": 450000,
+        "cost_basis": 450000
+      },
+      {
+        "asset_class": "FIXED_ANNUITY",
+        "fixed_rate": 0.03,
+        "annuity_issue_date": "2015-06-30",
+        "annuity_wrapper": "non_qualified",
+        "contract_status": "accumulation",
+        "annuity_term_years": 10,
+        "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+        "free_withdrawal_pct": 0.1,
+        "payout_rate": 0.03,
+        "payout_frequency": "annual",
+        "payout_start_date": "2040-01-01",
+        "holding_id": "h2",
+        "current_market_value": 250000,
+        "cost_basis": 190000
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Sell the annuity into Treasuries",
+        "holdings": [
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h1",
+            "proposed_value": 450000
+          },
+          {
+            "asset_class": "TREASURY",
+            "replaces": "h2",
+            "proposed_value": 250000,
+            "transition_action": "LIQUIDATE_AND_REBUY"
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V404",
+      "persona_name": "Traditional IRA converted to a Roth in one year",
+      "current_age": 58,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 6,
+      "state_code": "FL",
+      "filing_status": "MFJ",
+      "current_earned_income": 110000,
+      "other_retire_income": 0,
+      "annual_income_need": 75000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: $300,000 converted from a traditional IRA to a Roth is ordinary income in full.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h1",
+        "current_market_value": 300000,
+        "account_tax_wrapper": "TRAD_IRA"
+      },
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h2",
+        "current_market_value": 250000,
+        "cost_basis": 250000
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Convert the whole IRA to a Roth now",
+        "holdings": [
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h1",
+            "proposed_value": 300000,
+            "account_tax_wrapper": "ROTH_IRA"
+          },
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h2",
+            "proposed_value": 250000
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V405",
+      "persona_name": "Same holding, advisory fee cut from 1.20% to 0.40%",
+      "current_age": 45,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 7,
+      "state_code": "WA",
+      "filing_status": "SINGLE",
+      "current_earned_income": 120000,
+      "other_retire_income": 0,
+      "annual_income_need": 60000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: nothing is sold, so day-one costs are zero and the only difference is the yearly fee.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h1",
+        "current_market_value": 500000,
+        "cost_basis": 300000,
+        "advisory_fee": 0.012
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Negotiate the advisory fee down to 0.40%",
+        "holdings": [
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h1",
+            "proposed_value": 500000,
+            "advisory_fee": 0.004
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V406",
+      "persona_name": "Retired at 68 with too little: when does the money run out?",
+      "current_age": 68,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 3,
+      "state_code": "NV",
+      "filing_status": "SINGLE",
+      "current_earned_income": 0,
+      "other_retire_income": 15000,
+      "annual_income_need": 50000,
+      "min_liquidity_buffer": 20000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: $300,000 against a $35,000 yearly gap that rises with inflation. The money runs out before 90 in both portfolios.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "holding_id": "h1",
+        "current_market_value": 200000,
+        "cost_basis": 200000,
+        "advisory_fee": 0.01
+      },
+      {
+        "asset_class": "TREASURY",
+        "holding_id": "h2",
+        "current_market_value": 100000
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Move everything into Treasuries",
+        "holdings": [
+          {
+            "asset_class": "TREASURY",
+            "replaces": "h1",
+            "proposed_value": 200000
+          },
+          {
+            "asset_class": "TREASURY",
+            "replaces": "h2",
+            "proposed_value": 100000
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  },
+  {
+    "schema_version": 3,
+    "currency": "USD",
+    "client": {
+      "persona_id": "V407",
+      "persona_name": "Switch recommended: small-cap index sold into the S&P 500",
+      "current_age": 50,
+      "retirement_age": 65,
+      "eval_ages": [
+        60,
+        70,
+        80,
+        90
+      ],
+      "risk_tolerance": 6,
+      "state_code": "TX",
+      "filing_status": "MFJ",
+      "current_earned_income": 130000,
+      "other_retire_income": 0,
+      "annual_income_need": 70000,
+      "min_liquidity_buffer": 50000,
+      "withdrawal_rate_rule": 0.04,
+      "inflation_assumption": 0.025,
+      "client_notes": "Check: a case where the proposal wins. A $200,000 Russell 2000 holding with a $170,000 basis is sold into the S&P 500: the $30,000 gain is taxed at 15%, and the S&P 500 fell less and returned more over the backtest.",
+      "social_security_income": 0,
+      "social_security_start_age": 67
+    },
+    "current_holdings": [
+      {
+        "holding_id": "h1",
+        "asset_class": "SP500_INDEX",
+        "ticker": "SP500",
+        "current_market_value": 300000,
+        "cost_basis": 300000
+      },
+      {
+        "holding_id": "h2",
+        "asset_class": "RUSSELL2000_INDEX",
+        "current_market_value": 200000,
+        "cost_basis": 170000
+      }
+    ],
+    "proposed_options": [
+      {
+        "option_id": "pi1",
+        "option_name": "Sell the Russell 2000 into the S&P 500",
+        "holdings": [
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h1",
+            "proposed_value": 300000
+          },
+          {
+            "asset_class": "SP500_INDEX",
+            "ticker": "SP500",
+            "replaces": "h2",
+            "proposed_value": 200000
+          }
+        ]
+      }
+    ],
+    "options": {
+      "start": "2015-12-31",
+      "end": "2025-12-31"
+    }
+  }
+]

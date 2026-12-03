@@ -91,19 +91,20 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
     candidates.sort(key=lambda c: (-c["eligible"], -c["score"]))
     reasons = []
     if wins:
-        money = (f"leaves {entry['why']['total']:+,.0f} after tax at the last age on average" if richer else
+        money = (f"leaves ${entry['why']['total']:,.0f} more after tax at the last age on average (future dollars)" if richer else
                  f"makes the money last {entry['average_failure_age'] - ci['average_failure_age']:.1f} years longer on average "
                  f"(to {entry['average_failure_age']:.0f} instead of {ci['average_failure_age']:.0f}; it runs out in every test either way)")
         reasons += [f"{best} {money}, and has an overall "
                     f"rating of {entry['score']:.0f} out of 100, against {ci['score']:.0f} for the current portfolio. The rating "
                     "adds up how good each holding is (return, risk, fees, taxes) and how the simulations turn out. It came "
                     f"out ahead in {entry['batches_better_than_current']} of {entry['batches']} groups of tests.",
-                    f"The money lasts in {entry['prob_money_lasts']:.0%} of our tests (current: {ci['prob_money_lasts']:.0%})."]
+                    f"The money lasts in {round(entry['prob_money_lasts'] * final['draws'])} of {final['draws']} simulated markets "
+                    f"(current portfolio: {round(ci['prob_money_lasts'] * final['draws'])})."]
         if best not in advisor and advisor:
             top = max(advisor, key=lambda n: final["options"][n]["score"])
             reasons.append(f"The best proposal entered ({top}) is rated {final['options'][top]['score']:.0f}.")
     elif entry is not None and not (richer or longer):
-        reasons.append(f"The best change found ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
+        reasons.append(f"The best change found ({best}) leaves {'-' if entry['why']['total'] < 0 else '+'}${abs(entry['why']['total']):,.0f} after tax at the last age on "
                        f"average, under the {bar:,.0f} needed to be worth a change (it moves the rating by "
                        f"{_gain(entry, ci):+.1f} out of 100)."
                        + (f" The money runs out in every test either way, at {entry['average_failure_age']:.0f} instead of "

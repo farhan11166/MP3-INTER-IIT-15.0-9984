@@ -96,7 +96,7 @@ def test_proposal_receipts_continue_with_each_proposals_own_costs(monkeypatch):
     }
     pdf = proposal_pdf.build_proposal(payload)
     assert pdf.count(b"/Type /Page\n") == 6
-    assert b"Day-one cost receipts" in pdf
+    assert b"Day-one costs of the other proposals" in pdf
     for i in range(1, 6):
         assert f"(Proposal number {i})".encode() in pdf
         assert f"($1,00{i})".encode() in pdf

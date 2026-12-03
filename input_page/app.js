@@ -55,7 +55,7 @@ const REMOVED_ASSETS = [
   ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'],
   ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity'],
   ['CORPORATE_BOND', 'Corporate bond'], ['OTHER', 'Other']
-].map(([code, text]) => [code, text + ' (no longer offered)']);
+].map(([code, text]) => [code, text + ' (from an imported file)']);
 const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
 // older sessions and files; a US Treasury / T-bill holding opens as money market / cash (both grow with the T-bill rate)
 const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', TREASURY: 'MONEY_MARKET',
@@ -113,11 +113,12 @@ const COMMODITY_SALE_TERMS = ['commodity_tax_treatment', 'commodity_exit_fee'];
 const HOLDING_ONLY_TERMS = new Set(['cost_basis', 'purchase_date', ...COMMODITY_SALE_TERMS]);
 const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_status', 'annuity_term_years', 'surrender_schedule',
   'free_withdrawal_pct', 'payout_rate', 'payout_amount', 'payout_frequency', 'payout_start_date'];
-const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON];
-const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON];
+// An annuity's cost basis is the premium paid: the gain above it is taxed (and penalised before 59 1/2) on a surrender.
+const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_rate', ...ANNUITY_COMMON, 'cost_basis'];
+const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON, 'cost_basis'];
 // A REIT takes the fund terms: a REIT fund has an expense ratio and maybe a CDSC; for a listed REIT leave them blank.
 // A coin is taxed like a stock on a sale (short or long term), so it takes the stock's cost basis and purchase date.
-const CONTRACT_KINDS = { MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS,
+const CONTRACT_KINDS = { SP500_INDEX: ['cost_basis'], DJIA_INDEX: ['cost_basis'], NASDAQ_INDEX: ['cost_basis'], RUSSELL2000_INDEX: ['cost_basis'], MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS,
   COMMODITY: [...STOCK_FIELDS, 'commodity_product', ...COMMODITY_SALE_TERMS] };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
 const OPTIONAL_TERMS = new Set(['payout_amount', ...HOLDING_ONLY_TERMS, 'commodity_product', 'exit_surrender_pct']);
@@ -390,6 +391,10 @@ function draftFromGroup(group, notes) {
   [...clientFields, ...incomeFields].forEach(([name, , type]) => {
     client[name] = importedValue(type, group.client[name], notes);
   });
+  // a file that gives a withdrawal rate and no dollar need (or says so) opens on the % choice
+  const given = key => group.client[key] !== null && group.client[key] !== undefined && String(group.client[key]).trim() !== '';
+  client.spending_input = group.client.spending_input === 'rate' || (!given('annual_income_need') && given('withdrawal_rate_rule')
+    && !given('current_earned_income')) ? 'rate' : 'dollars';
   const entries = group.holdings.map(entry => {
     const asset = assetCode(String(entry.asset_class ?? '').trim().toUpperCase().replace(/[\s/-]+/g, '_'));
     const known = KNOWN_ASSETS.some(([code]) => code === asset);
@@ -437,6 +442,8 @@ function loadGroup(group) {
   let message = 'Imported ' + (draft.client.persona_name || draft.client.persona_id || 'client') + ' with ' + draft.holdings.length + ' holding(s).';
   if (notes.untyped) message += ' ' + notes.untyped + ' holding(s) need an investment type selected.';
   if (notes.risk) message += ' Risk words were converted to scores (Conservative 3, Moderate 5, Aggressive 8); please review.';
+  const dropped = droppedAgesNote(trimEvalAges());
+  if (dropped) { message += ' ' + dropped; saveDraft(); }
   setText('status', message);
 }
 
@@ -630,10 +637,11 @@ function makeTable(headers, rows) {
   const head = table.createTHead().insertRow();
   headers.forEach(text => { const cell = document.createElement('th'); cell.textContent = text; head.append(cell); });
   const body = table.createTBody();
-  rows.forEach(({ cells, picked, review }) => {
+  rows.forEach(({ cells, picked, review, costs }) => {
     const row = body.insertRow();
     if (picked) row.className = 'picked';
     if (review) row.dataset.review = '1';
+    if (costs) row.dataset.costs = costs;   // what the day-1 cost is made of, for the explanation under the key figures
     cells.forEach(cell => {
       const td = row.insertCell();
       const [main, sub] = Array.isArray(cell) ? cell : [cell, null];
@@ -659,12 +667,23 @@ function renderStrategies(payload, analysis) {
   const verdict = { RECOMMENDED: 'Recommended', RETAIN_CURRENT: 'Retain current', NOT_SELECTED: '—',
     HISTORY_REVIEW: 'Review: proxy history', COST_REVIEW: 'Review: unpriced costs' };
   const span = windowLabel(rows[0]?.backtest_window_years);
+  // the parts of a day-1 cost, in words: "capital gains tax $18,760 + surrender charge $9,000"
+  const costParts = row => [['day1_cap_gains_tax', 'tax on the gain'], ['day1_conversion_income_tax', 'income tax on the IRA money moved'],
+    ['day1_early_penalty_tax', '10% early-withdrawal penalty'], ['day1_exit_surrender_cost', 'exit and surrender charges'],
+    ['day1_tx_cost', 'purchase and trading costs']]
+    .filter(([key]) => row[key] > 0.005).map(([key, label]) => label + ' ' + money(row[key])).join(' + ');
+  Object.keys(backtestDayOneCost).forEach(key => delete backtestDayOneCost[key]);
+  rows.forEach((row, index) => {   // rows are CI, then PI and RI per option; the PI row carries the full proposal's cost
+    const label = labels[index] || '';
+    if (label.startsWith('Full proposal (PI) · ')) backtestDayOneCost[label.slice('Full proposal (PI) · '.length)] = row.total_day1_friction;
+  });
   const table = makeTable(
-    ['Strategy', 'Day-1 cost', 'Net start', 'Break-even', span + ' net CAGR', 'Max drawdown (' + span + ')',
+    ['Strategy', 'Day-1 cost', 'Invested after costs', 'Break-even', span + ' yearly return', 'Worst fall (' + span + ')',
       'Verdict'],
     rows.map((row, index) => ({
       picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
       review: index > 0 && (row.recommendation_verdict === 'HISTORY_REVIEW' || row.recommendation_verdict === 'COST_REVIEW'),
+      costs: costParts(row),
       cells: [
         labels[index] || row.strategy_type,
         money(row.total_day1_friction),
@@ -760,10 +779,11 @@ function breakEvenSentence(name, diff, xs) {
   if (result.first < 0) return name + ' starts ' + money(result.cost) + ' behind after day-1 costs and does not catch up within this window (still '
     + money(-diff[diff.length - 1]) + ' behind at the end).';
   const when = monthYear(xs[result.first]) + ' (' + yearsBetween(xs[0], xs[result.first]).toFixed(1) + ' years in)';
-  let text = name + ' recovers its ' + money(result.cost) + ' day-1 cost by ' + when;
-  if (result.sustained < 0) text += ', but is behind again by the end of the window.';
-  else if (result.sustained !== result.first) text += ' and stays ahead from ' + monthYear(xs[result.sustained]) + '.';
-  else text += ' and stays ahead afterwards.';
+  let text = name + ' starts ' + money(result.cost) + ' behind (the day-1 cost) and first gets ahead in ' + when;
+  if (result.sustained < 0) text += ', but is behind again by the end of the period.';
+  else if (result.sustained !== result.first) text += '. It falls behind again later and is ahead for good from ' + monthYear(xs[result.sustained])
+    + ' (' + yearsBetween(xs[0], xs[result.sustained]).toFixed(1) + ' years in).';
+  else text += ' and stays ahead from then on.';
   return text;
 }
 
@@ -776,7 +796,7 @@ function renderRolling(rolling) {
     return block;
   }
   const step = rolling.step_months;
-  block.append(textBlock('h4', 'chart-title', 'Rolling backtest: every ' + rolling.years + '-year window, averaged'));
+  block.append(textBlock('h4', 'chart-title', 'Every ' + rolling.years + '-year period in the history, averaged'));
   block.append(textBlock('p', 'chart-caption', rolling.count + ' window' + (rolling.count === 1 ? '' : 's') + (rolling.thinned ? ' (thinned evenly)' : '')
     + ' from ' + rolling.first_start + ' to ' + rolling.last_end + ', sliding every ' + step + ' month' + (step === 1 ? '' : 's') + '; '
     + rolling.independent + ' of them do not overlap. Each window is a full comparison with the switch and its day-1 costs at the window start.'));
@@ -791,14 +811,14 @@ function renderRolling(rolling) {
     rows.push({ picked: true, cells: ['PI minus CI', signedMoney(gap.ending_value.mean), signedMoney(gap.ending_value.median),
       signedMoney(gap.ending_value.min), signedMoney(gap.ending_value.max), pct(gap.cagr.mean), '—'] });
   }
-  block.append(makeTable(['Portfolio', 'Mean ending value', 'Median', 'Worst window', 'Best window', 'Mean annualized return', 'Mean max drawdown'], rows));
-  block.append(textBlock('p', 'result-note', 'PI beat the current portfolio in ' + percent(rolling.pi_beats_ci_share) + ' of the windows (the recommended mix, RI: '
-    + percent(rolling.ri_beats_ci_share) + '). On average ' + percent(rolling.approved_share) + ' of the changes were approved inside a window. '
-    + 'Averages are of the windows, not a forecast; overlapping windows are not independent observations.'));
+  block.append(makeTable(['Portfolio', 'Average ending value', 'Middle ending value', 'Worst period', 'Best period', 'Average yearly return', 'Average worst fall'], rows));
+  block.append(textBlock('p', 'result-note', 'The proposal beat the current portfolio in ' + percent(rolling.pi_beats_ci_share) + ' of the periods (approved changes only: '
+    + percent(rolling.ri_beats_ci_share) + '). On average ' + percent(rolling.approved_share) + ' of the changes were approved in a period. '
+    + 'These are averages of past periods, not a forecast, and the periods overlap, so they are not separate tests.'));
   const details = document.createElement('details');
   details.className = 'score-details';
-  details.append(textBlock('summary', '', 'Every window'));
-  details.append(makeTable(['Start', 'End', 'CI ending', 'PI ending', 'RI ending', 'PI minus CI'],
+  details.append(textBlock('summary', '', 'Every period'));
+  details.append(makeTable(['Start', 'End', 'Current ends at', 'Proposal ends at', 'Selective ends at', 'Proposal minus current'],
     rolling.windows.map(w => ({ cells: [w.start, w.end, money(w.CI.ending_value), money(w.PI.ending_value), money(w.RI.ending_value),
       signedMoney(w.PI.ending_value - w.CI.ending_value)] }))));
   block.append(details);
@@ -881,7 +901,7 @@ function renderBacktestPanel(panel, analysis, state) {
   const xs = active.dates.map(toMs);
   const values = active.values;
   const metrics = dollars.checked ? row.real.metrics : row.window_metrics;
-  panel.append(makeTable(['Strategy', 'Ending value', 'Cumulative return', 'Annualized return', 'Annualized volatility', 'Max drawdown'],
+  panel.append(makeTable(['Strategy', 'Ending value', 'Total growth', 'Yearly return', 'Ups and downs (volatility)', 'Worst fall'],
     Object.keys(values).map(key => ({
       cells: [STRATEGY[key].name, money(metrics[key].ending_value ?? values[key].at(-1)),
         pct(metrics[key].total_return), pct(metrics[key].cagr), pct(metrics[key].volatility), pct(metrics[key].max_drawdown)]
@@ -909,7 +929,7 @@ function renderBacktestPanel(panel, analysis, state) {
     series: drawn.map(key => ({ id: key, name: STRATEGY[key].name, shortName: STRATEGY[key].shortName, color: STRATEGY[key].color, values: values[key], endLabel: true }))
   }));
 
-  panel.append(textBlock('h4', 'chart-title', 'How far each fell from its previous high (deeper is worse)'));
+  panel.append(textBlock('h4', 'chart-title', 'How far each portfolio fell from its previous high (deeper is worse)'));
   panel.append(Charts.line({
     ...base, height: 200, yZero: true, baseline0: true, label: 'Drawdown from the previous peak',
     yFormat: v => (v * 100).toFixed(0) + '%', valueFormat: v => (v * 100).toFixed(1) + '%',
@@ -1036,7 +1056,7 @@ function renderAfterWithdrawalsChart(panel, payload, run, state, shown, colors) 
   if (!withPaths.length) return;
   const age = payload.client.current_age;
   const basis = state.real ? 'real' : 'nominal';
-  panel.append(textBlock('h4', 'chart-title', 'Whole portfolio after withdrawals and taxes, current vs proposals, on the same simulated markets ('
+  panel.append(textBlock('h4', 'chart-title', 'What is left after each year’s spending and taxes: current vs proposals ('
     + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
   panel.append(Charts.line({
     xs: Array.from({ length: run.years + 1 }, (_, y) => y), xKind: 'number', yScale: 'linear', yZero: true, height: 300,
@@ -1052,26 +1072,16 @@ function renderAfterWithdrawalsChart(panel, payload, run, state, shown, colors) 
   }));
   const first = withPaths[0].after_withdrawals;
   const client = payload.client;
-  const lines = ['The same market paths as the chart above, with money taken out every year from retirement'
-    + (client.retirement_age != null ? ' at ' + client.retirement_age : '') + ': the spending need'
-    + (client.annual_income_need != null ? ' (' + money(client.annual_income_need) + ' a year in today’s dollars, raised by inflation)' : '')
-    + ' less other retirement income and Social Security from its start age, plus the year’s income tax on that income and on the withdrawal itself '
-    + '(' + first.filing_status + ', ' + (first.state ? first.state + ' state tax' : 'no state tax') + ', today’s federal brackets, capital gains rates and NIIT).',
-    'Money is taken from every holding in proportion to its value, so each withdrawal is taxed by where the money sits: traditional IRA money as ordinary income, '
-    + 'the gain share of taxable holdings as a capital gain, Roth money not at all.',
-    'First retirement year for ' + withPaths[0].name + ': about ' + money(first.first_withdrawal_today) + ' taken from the portfolio, of which '
-    + money(first.first_year_tax_today) + ' is income tax (today’s dollars).',
-    'Every year from today, before and after retirement, the interest on taxable cash (money market, Treasuries, CDs) is also taxed as it is earned, '
-    + 'at the client’s ordinary rate: ' + (first.interest_tax_rate_working * 100).toFixed(1) + '% while working, '
-    + (first.interest_tax_rate_retired * 100).toFixed(1) + '% in retirement. Gains on taxable funds are taxed when they are sold; '
-    + 'IRA, Roth and annuity growth is not taxed while it stays invested.',
-    'Share of paths that run empty by age ' + (age + run.years) + ': ' + withPaths.map(p => p.name + ' '
-      + Math.round(p.after_withdrawals.prob_empty_by_end * 100) + '%').join(', ') + '. Each line is the median path; the table view lists its values. '
-    + 'No savings are added before retirement.'];
+  const lines = ['The middle path of this simpler projection. From retirement' + (client.retirement_age != null ? ' at ' + client.retirement_age : '') + ' the yearly spending'
+    + (client.annual_income_need != null ? ' (' + money(client.annual_income_need) + ' in today’s dollars, rising with inflation)' : '')
+    + ' and the income tax on it are taken out (' + first.filing_status + ', ' + (first.state ? first.state + ' state tax' : 'no state tax') + ').',
+    'First retirement year for ' + withPaths[0].name + ': about ' + money(first.first_withdrawal_today) + ' taken out, of which ' + money(first.first_year_tax_today) + ' is tax (today’s dollars).',
+    'Share of this projection’s paths with no money left by age ' + (age + run.years) + ': ' + withPaths.map(p => p.name + ' '
+      + Math.round(p.after_withdrawals.prob_empty_by_end * 100) + '%').join(', ') + '.'];
   panel.append(textBlock('p', 'chart-caption', lines.join(' ')));
 }
 
-function renderPortfolioChart(panel, payload, analysis, run, state) {
+function renderPortfolioChart(panel, payload, analysis, run, state, controls) {
   if (!run) return;
   if (run.error) {
     panel.append(textBlock('p', 'result-note', 'The whole-portfolio projection could not be computed: ' + run.error));
@@ -1083,22 +1093,32 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
   const shown = run.portfolios.slice(0, colors.length);
   const liquidityByOption = new Map((analysis.series || []).map(row => [row.option_id, row.starting_liquidity]));
   const reserve = payload.client.min_liquidity_buffer;
-  panel.append(textBlock('h4', 'chart-title', 'Retirement funding and liquidity'));
-  panel.append(makeTable(['Portfolio', 'Probability of funding spending through age 90', 'Average age of first shortfall',
-    'Day-1 liquidity after known costs', 'Meets liquidity reserve'],
+  panel.append(textBlock('h4', 'chart-title', 'Is there enough cash on day one?'));
+  panel.append(makeTable(['Portfolio', 'Cash available on day one', 'Covers the cash reserve' + (reserve == null ? '' : ' of ' + money(reserve)) + '?'],
   run.portfolios.map((portfolio, index) => {
-    const funding = portfolio.retirement_funding;
     const liquidity = index === 0 ? analysis.series?.[0]?.starting_liquidity?.CI
       : liquidityByOption.get(portfolio.option_id)?.PI;
-    return { cells: [portfolio.name, pct(funding?.probability_through_age_90),
-      funding?.average_shortfall_age != null ? funding.average_shortfall_age.toFixed(1) : funding ? 'None by age 90' : '—',
-      money(liquidity), liquidity == null || reserve == null ? '—' : liquidity + 1e-7 >= reserve ? 'Yes' : 'No'] };
+    return { cells: [portfolio.name, money(liquidity), liquidity == null || reserve == null ? '—' : liquidity + 1e-7 >= reserve ? 'Yes' : 'No'] };
   })));
-  panel.append(textBlock('p', 'result-note', 'The funding simulation uses the entered balances before transition costs and subtracts inflation-adjusted spending after other retirement income. The average shortfall age uses only paths with a shortfall by age 90.'));
-  if (payload.client.annual_income_need == null) panel.append(textBlock('p', 'result-note', 'Enter annual retirement spending to see funding probabilities.'));
-  panel.append(textBlock('h4', 'chart-title', 'Whole portfolio, current vs proposals, on the same simulated markets ('
+  // A second, simpler projection (price-only returns, no dividends). It is stricter than the after-tax simulation above
+  // and can disagree with it, so it is folded away and labelled as a cross-check, not shown as a second answer.
+  const second = document.createElement('details');
+  second.className = 'score-details';
+  second.open = !!state.secondOpen;
+  second.append(textBlock('summary', '', 'Cross-check: a simpler, stricter projection (price-only returns, no dividends)'));
+  second.addEventListener('toggle', () => { state.secondOpen = second.open; if (second.open) Charts.redrawAll(); });
+  second.append(textBlock('p', 'result-note', 'This projection leaves out dividends and uses the S&P 500 for any index without its own long history, so the money runs out sooner here than in the main simulation above. Read it as a pessimistic check, not as the answer.'));
+  if (controls) second.append(controls);
+  panel.append(second);
+  panel = second;
+  renderAfterWithdrawalsChart(panel, payload, run, state, shown, colors);
+  const growth = document.createElement('details');
+  growth.className = 'score-details';
+  growth.append(textBlock('summary', '', 'Growth only: the same portfolios before any spending or taxes'));
+  growth.addEventListener('toggle', () => { if (growth.open) Charts.redrawAll(); });
+  growth.append(textBlock('h4', 'chart-title', 'Whole portfolio, current vs proposals, growth only ('
     + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
-  panel.append(Charts.line({
+  growth.append(Charts.line({
     xs: Array.from({ length: run.years + 1 }, (_, y) => y), xKind: 'number',
     yScale: state.log ? 'log' : 'linear', yZero: !state.log, height: 300,
     xTick: y => (age === null ? 'Year ' + y : 'Age ' + (age + y)),
@@ -1111,14 +1131,14 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
       band: index === 0 ? { lo: portfolio.series[basis].p10, hi: portfolio.series[basis].p90 } : undefined, endLabel: true
     }))
   }));
-  const lines = ['Each line is the median on the same simulated market paths, so differences come from the holdings, not luck. '
-    + 'The shaded band is the 10th to 90th percentile of the current portfolio (base scenario, price only).'
+  const lines = ['Each line is the middle outcome across the same simulated markets, so a gap between lines comes from the holdings, not luck. '
+    + 'The shaded band covers 8 in 10 outcomes for the current portfolio (base scenario, price only).'
     + (state.log ? ' The vertical axis is logarithmic.' : '')];
   if (run.portfolios.length > colors.length) lines.push('Only the first ' + colors.length + ' portfolios are drawn.');
   lines.push('Share of paths ending below the starting value: '
     + shown.map(p => p.name + ' ' + (p.prob_below_start * 100).toFixed(0) + '%').join(', ') + '.');
-  panel.append(textBlock('p', 'chart-caption', lines.join(' ')));
-  renderAfterWithdrawalsChart(panel, payload, run, state, shown, colors);
+  growth.append(textBlock('p', 'chart-caption', lines.join(' ')));
+  panel.append(growth);
   const basisByAsset = new Map();
   run.portfolios.forEach(p => p.holdings.forEach(h =>
     basisByAsset.set(h.commodity ? commodityLabel(h.commodity) : assetLabel(h.asset_type), h.basis)));
@@ -1148,8 +1168,30 @@ function windowLabel(years) {
 const sourceLabel = text => String(text || '—').replace(/^cache:/, 'prices: ').replace(/^synthetic:.*/, 'assumed growth').replace(/^local:.*/, 'S&P 500 index');
 
 function holdingHistoryTable(history) {
-  return makeTable(['Holding', 'Historical window', 'Cumulative return', 'Annualized return', 'Annualized volatility',
-    'Max drawdown'], history.map(row => {
+  // A proposal that keeps the same investment has the same past: show that history once and name the proposals,
+  // instead of repeating identical rows. (A different fee changes the figures, so such a row stays.)
+  const same = (a, b) => a.status === 'ok' && b.status === 'ok' && a.asset_class === b.asset_class && a.ticker === b.ticker
+    && JSON.stringify(a.asset) === JSON.stringify(b.asset) && a.start === b.start && a.end === b.end
+    && Math.abs(a.total_return - b.total_return) < 1e-9 && Math.abs(a.volatility - b.volatility) < 1e-9;
+  const kept = [], repeats = [];
+  history.forEach(row => {
+    const twin = kept.find(first => same(first, row));
+    if (twin) repeats.push((row.option_name || row.option_id) + ' keeps this investment, so its past is the same as '
+      + (twin.strategy === 'CI' ? 'the current holding’s' : (twin.option_name || twin.option_id) + '’s') + ' and is not repeated.');
+    else kept.push(row);
+  });
+  const wrap = document.createElement('div');
+  wrap.append(holdingHistoryRows(kept));
+  [...new Set(repeats)].forEach(text => wrap.append(textBlock('p', 'result-note', text)));
+  if (kept.some(row => row.status === 'ok' && row.return_basis === 'price_return' && row.asset_class === 'SP500_INDEX'))
+    wrap.append(textBlock('p', 'result-note', 'This table is the S&P 500 price index on its own, without dividends. Where the comparison '
+      + 'below says “total return”, dividends (about 2% a year) are added so it can be set beside holdings that pay interest, which is why its return is higher.'));
+  return wrap;
+}
+
+function holdingHistoryRows(history) {
+  return makeTable(['Holding', 'Dates covered', 'Total growth', 'Yearly return', 'Ups and downs (volatility)',
+    'Worst fall'], history.map(row => {
     const strategy = row.strategy === 'CI' ? 'Current (CI)' : row.option_name || row.option_id;
     const asset = (row.asset_class === 'COMMODITY' ? commodityLabel(row.asset.identifier) : row.ticker)
       || assetLabel(row.asset_class) || row.asset_class;
@@ -1169,23 +1211,45 @@ function holdingHistoryTable(history) {
   }).flat());
 }
 
+// Why the backtest approved or refused the change to one holding, in plain words (the engine's reason codes).
+const REASON_TEXT = {
+  approved: 'it earned its cost back and was no riskier',
+  retain_as_is: 'the proposal leaves this holding unchanged',
+  insufficient_funding: 'this purchase is paid for by a sale that was not approved, so there is no money for it',
+  liquidity_buffer: 'it would leave less ready cash than the client’s liquidity reserve',
+  no_analytical_break_even: 'the proposed holding grew slower than the current one, so the cost is never earned back',
+  break_even_exceeds_limit: 'the cost would not be earned back before the planning age',
+  no_sustained_break_even_within_horizon: 'on real history it did not stay ahead of the current holding',
+  drawdown_limit: 'its worst fall was larger than the current holding’s',
+  sortino_below_current: 'it returned less for the losses it took than the current holding',
+  lifetime_guarantee_lost: 'it gives up a lifetime income guarantee',
+  unpriced_transition_costs: 'some of its costs could not be priced',
+  industry_proxy_history: 'its history is an industry stand-in, not the stock itself',
+  fund_proxy_history: 'part of its history is estimated',
+  insufficient_shared_history: 'there is not enough shared history to compare',
+  commodity_benchmark_history: 'a commodity benchmark is not the product itself'
+};
+const reasonText = code => REASON_TEXT[code] || String(code || '').replace(/_/g, ' ');
+
 // The backtest of one holding: what keeping it did, and what each proposal does with it.
 function assetBacktest(analysis, holding) {
   if (analysis.status === 'incomplete') return textBlock('p', 'result-note', 'The backtest could not run for this portfolio (reasons above), so there is no history to show for this holding.');
   const rows = (analysis.decisions || []).filter(row => row.sleeve_id === holding.holding_id);
   if (!rows.length) return textBlock('p', 'result-note', 'Add a proposal to compare this holding with an alternative.');
   const span = windowLabel(rows[0].observed_window_years);
+  // two rows per proposal, the current holding above what replaces it, so the proposed side is never off screen
+  const action = row => String(row.transition_action || '—').replace(/_/g, ' ').toLowerCase();
   return makeTable(
-    ['Proposal', 'Action', 'Current: history', 'Current: ' + span + ' return', 'Current: worst fall', 'Proposed: history',
-      'Proposed: ' + span + ' return', 'Proposed: worst fall', 'Day-1 cost', 'Break-even', 'Verdict'],
-    rows.map(row => ({
-      picked: row.approve_sleeve,
-      cells: [row.option_name || row.option_id, String(row.transition_action || '—').replace(/_/g, ' ').toLowerCase(),
-        sourceLabel(row.current_price_source), pct(row.ci_observed_net_cagr), pct(row.ci_observed_max_drawdown),
-        sourceLabel(row.proposed_price_source), pct(row.pi_observed_net_cagr), pct(row.pi_observed_max_drawdown),
-        money(row.upfront_friction), row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs',
-        (row.approve_sleeve ? 'Switch' : 'Keep current') + ' (' + String(row.reason || '').replace(/_/g, ' ') + ')']
-    }))
+    ['Proposal', 'Side', span + ' return', 'Worst fall', 'Day-1 cost', 'Break-even', 'Verdict', 'Action', 'History used'],
+    rows.flatMap(row => [
+      { cells: [row.option_name || row.option_id, 'Current (kept)', pct(row.ci_observed_net_cagr), pct(row.ci_observed_max_drawdown),
+        '$0', '—', '—', 'keep', sourceLabel(row.current_price_source)] },
+      { picked: row.approve_sleeve,
+        cells: ['', 'Proposed', pct(row.pi_observed_net_cagr), pct(row.pi_observed_max_drawdown),
+          money(row.upfront_friction), row.breakeven_years >= 99 ? 'Not within horizon' : row.breakeven_years.toFixed(1) + ' yrs',
+          (row.approve_sleeve ? 'Switch' : 'Keep current') + ': ' + reasonText(row.reason),
+          action(row), sourceLabel(row.proposed_price_source)] }
+    ])
   );
 }
 
@@ -1200,7 +1264,7 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
   box.type = 'checkbox';
   box.checked = state.real;
   box.addEventListener('change', () => { state.real = box.checked; redraw(); });
-  toggle.append(box, "Show in today's dollars");
+  toggle.append(box, "Show in today's dollars");  // these two switches act on the cross-check charts
   const logLabel = document.createElement('label');
   const logBox = document.createElement('input');
   logBox.type = 'checkbox';
@@ -1208,9 +1272,8 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
   logBox.addEventListener('change', () => { state.log = logBox.checked; redraw(); });
   logLabel.append(logBox, 'Log scale (equal steps mean equal growth; easier to read over decades)');
   controls.append(toggle, logLabel);
-  panel.append(controls);
 
-  renderPortfolioChart(panel, payload, analysis, portfolioRun, state);
+  renderPortfolioChart(panel, payload, analysis, portfolioRun, state, controls);
 
   projectionHoldings(payload).forEach((holding, index) => {
     if (holding.projectionOption) return;  // a proposal's holding: its history is in the backtest table above
@@ -1220,7 +1283,7 @@ function renderProjectionPanel(panel, assetPanel, payload, analysis, projections
     const identity = holding.asset_class === 'COMMODITY' ? commodityLabel(holding.commodity) : holding.ticker;
     card.append(textBlock('h3', 'asset-title', 'Asset ' + (index + 1) + ' · ' + assetLabel(holding.asset_class)
       + (identity ? ' (' + identity + ')' : '') + ' · ' + money(holding.current_market_value)));
-    card.append(textBlock('h4', 'chart-title', 'Backtest: what it did, and what the proposals do with it'));
+    card.append(textBlock('h4', 'chart-title', 'Backtest: this holding’s past, then what each proposal does with it'));
     const history = (analysis.asset_backtests || []).filter(row => row.sleeve_id === holding.holding_id);
     if (history.length) card.append(holdingHistoryTable(history));
     card.append(assetBacktest(analysis, holding));
@@ -1272,9 +1335,16 @@ function compareSettings() {
     const value = Number(document.getElementById(id).value);
     return Number.isFinite(value) && value > 0 ? value : fallback;
   };
-  return { n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 100)))) };
+  // seed 8 is the recommender's final contest (recommend/select.py: seed + 1): with one seed the comparison, the score
+  // card and the answer at the top run on the same simulated markets and show the same percentages and dollars
+  return { n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 100)))), seed: 8 };
 }
 
+// What a verdict is called on the page. The server's "Keep" means keep the CURRENT portfolio; next to a proposal's
+// name that reads as "keep this proposal", so the page says what to do with the proposal instead.
+const VERDICT_WORDS = { 'Switch': 'Switch', 'Leans switch': 'Probably switch', 'Leans keep': 'Probably don’t switch',
+  'Keep': 'Don’t switch', 'Needs cost basis': 'Needs cost basis' };
+const verdictWord = verdict => VERDICT_WORDS[verdict] || verdict;
 const VERDICT_CLASS = { 'Switch': 'switch', 'Leans switch': 'lean-switch', 'Leans keep': 'lean-keep', 'Keep': 'keep',
   'Needs cost basis': 'unsure' };
 const percent = value => value === null || value === undefined ? '—' : Math.round(value * 100) + '%';
@@ -1287,10 +1357,11 @@ const DAY1_PARTS = [['exit_and_surrender', 'Exit & surrender'], ['purchase_fees'
 const DAY1_STEPS = { sell: 'Sell', buy: 'Buy', roth_conversion: 'Roth conversion', move: 'Move between accounts', other_tax: 'Other tax' };
 const accountLabel = text => String(text || '').toLowerCase().replace(/_/g, ' ');
 
+const backtestDayOneCost = {};  // option name -> the backtest's day-one cost (set by renderStrategies), to explain a gap with the simulation's
 function renderDayOneCosts(comparison, payload, scenario) {
   const wrap = document.createElement('div');
   wrap.className = 'day1-costs';
-  wrap.append(textBlock('h4', 'score-sub', 'Day 1 cost of switching (' + scenario + ' scenario)'));
+  wrap.append(textBlock('h4', 'score-sub', 'What the switch costs on day one'));
   const startValue = (payload?.current_holdings || []).reduce((sum, h) => sum + (Number(h.current_market_value) || 0), 0);
   const blockFor = name => (comparison.plain[name]?.scenarios || []).find(block => block.name === scenario);
   const first = blockFor(comparison.options[0]);
@@ -1304,16 +1375,18 @@ function renderDayOneCosts(comparison, payload, scenario) {
     wrap.append(textBlock('p', 'result-note', 'No Day 1 costs were returned for this scenario.'));
     return wrap;
   }
-  wrap.append(makeTable(['Option', ...DAY1_PARTS.map(([, label]) => label), 'Total', 'Share of portfolio'],
+  // only the kinds of cost that someone pays: six columns of $0 hide the one that matters
+  const paid = DAY1_PARTS.filter(([key]) => rows.some(({ charges }) => Math.abs(charges[key] || 0) > 0.5));
+  wrap.append(makeTable(['Option', ...paid.map(([, label]) => label), 'Total', 'Share of portfolio'],
     rows.map(({ name, charges }) => ({
-      cells: [name, ...DAY1_PARTS.map(([key]) => money(charges[key] || 0)), money(charges.total),
+      cells: [name, ...paid.map(([key]) => money(charges[key] || 0)), money(charges.total),
         startValue ? (100 * charges.total / startValue).toFixed(1) + '%' : '—']
     }))));
   rows.slice(1).forEach(({ name, charges, notes }) => {
     const items = charges.items || [];
     const details = document.createElement('details');
     details.className = 'score-details';
-    details.append(textBlock('summary', '', name + ': every Day 1 cost, ' + money(charges.total) + ' in total'));
+    details.append(textBlock('summary', '', name + ': each sale and purchase, ' + money(charges.total) + ' in total'));
     if (items.length) {
       details.append(makeTable(['Step', 'Account', 'Amount moved', 'Taxable gain / income', 'Fee or charge', 'Share of tax', 'Cost'],
         items.map(item => ({
@@ -1329,8 +1402,41 @@ function renderDayOneCosts(comparison, payload, scenario) {
     if (notes.length) details.append(list);
     wrap.append(details);
   });
-  wrap.append(textBlock('p', 'result-note', 'Tax is worked out on the whole first year and then shared out: capital gains tax over the sales by gain, '
-    + 'Roth conversion tax over the conversions, and distribution tax and penalty over the other account moves. Highlighted rows are the ones that cost money.'));
+  wrap.append(textBlock('p', 'result-note', 'The tax is the difference between the client’s first-year tax bill with the switch and without it'
+    + (paid.length < DAY1_PARTS.length ? '. Kinds of cost that are $0 for every option are not shown' : '') + '.'));
+  const differs = rows.slice(1).map(({ name, charges }) => [name, backtestDayOneCost[name], charges.total]).filter(([, past, here]) => past != null && Math.abs(past - here) > 1);
+  if (differs.length) wrap.append(textBlock('p', 'result-note', 'The tiles at the top and the look-back section show ' + differs.map(([name, past]) => money(past) + ' for ' + name).join(', ')
+    + '. They tax the sale on its own; this table also counts the rest of the year’s income (dividends, interest), which is the fuller figure.'));
+  return wrap;
+}
+
+// The portfolio value by age on the scenario's steady-rate path, from the same after-tax engine as the verdict table
+// (comparison.plain[option].scenarios[].strategies.{CI,PI}.yearly): growth to retirement, then spending and taxes.
+function renderScenarioChart(comparison, payload, scenario) {
+  const wrap = document.createElement('div');
+  const blocks = comparison.options.map(name => [name, (comparison.plain[name]?.scenarios || []).find(block => block.name === scenario)]).filter(([, block]) => block);
+  const path = strategy => {
+    const yearly = (strategy && strategy.yearly) || [];
+    return yearly.length ? [[yearly[0].age, yearly[0].wealth_start], ...yearly.map(row => [row.age + 1, row.wealth_end])] : [];
+  };
+  if (!blocks.length) return wrap;
+  const current = path(blocks[0][1].strategies.CI);
+  if (current.length < 2) return wrap;
+  const colors = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
+  const lines = [['Current portfolio', current], ...blocks.slice(0, 3).map(([name, block]) => [name, path(block.strategies.PI)])].filter(([, points]) => points.length === current.length);
+  const short = blocks.map(([name, block]) => [name, block.strategies.PI.first_shortfall_age]);
+  const currentShort = blocks[0][1].strategies.CI.first_shortfall_age;
+  wrap.append(textBlock('h4', 'score-sub', 'Portfolio value by age, after spending, fees and taxes (' + scenario + ' market)'));
+  wrap.append(Charts.line({
+    xs: current.map(([age]) => age), xKind: 'number', yScale: 'linear', yZero: true, height: 280,
+    xTick: age => 'Age ' + age, xLabel: age => 'Age ' + age, tableHeading: 'Age', tableStep: 5,
+    yFormat: compactMoney, valueFormat: money, label: 'Portfolio value by age in the ' + scenario + ' market, current and proposals',
+    series: lines.map(([name, points], index) => ({ id: 'scenario' + index, name, shortName: name, color: colors[index], values: points.map(([, value]) => value), endLabel: true }))
+  }));
+  const when = age => (age == null ? 'does not run short' : 'runs short at age ' + age);
+  wrap.append(textBlock('p', 'chart-caption', 'One steady path at the ' + scenario + ' growth rate, in future dollars: it shows the shape (growth until retirement, then yearly spending), not the ups and downs. '
+    + 'On this path the current portfolio ' + when(currentShort) + '; ' + short.map(([name, age]) => name + ' ' + when(age)).join('; ') + '. '
+    + 'The percentages in the table above come from the simulated markets, which do include crashes.'));
   return wrap;
 }
 
@@ -1339,7 +1445,7 @@ function renderComparison(comparison, payload) {
   const endAge = Math.max(90, ...((payload && payload.client.eval_ages) || []));
   const section = document.createElement('section');
   section.className = 'compare-card';
-  section.append(textBlock('h3', 'compare-title', 'Should the client switch? (after fees, costs and taxes)'));
+  section.append(textBlock('h3', 'compare-title', 'Is the client better off after switching? (after fees, costs and taxes)'));
   if (!comparison || comparison.error) {
     section.append(textBlock('p', 'result-note', 'The after-tax comparison could not run: ' + (comparison ? comparison.error : 'no result')));
     return section;
@@ -1350,8 +1456,8 @@ function renderComparison(comparison, payload) {
     const overall = comparison.overall[name];
     const row = document.createElement('div');
     row.className = 'verdict-row';
-    row.append(textBlock('span', 'cmp-badge ' + VERDICT_CLASS[overall.verdict], overall.verdict), textBlock('b', '', name));
-    row.append(textBlock('span', 'cmp-marks', Object.entries(overall.by_scenario).map(([sc, v]) => sc + ': ' + v).join(' · ')));
+    row.append(textBlock('span', 'cmp-badge ' + VERDICT_CLASS[overall.verdict], verdictWord(overall.verdict)), textBlock('b', '', name));
+    row.append(textBlock('span', 'cmp-marks', 'In a ' + Object.entries(overall.by_scenario).map(([sc, v]) => sc.toLowerCase() + ' market: ' + verdictWord(v).toLowerCase()).join(' · ')));
     verdictList.append(row);
   });
   section.append(verdictList);
@@ -1367,27 +1473,31 @@ function renderComparison(comparison, payload) {
     const scenario = select.value, table = document.createElement('table');
     table.className = 'cmp-table';
     const head = table.createTHead().insertRow();
-    ['#', 'Option', 'Verdict', 'Chance of money lasting till ' + endAge, 'Ahead of current', 'Typical difference'].forEach(label => head.append(textBlock('th', '', label)));
+    ['#', 'Option', 'Verdict', 'Money lasts to ' + endAge, 'How often it is ahead of current', 'Middle difference (after tax)'].forEach(label => head.append(textBlock('th', '', label)));
     const body = table.createTBody(), notes = document.createElement('ul');
     comparison.ranking[scenario].table.forEach((row, index) => {
       const verdict = comparison.verdicts[scenario][row.name];
       const line = body.insertRow();
-      [index + 1, row.name, verdict ? verdict.verdict : 'Current', percent(row.prob_money_lasts), percent(row.prob_ahead_of_ci),
-        verdict ? currency.format(verdict.typical_gain) : '—'].forEach((value, column) => {
+      [index + 1, row.name, verdict ? verdictWord(verdict.verdict) : 'Current', percent(row.prob_money_lasts), verdict ? percent(verdict.prob_ahead) : '—',
+        verdict ? signedMoney(Math.round(verdict.typical_gain)) : '—'].forEach((value, column) => {
         const cell = line.insertCell();
         if (column === 2 && verdict) cell.append(textBlock('span', 'cmp-badge ' + VERDICT_CLASS[verdict.verdict], value));
         else cell.textContent = value;
       });
       if (verdict) notes.append(textBlock('li', '', row.name + ': ' + verdict.reasons.join(' ')));
     });
-    detail.replaceChildren(table, notes, renderDayOneCosts(comparison, payload, scenario));
+    detail.replaceChildren(table, notes, renderScenarioChart(comparison, payload, scenario), renderDayOneCosts(comparison, payload, scenario));
+    Charts.redrawAll();
   };
   select.addEventListener('change', draw);
   draw();
   section.append(picker, detail);
   const first = comparison.monte_carlo[scenarios[0]];
   if (comparison.history && comparison.history.assets) {
-    section.append(renderHistoryBasis(comparison.history, first.draws));
+    const method = document.createElement('details');
+    method.className = 'score-details';
+    method.append(textBlock('summary', '', 'How the simulations work, and the data behind each asset'), renderHistoryBasis(comparison.history, first.draws));
+    section.append(method);
   } else {
     const settings = first.settings;
     section.append(textBlock('p', 'result-note', 'Ranked by how often the money lasts, then by profit. The current portfolio (no change) is in the list. '
@@ -1425,15 +1535,15 @@ function renderHistoryBasis(history, draws) {
 
 // Portfolio score card (POST /api/score_intake): a 0-100 score for the current portfolio and every option,
 // built from a score for each holding. It is added beside the comparison and changes nothing in it.
-const SCORE_PARTS = [['return', 'Return', 25], ['risk', 'Risk', 25], ['cost', 'Cost & tax', 15], ['access', 'Access', 15],
+const SCORE_PARTS = [['return', 'Return', 25], ['risk', 'Risk', 25], ['cost', 'Cost & tax', 15], ['access', 'Access to the money', 15],
   ['transition', 'Leave / enter', 10], ['concentration', 'Concentration', 10]];
 const WHY_LINES = [
-  ['market_difference_before_any_cost', 'The two portfolios\' markets, before any cost'],
-  ['fees_switch_cost_and_tax_paid_along_the_way', 'Fees, switch cost and tax paid along the way'],
-  ['tax_owed_if_cashed_out', 'Tax owed if cashed out'],
-  ['total', 'Difference in after-tax wealth (average)']];
+  ['market_difference_before_any_cost', 'Extra growth from the different holdings, before any cost'],
+  ['fees_switch_cost_and_tax_paid_along_the_way', 'Less: extra fees, switching cost and tax paid over the years'],
+  ['tax_owed_if_cashed_out', 'Less: extra tax due if everything were cashed out at the end'],
+  ['total', 'Equals: difference in after-tax wealth (average)']];
 const WHY_MEMOS = [
-  ['memo_switch_cost_paid_on_day_one', 'Switch cost paid on day one'],
+  ['memo_switch_cost_paid_on_day_one', 'Exit charges and purchase fees on day one (tax on the sale is in the tax line)'],
   ['memo_extra_yearly_fees_paid', 'Extra yearly fees paid'],
   ['memo_extra_tax_paid', 'Extra tax paid']];
 const oneDecimal = value => (value === null || value === undefined ? '—' : value.toFixed(1));
@@ -1444,7 +1554,7 @@ const PART_FACTS = {
   volatility: ['Volatility', a => percent1(a.measures.volatility) + ' a year'],
   drawdown: ['Worst fall', a => percent1(a.measures.worst_drawdown)],
   cost: ['Cost and tax', a => percent2(a.measures.yearly_cost_and_tax_drag) + ' a year'],
-  access: ['Access', a => a.measures.lock_up_years_left > 0 ? Math.round(a.measures.lock_up_years_left) + ' years locked' : 'no lock-up'],
+  access: ['Access to the money', a => a.measures.lock_up_years_left > 0 ? 'locked for ' + Math.round(a.measures.lock_up_years_left) + ' more years' : 'can be taken out any time'],
   transition: ['Cost to leave', a => percent1(a.measures.transition_cost) + ' of its value'],
   concentration: ['Concentration', a => a.measures.diversified_pool ? 'diversified fund' : percent1(a.measures.share_of_portfolio) + ' of the portfolio']
 };
@@ -1455,6 +1565,7 @@ const describeParts = (a, parts) => parts.length
   : '—';
 
 // One drop-down box per holding: its rating, what it did well and badly on, and every measured parameter with its points.
+let scoreTilt = 0;
 function assetDropdown(a) {
   const box = document.createElement('details');
   box.className = 'asset-details';
@@ -1475,13 +1586,14 @@ function assetDropdown(a) {
     return: percent1(m.net_return) + ' a year after costs',
     volatility: percent1(m.volatility) + ' a year', drawdown: percent1(m.worst_drawdown) + ' worst fall',
     cost: percent2(m.yearly_cost_and_tax_drag) + ' a year (' + money(d.yearly_cost) + ' costs + ' + money(d.yearly_tax_drag) + ' tax)',
-    access: m.lock_up_years_left > 0 ? Math.round(m.lock_up_years_left) + ' years locked; charge on selling ' + percent1(m.charge_on_selling) : 'no lock-up',
+    access: m.lock_up_years_left > 0 ? 'locked for ' + Math.round(m.lock_up_years_left) + ' more years; taking it out early costs ' + percent1(m.charge_on_selling) : 'can be taken out any time, no penalty',
     transition: percent1(m.transition_cost) + ' of its value (' + money(d.cost_to_leave_or_enter) + '): ' + m.transition_is,
     concentration: m.diversified_pool ? 'diversified fund, not marked down' : percent1(m.share_of_portfolio) + ' of the portfolio'
   };
-  const maxima = { return: SCORE_PARTS[0][2], volatility: 12.5, drawdown: 12.5, cost: 15, access: 15, transition: 10, concentration: 10 };
+  // return and risk share 50 points, split by the client's risk tolerance (scoreTilt, set by renderScores)
+  const maxima = { return: SCORE_PARTS[0][2] + scoreTilt, volatility: (25 - scoreTilt) / 2, drawdown: (25 - scoreTilt) / 2, cost: 15, access: 15, transition: 10, concentration: 10 };
   box.append(makeTable(['Parameter', 'Measured', 'Points'], ['return', 'volatility', 'drawdown', 'cost', 'access', 'transition', 'concentration'].map(key => ({
-    cells: [PART_FACTS[key][0], detail[key], oneDecimal(a.points[key]) + ' / ' + maxima[key]]
+    cells: [PART_FACTS[key][0], detail[key], oneDecimal(a.points[key]) + ' / ' + (Number.isInteger(maxima[key]) ? maxima[key] : oneDecimal(maxima[key]))]
   }))));
   box.append(textBlock('p', 'result-note', 'Source of its price history: ' + a.source + '.'));
   return box;
@@ -1505,16 +1617,9 @@ function renderScores(scores) {
   }
   const rows = [['Current portfolio (no change)', scores.current, null], ...Object.entries(scores.options).map(([name, o]) => [name, o, o])];
   const byName = Object.fromEntries(rows.map(([name, o]) => [name, o]));
-  const facts = document.createElement('ul');
-  facts.className = 'score-facts';
-  facts.append(textBlock('li', '', 'Current portfolio: the money lasts in ' + percent(scores.current.prob_money_lasts) + ' of simulations and leaves '
-    + money(scores.current.median_after_tax_wealth) + ' after tax at the last age (median).'));
-  Object.entries(scores.options).forEach(([name, o]) => facts.append(textBlock('li', '', name + ': ' + signedMoney(o.why.total)
-    + ' after tax at the last age on average, the money lasts in ' + percent(o.prob_money_lasts) + ' (current ' + percent(scores.current.prob_money_lasts)
-    + '), costs ' + money(o.why.memo_switch_cost_paid_on_day_one) + ' to switch on day one; in a bad run (10th percentile) the difference is '
-    + signedMoney(o.why.bad_run_total_10th_percentile) + '.')));
-  section.append(textBlock('p', 'result-intro', 'What matters first, in dollars and odds. The score below summarises these and the holding ratings.'), facts);
-  section.append(makeTable(['#', 'Portfolio', 'Score', 'Steady range', 'Vs. current', 'Money lasts', 'Average age it runs out', 'Bad run (10th percentile) wealth'],
+  section.append(textBlock('p', 'result-intro', 'One number per portfolio, to rank the options: half from how good each holding is, half from the simulation above. '
+    + 'It is a summary, not the reason to switch; the dollars and the odds are in the sections above.'));
+  section.append(makeTable(['#', 'Portfolio', 'Score', 'Range across test groups', 'Vs. current'],
     scores.ranking.map((name, index) => {
       const o = byName[name], opt = scores.options[name];
       return {
@@ -1522,38 +1627,45 @@ function renderScores(scores) {
         cells: [index + 1, name, oneDecimal(o.score),
           oneDecimal(o.score_range[0]) + ' to ' + oneDecimal(o.score_range[1]),
           opt ? [(opt.points_above_current >= 0 ? '+' : '') + oneDecimal(opt.points_above_current),
-            'better in ' + opt.batches_better_than_current + ' of ' + opt.batches + ' batches'] : '—',
-          percent(o.prob_money_lasts), o.average_failure_age === null ? 'never' : oneDecimal(o.average_failure_age),
-          money(o.p10_after_tax_wealth)]
+            'higher in ' + opt.batches_better_than_current + ' of ' + opt.batches + ' test groups'] : '—']
       };
     })));
+  scoreTilt = scores.settings.TOLERANCE_TILT * (scores.settings.risk_tolerance - 5) / 5;
   rows.forEach(([name, o, option]) => {
     const details = document.createElement('details');
     details.className = 'score-details';
-    details.open = true;
     const d = o.simulation_detail, st = scores.settings;
-    details.append(textBlock('summary', '', name + ': score ' + oneDecimal(o.score) + ' = ' + Math.round(st.ASSET_SHARE * 100) + '% holdings (' + oneDecimal(o.asset_part)
-      + ') + ' + Math.round(st.SIMULATION_SHARE * 100) + '% simulation (' + oneDecimal(o.simulation_part) + ': lasting ' + percent(d.lasting) + ', income margin ' + percent(d.liquidity)
+    details.append(textBlock('summary', '', name + ': how its score of ' + oneDecimal(o.score) + ' is made up = ' + Math.round(st.ASSET_SHARE * 100) + '% holdings (' + oneDecimal(o.asset_part)
+      + ') + ' + Math.round(st.SIMULATION_SHARE * 100) + '% simulation (' + oneDecimal(o.simulation_part) + ': lasting ' + percent(d.lasting) + ', spare income ' + percent(d.liquidity)
       + ', wealth ' + percent(d.wealth) + ')'));
     details.append(holdingDropdowns(o.assets));
     if (option) {
-      details.append(textBlock('h4', 'score-sub', 'Why it differs from the current portfolio, in dollars at the last age'));
+      details.append(textBlock('h4', 'score-sub', 'Where the difference from the current portfolio comes from (dollars at the last age, average)'));
       const list = document.createElement('ul');
       WHY_LINES.forEach(([key, label]) => list.append(textBlock('li', key === 'total' ? 'score-total' : '', label + ': ' + signedMoney(option.why[key]))));
-      list.append(textBlock('li', '', 'In a bad run (10th percentile) the difference is ' + signedMoney(option.why.bad_run_total_10th_percentile)));
-      WHY_MEMOS.forEach(([key, label]) => list.append(textBlock('li', 'score-memo', label + ': ' + money(option.why[key]) + ' (inside the lines above)')));
+      list.append(textBlock('li', '', 'In poor markets (the worst 1 in 10) the difference is ' + signedMoney(option.why.bad_run_total_10th_percentile)));
+      WHY_MEMOS.forEach(([key, label]) => list.append(textBlock('li', 'score-memo', label + ': ' + money(option.why[key]) + ' (already counted above)')));
       details.append(list);
     }
     section.append(details);
   });
   const st = scores.settings, tol = st.risk_tolerance, tilt = st.TOLERANCE_TILT * (tol - 5) / 5;
-  section.append(textBlock('p', 'result-note', 'Open any holding to see how it was rated. Each holding is rated Strong (70 or more), Fair or Weak (under 50). "Did well on" lists the parts that earned at least 75% of their points, "did badly on" those that earned 35% or less, with the measured value behind each. Each holding is scored on its own amount, share of the portfolio, account, cost basis and fees: return ' + Math.round(25 + tilt) + ', risk ' + Math.round(25 - tilt)
-    + ' (set by the client\'s risk tolerance of ' + tol + '/10), cost and tax 15, access 15, cost to leave 10, concentration 10. Costs are charged once, in the cost part; a new purchase\'s front load is paid in the simulation, not charged again. The portfolio score is '
-    + Math.round(st.ASSET_SHARE * 100) + '% the value-weighted holding scores and ' + Math.round(st.SIMULATION_SHARE * 100) + '% the simulation over ' + scores.draws + ' runs: '
-    + Math.round(st.LASTING_SHARE * 100) + '% how long the money lasts, ' + Math.round(st.LIQUIDITY_SHARE * 100) + '% the income margin at retirement, ' + Math.round(st.WEALTH_SHARE * 100)
-    + '% the median after-tax wealth at the last age (' + st.WEALTH_SCALE_YEARS + ' years of spending earns 63% of those points, 50 years 86%, more always counts). There is no cap: a plan whose money runs out loses those simulation points directly. The steady range is the lowest and highest score across '
-    + 'batches of those simulations. Holdings marked assumed have no saved prices, so their risk is their asset class average. '
-    + 'Weights and scales are choices (scoring/config.py), not facts.'));
+  section.append(textBlock('p', 'result-note', 'Open a holding to see how it was rated: Strong (70 or more), Fair, or Weak (under 50). Each holding gets points out of 100 in six parts:'));
+  const partList = document.createElement('ul');
+  partList.className = 'score-facts';
+  [['Return (' + Math.round(25 + tilt) + ' points)', 'how much it has grown per year, after its costs.'],
+    ['Risk (' + Math.round(25 - tilt) + ' points)', 'how much its value swings from year to year, and its worst fall. The split between return and risk follows the client\'s risk tolerance (' + tol + '/10).'],
+    ['Cost and tax (15)', 'what it costs to hold each year: fees plus tax on the income it pays.'],
+    ['Access to the money (15)', 'whether the money can be taken out when needed. Full points if it can be sold any time; fewer points for every year it is still locked (an annuity in its surrender period, a CD before maturity).'],
+    ['Cost to leave (10)', 'what would be lost by selling it today: surrender charges plus tax on the gain.'],
+    ['Concentration (10)', 'whether too much of the portfolio sits in one single stock or coin. Funds and indexes are not marked down.']
+  ].forEach(([name, what]) => partList.append(textBlock('li', '', name + ': ' + what)));
+  section.append(partList);
+  section.append(textBlock('p', 'result-note', 'The portfolio score is half holdings and half simulation. Holdings: the average of the holding scores, weighted by dollar value. Simulation ('
+    + scores.draws + ' simulated markets): ' + Math.round(st.LASTING_SHARE * 100) + '% for how long the money lasts, ' + Math.round(st.LIQUIDITY_SHARE * 100)
+    + '% for spare income at retirement, ' + Math.round(st.WEALTH_SHARE * 100) + '% for after-tax wealth at the last age. A plan whose money runs out loses those points. '
+    + 'The steady range is the lowest and highest score when the simulations are split into groups. Holdings marked "assumed" have no saved prices, so their risk is the average for their type. '
+    + 'The point weights are our choices, not facts.'));
   return section;
 }
 
@@ -1561,22 +1673,21 @@ function renderScores(scores) {
 // withdrawal rate that means, the extra capital that would do instead, and why it runs out.
 // how the yearly spending was set (server/compare_intake.py: entered, else 80% of salary, else the withdrawal rate)
 const SPENDING_RULE = {
-  entered: 'Spending is the retirement income need entered, raised by inflation each year.',
-  salary: 'No income need was entered, so spending is 80% of the current earned income (the usual replacement rate), raised by inflation each year.',
-  rate: 'No income need or salary was entered, so spending is the planned withdrawal rate times the starting balance (the portfolio at the start of retirement on the Base path), raised by inflation each year.'
+  entered: 'Spending is the dollar amount entered, raised with inflation each year.',
+  salary: 'No spending was entered, so 80% of current earned income is used (a common rule of thumb), raised with inflation each year.',
+  rate: 'Spending was entered as a percentage: that rate times the portfolio’s value at the start of retirement (at average returns), then raised with inflation each year.'
 };
 // Money comes out in this order (projections/new/assets.py withdrawal_order): taxable accounts, then tax-deferred
 // (traditional IRAs and non-qualified annuities), then Roth; inside each: cash, the overweight side of the stock/bond
 // mix against the age target, the underweight side, annuities last. RMDs are taken first wherever they apply.
-const WITHDRAWAL_ORDER_NOTE = 'Withdrawals come from taxable accounts first, then tax-deferred (traditional IRAs and non-qualified annuities), then Roth; '
-  + 'within each, cash first, then whichever side of the stock/bond mix is overweight for the client\'s age (more than 15 points over the 110-minus-age target; otherwise bonds before stocks), then the other side, annuities last. '
-  + 'Required minimum distributions are taken first wherever they apply. The tax-aware order instead takes from the traditional IRA first, up to the top of the chosen federal bracket and no more than the year\'s need, so the low brackets are not wasted before RMDs begin.';
+const WITHDRAWAL_ORDER_NOTE = 'Order money is taken in: taxable accounts first, then traditional IRAs and annuities, then Roth. Inside each account: cash first, then whichever of stocks or bonds is above its target for the client\'s age, annuities last. '
+  + 'Required minimum distributions always come first. The "IRA first" what-if instead fills the chosen tax bracket from the IRA each year, so low brackets are not wasted before those required withdrawals begin.';
 
 function renderWithdrawal(out) {
   const section = document.createElement('section');
   if (!out || out.status === 'none') return section;   // nothing to project (the client is already at the last age)
   section.className = 'compare-card withdrawal-card';
-  section.append(textBlock('h3', 'compare-title', 'Will the money last? The spending it can sustain'));
+  section.append(textBlock('h3', 'compare-title', 'Will the money last, and how much can safely be spent?'));
   if (out.error) {
     section.append(textBlock('p', 'result-note', 'The spending check could not run: ' + out.error));
     return section;
@@ -1585,19 +1696,25 @@ function renderWithdrawal(out) {
   if (out.suggestion) section.append(textBlock('p', 'withdrawal-suggestion', out.suggestion));
   section.append(textBlock('p', 'result-note', SPENDING_RULE[out.spending_rule] || SPENDING_RULE.entered));
   if (out.strategy_notes && out.strategy_notes.length) {
-    section.append(textBlock('h4', 'strategy-title', 'Other ways to draw the money, for the current portfolio'));
+    section.append(textBlock('h4', 'strategy-title', 'What if the money were taken out differently? (current portfolio)'));
     const list = document.createElement('ul');
     list.className = 'score-facts strategy-notes';
     out.strategy_notes.forEach(text => list.append(textBlock('li', '', text)));
     section.append(list);
   }
-  section.append(makeTable(['Portfolio', 'Money lasts to ' + out.last_age, 'Runs out at (Base path)', 'Spending now (today\'s $)', 'Withdrawal rate at ' + out.retirement_age,
-    'Spending that lasts in ' + Math.round(out.target * 100) + '%', 'Change', 'Sustainable withdrawal rate', 'Or: extra capital needed now'],
+  // the planned spending is the same in every row, so it is said once here instead of in a column
+  const safeOdds = Math.round(out.target * 10) + ' of 10';
+  const planned = out.portfolios[0] && out.portfolios[0].need_today;
+  section.append(textBlock('p', 'result-note', (planned != null ? 'Planned spending: ' + money(planned) + ' a year in today’s dollars, the same for every row. ' : '')
+    + '“Safe spending” is the most that can be spent each year with the money still reaching age ' + out.last_age + ' in ' + safeOdds
+    + ' simulated markets. Rows that start “Current portfolio: what if” are the current holdings with one change to how the money is taken out.'));
+  section.append(makeTable(['Portfolio', 'Chance the money lasts to ' + out.last_age, 'Runs out at (average returns)', 'Share of the portfolio taken at ' + out.retirement_age,
+    'Safe spending / year (lasts in ' + safeOdds + ')', 'Change from the plan', 'Safe share to take', 'Or keep the plan and add this much now'],
     out.portfolios.map(r => ({
       picked: r.name === out.best,
       cells: [r.name, [percent(r.prob_money_lasts), r.average_failure_age === null ? null : 'runs out at ' + oneDecimal(r.average_failure_age) + ' on average'],
         r.base_runs_out_at === null ? 'lasts' : r.base_runs_out_at + ' (' + r.base_years_short + ' years short)',
-        money(r.need_today), pct1(r.withdrawal_rate_now), money(r.sustainable_need_today),
+        pct1(r.withdrawal_rate_now), money(r.sustainable_need_today),
         [signedMoney(r.spending_change), r.spending_change_share === null ? null : (r.spending_change_share >= 0 ? '+' : '') + Math.round(r.spending_change_share * 100) + '%'],
         pct1(r.sustainable_withdrawal_rate),
         r.extra_capital_needed === null ? 'more than 3x the portfolio' : r.extra_capital_needed > 0 ? money(r.extra_capital_needed) : 'none needed']
@@ -1613,7 +1730,7 @@ function renderWithdrawal(out) {
     details.append(list);
     section.append(details);
   });
-  section.append(textBlock('p', 'result-note', out.note + ' A withdrawal rate is only sustainable for a given mix, horizon and guaranteed income, so the rate differs by portfolio and by client; the 4% rule of thumb is a 30-year, 50/50 US average and is not applied here. ' + WITHDRAWAL_ORDER_NOTE));
+  section.append(textBlock('p', 'result-note', out.note + ' The safe share is worked out for this client and this portfolio; the well-known 4% rule is a general average and is not used. ' + WITHDRAWAL_ORDER_NOTE));
   return section;
 }
 
@@ -1711,8 +1828,9 @@ function renderPlainSummary(rec) {
     if (lasts.note) card.append(textBlock('p', 'result-note', lasts.note));
   }
   if (plain.alternatives.length) card.append(textBlock('h3', 'plain-sub', 'Other options'), list(plain.alternatives));
-  card.append(textBlock('p', 'result-note', 'All amounts are after fees, switching costs and taxes, averaged over many market '
-    + 'simulations that include random crash years, and shown in today’s money. Not a guarantee. Full details are below.'));
+  card.append(textBlock('p', 'result-note', 'How this was tested: ' + (plain.draws ? plain.draws + ' simulated markets' : 'many simulated markets')
+    + ', each a different run of real market history with random crash years. Amounts are averages across them, after fees, '
+    + 'switching costs and taxes, in today’s money. Evidence, not a guarantee. Full details are below.'));
   return card;
 }
 
@@ -1749,7 +1867,7 @@ const cagr = value => (value === null || value === undefined ? '—' : (value * 
 
 function recommendedBacktest(backtest) {
   const box = document.createElement('div');
-  box.append(textBlock('h4', 'score-sub', 'History check of the recommended portfolio (same backtest as the advisor\'s options)'));
+  box.append(textBlock('h4', 'score-sub', 'How the recommended portfolio did on real history'));
   if (!backtest) return box;
   if (backtest.unavailable || backtest.status !== 'ok') {
     const why = backtest.unavailable || (backtest.holdings || []).map(h => h.message).filter(Boolean).join(' ') || 'history is missing for a holding';
@@ -1759,7 +1877,7 @@ function recommendedBacktest(backtest) {
   const rows = backtest.decisions.filter(d => d.transition_action !== 'RET_AS_IS');
   if (!rows.length) { box.append(textBlock('p', 'result-note', 'No holding changes, so there is nothing to replay.')); return box; }
   box.append(makeTable(['Holding changed', 'Approved on history', 'Why', 'Up-front cost', 'Pays back after', 'Current vs recommended (yearly return, whole replay)', 'Replay'],
-    rows.map(d => ({ cells: [d.sleeve_id, d.approve_sleeve ? 'Yes' : 'No', d.reason.replace(/_/g, ' '), money(d.upfront_friction), yearsLabel(d.breakeven_years),
+    rows.map(d => ({ cells: [d.sleeve_id, d.approve_sleeve ? 'Yes' : 'No', reasonText(d.reason), money(d.upfront_friction), yearsLabel(d.breakeven_years),
       cagr(d.ci_observed_net_cagr) + ' vs ' + cagr(d.pi_observed_net_cagr), d.start_date + ' to ' + d.end_date] }))));
   const d = rows[0];
   box.append(makeTable(['Window', 'Current', 'Recommended'], [['1 year', 'cagr_1y'], ['3 years', 'cagr_3y'], ['5 years', 'cagr_5y'], ['10 years', 'cagr_10y']]
@@ -1791,7 +1909,7 @@ function addSuggestedProposal(option, button) {
 function renderSuggestions(sug) {
   const box = document.createElement('div');
   box.className = 'suggestions';
-  box.append(textBlock('h4', 'score-sub', 'Suggested proposals, one per goal'));
+  box.append(textBlock('h4', 'score-sub', 'Best portfolio for each goal'));
   if (!sug) return box;
   if (sug.error) {
     box.append(textBlock('p', 'result-note', 'The suggested proposals could not be worked out: ' + sug.error));
@@ -1801,9 +1919,11 @@ function renderSuggestions(sug) {
     box.append(textBlock('p', 'result-note', sug.note || 'Nothing to suggest for this portfolio.'));
     return box;
   }
-  const goals = document.createElement('ul');
-  sug.goals.forEach(goal => goals.append(textBlock('li', '', goal.title + ' (' + goal.means + '). ' + goal.result)));
-  box.append(goals);
+  // one line per goal: which portfolio is best at it, and how "best" is judged
+  const winnerOf = goal => (sug.table.find(row => row.kind !== 'current' && row.goals.includes(goal)) || {}).name;
+  box.append(makeTable(['Goal', 'Best portfolio for it', 'How it is judged'], sug.goals.map(goal => ({
+    cells: [goal.title, winnerOf(goal.goal) || 'Current portfolio (nothing tried is better)', goal.means.charAt(0).toUpperCase() + goal.means.slice(1)]
+  }))));
   const titles = Object.fromEntries(sug.goals.map(goal => [goal.goal, goal.title]));
   box.append(makeTable(['Portfolio', 'Best for', 'Money lasts', 'After-tax wealth vs current', 'Tax vs current',
     'Fees and switch costs vs current', 'Overall rating (0\u2013100)'], sug.table.map(row => {
@@ -1879,9 +1999,9 @@ function renderRecommendation(rec) {
   if (rec.candidates.length) {
     const tried = document.createElement('details');
     tried.className = 'score-details';
-    tried.append(textBlock('summary', '', 'Everything tried, best first (' + rec.candidates.length + ' portfolios)'));
+    tried.append(textBlock('summary', '', 'Everything tried, best first (' + rec.candidates.length + (rec.candidates.length === 1 ? ' portfolio)' : ' portfolios)')));
     section.append(tried);
-    tried.append(makeTable(['Portfolio', 'From', 'After tax at the last age vs. current (average)', 'Bad run (10th percentile)', 'Score', 'Vs. current', 'Money lasts', 'Passes the lasting check'],
+    tried.append(makeTable(['Portfolio', 'From', 'After tax at the last age vs. current (average)', 'Bad run (worst 1 in 10)', 'Score', 'Vs. current', 'Money lasts', 'Lasts as often as today?'],
       rec.candidates.map(c => ({
         picked: switching && c.name === rec.winner,
         cells: [[c.name, c.moves.join(' · ') || null], c.source === 'advisor' ? 'advisor' : 'generated',
@@ -1919,7 +2039,7 @@ const signedMoney = value => (value > 0 ? '+' : '') + money(value);
 
 function switchSummaryTable(section, unit) {
   const s = section.summary;
-  return makeTable(['Portfolio', 'Value', 'After tax (if cashed out)', 'CAGR', 'Max drawdown', 'Worst ' + unit],
+  return makeTable(['Portfolio', 'Value', 'After tax (if cashed out)', 'Yearly return', 'Worst fall', 'Worst ' + unit],
     SWITCH_SIDES.map(([, key]) => ({
       picked: key === 'PI' ? s.PI.after_tax > s.CI.after_tax : s.CI.after_tax >= s.PI.after_tax,
       cells: [STRATEGY[key].name, money(s[key].value), money(s[key].after_tax), pct(s[key].cagr), pct(s[key].max_drawdown), pct(s[key].worst_period)]
@@ -2038,7 +2158,7 @@ function renderSwitchBacktest(panel, result, state) {
       + ' year ends, and ends ' + signedMoney(y.PI.after_tax - y.CI.after_tax) + ' versus keeping the current portfolio.'));
 
     block.append(textBlock('h4', 'chart-title', 'If the switch were made at a later year end (after-tax value on ' + result.end + ')'));
-    block.append(makeTable(['Switch on', 'Current (CI)', 'Proposal (PI)', 'PI − CI'], option.later_switch.map(row => ({
+    block.append(makeTable(['Switch on', 'Current (CI)', 'Proposal (PI)', 'Proposal minus current'], option.later_switch.map(row => ({
       picked: row.pi_after_tax > row.ci_after_tax,
       cells: [row.switch_on, money(row.ci_after_tax), money(row.pi_after_tax), signedMoney(row.pi_after_tax - row.ci_after_tax)]
     }))));
@@ -2081,7 +2201,11 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
   if (incomplete) summary.append(renderIncomplete(analysis));
   else {
     summary.append(renderStrategies(payload, analysis));
-    analysis.notes.forEach(text => summary.append(textBlock('p', 'result-note', text)));
+    const rules = document.createElement('details');
+    rules.className = 'score-details';
+    rules.append(textBlock('summary', '', 'How the backtest was run (tax rates, approval rule, data limits)'));
+    analysis.notes.forEach(text => rules.append(textBlock('p', 'result-note', text)));
+    if (analysis.notes.length) summary.append(rules);
   }
   const backtest = document.createElement('div');
   if (!incomplete) renderBacktestPanel(backtest, analysis, state);
@@ -2101,19 +2225,20 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
   const forward = document.createElement('section');
   forward.className = 'results-part';
   forward.append(textBlock('h2', 'result-heading', 'Looking forward: what could happen'),
-    textBlock('p', 'result-intro', 'A projection from today to age 90, after fees, costs and taxes. Bear, Base and Bull are steady-rate paths; the simulations draw '
-      + 'real calendar years from history, so each asset keeps its own ups and downs. Base is the long-run historical average. Evidence, not a guarantee.'),
+    textBlock('p', 'result-intro', 'What is likely from today to age 90, after fees, switching costs and taxes. Each portfolio is tested in three market cases: '
+      + 'Bear (slow growth), Base (the long-run average) and Bull (fast growth). In order: is the client better off and what does it cost, how much can be spent, '
+      + 'other options tried, then the score. Evidence, not a guarantee.'),
     slot(comparison, value => renderComparison(value, payload), 'Running the after-tax comparison…'),
     slot(withdrawal, renderWithdrawal, 'Working out the spending the money can sustain…'),
     slot(roth, renderRoth, 'Comparing Roth conversion plans…'),
-    projection,
+    slot(recommendation, renderRecommendation, 'Looking for a better portfolio…'),
     slot(scores, renderScores, 'Scoring the portfolios…'),
-    slot(recommendation, renderRecommendation, 'Looking for a better portfolio…'));
+    projection);
   const back = document.createElement('section');
   back.className = 'results-part';
   back.append(textBlock('h2', 'result-heading', 'Looking back: what did happen'),
-    textBlock('p', 'result-intro', 'The same switch replayed on real market history (the backtest): what the current and proposed portfolios actually did over the '
-      + 'last 1, 3, 5 and 10 years, with the day-one cost charged at the start. One real sequence of events, so it is a check on the projection, not a forecast.'),
+    textBlock('p', 'result-intro', 'What actually happened: both portfolios replayed over the last 1, 3, 5 and 10 years of real market history (a backtest), '
+      + 'with the cost of switching taken out on the first day. It is one real run of events, so it checks the outlook above; it does not forecast.'),
     summary, backtest, switchPanel);
   // the plain answer first (renderPlainSummary falls back to the lead verdict when there is none); every table,
   // chart and method note behind it, looking forward and looking back, is one click away
@@ -2364,6 +2489,7 @@ function groupTerms(fields) {
 }
 addFields(document.querySelector('#identity'), clientFields);
 addFields(document.querySelector('#income'), incomeFields);
+
 const currentAdvisory = createAdvisory(false);
 document.getElementById('currentAdvisory').append(currentAdvisory);
 
@@ -2390,6 +2516,50 @@ const CLIENT_DEFAULTS = {
   min_liquidity_buffer: get => (get('annual_income_need') ? String(Math.round(Number(get('annual_income_need')) / 2)) : '')  // 6 months
 };
 const clientField = name => document.querySelector('#identity [name="' + name + '"], #income [name="' + name + '"]');
+
+// Retirement spending is one box with a unit: dollars a year, or a % of the balance at retirement. Both inputs stay
+// in the form (drafts, imports and defaults know them by name); only the chosen one is shown and used. The choice
+// travels as client.spending_input ("dollars" or "rate") in a hidden input, so it is saved and sent with the rest.
+const spendingUnit = document.createElement('select');
+const spendingChoice = document.createElement('input');
+function applySpendingUnit() {
+  const need = clientField('annual_income_need'), rate = clientField('withdrawal_rate_rule');
+  const byRate = spendingChoice.value === 'rate';
+  spendingUnit.value = byRate ? 'rate' : 'dollars';
+  need.closest('label').hidden = byRate;
+  rate.closest('label').hidden = !byRate;
+  if (byRate) {            // the dollar figure is not used: keep it blank, and stop the 80%-of-salary default refilling it
+    need.value = '';
+    need.dataset.edited = '1';
+    delete need.dataset.defaulted;
+  } else if (need.value.trim() === '') delete need.dataset.edited;   // back to dollars: the salary default may fill it
+}
+(function buildSpendingBox() {
+  const needLabel = clientField('annual_income_need').closest('label'), rateLabel = clientField('withdrawal_rate_rule').closest('label');
+  const box = document.createElement('div');
+  box.className = 'spend-box';
+  const head = document.createElement('label');
+  head.className = 'field';
+  head.append('Retirement spending / year, entered as');
+  spendingUnit.id = 'spendingUnit';
+  [['dollars', 'Dollars a year (today’s money)'], ['rate', '% of the balance at retirement']]
+    .forEach(([value, text]) => spendingUnit.add(new Option(text, value)));
+  head.append(spendingUnit);
+  spendingChoice.type = 'hidden';
+  spendingChoice.name = 'spending_input';
+  spendingChoice.value = spendingChoice.defaultValue = 'dollars';
+  needLabel.firstChild.textContent = 'Amount ($ a year)';
+  rateLabel.firstChild.textContent = 'Rate (% of the balance at retirement, taken each year and raised with inflation)';
+  needLabel.before(box);
+  box.append(head, needLabel, rateLabel, spendingChoice);
+  spendingUnit.addEventListener('change', () => {
+    spendingChoice.value = spendingUnit.value;
+    applySpendingUnit();
+    fillDefaults();
+    changed();
+  });
+  applySpendingUnit();
+})();
 
 function forgetEdits() {
   Object.keys(CLIENT_DEFAULTS).forEach(name => { delete clientField(name).dataset.edited; delete clientField(name).dataset.defaulted; });
@@ -2973,10 +3143,34 @@ function applyAgeRules() {
     const floor = retireAt !== null ? retireAt : age;
     if (!ages) evaluation.setCustomValidity('Enter whole ages separated by commas, e.g. 60, 70, 80, 90.');
     else if (ages.some(a => a > 120)) evaluation.setCustomValidity('Evaluation ages must be 120 or less.');
-    else if (floor !== null && ages.some(a => a < floor)) {
-      evaluation.setCustomValidity('Evaluation ages must be ' + (retireAt !== null ? 'at or after the retirement age.' : 'above the current age.'));
-    }
+    // ages below the retirement age are not an error: trimEvalAges drops them when the field is left or the form is run
   }
+}
+
+// Evaluation ages below the retirement age (the current age when no retirement age is entered) are dropped, not
+// rejected: a client file often carries 60, 70, 80, 90 with retirement at 65. Returns the ages it dropped. It runs
+// when a field is left, on import and before a run, never while typing (a half-typed "7" would vanish).
+function trimEvalAges() {
+  const field = name => form.elements[name];
+  const evaluation = field('eval_ages');
+  const ages = evaluation.value.trim() === '' ? null : parseAges(evaluation.value);
+  if (!ages) return [];
+  const retireAt = field('retirement_age').value === '' ? null : Number(field('retirement_age').value);
+  const age = field('current_age').value === '' ? null : Number(field('current_age').value);
+  const floor = retireAt !== null ? retireAt : age;
+  if (floor === null || !Number.isFinite(floor)) return [];
+  const dropped = ages.filter(a => a < floor);
+  if (!dropped.length) return [];
+  const kept = ages.filter(a => a >= floor);
+  // nothing left: fall back to the usual checkpoints from that age on
+  evaluation.value = (kept.length ? kept : [...new Set([floor, 70, 80, 90].filter(a => a >= floor))].sort((a, b) => a - b)).join(', ');
+  return dropped;
+}
+function droppedAgesNote(dropped) {
+  if (!dropped.length) return '';
+  const retireAt = form.elements.retirement_age.value;
+  return 'Evaluation age' + (dropped.length > 1 ? 's ' : ' ') + dropped.join(', ') + (dropped.length > 1 ? ' were' : ' was') + ' dropped: below the '
+    + (retireAt !== '' ? 'retirement age of ' + retireAt : 'current age') + '.';
 }
 
 function readValue(input) {
@@ -2994,6 +3188,7 @@ function collectInputs() {
   document.querySelectorAll('#identity input, #identity select, #income input').forEach(input => {
     client[input.name] = readValue(input);
   });
+  if (client.spending_input === 'rate') client.annual_income_need = null;   // spending comes from the rate
   client.client_notes = form.elements.client_notes.value.trim() || null;
   const currentHoldings = Array.from(holdings.children, section => {
     const holding = {};
@@ -3097,6 +3292,8 @@ function validate() {
       identifiers.add(identifier);
     }
   });
+  const droppedAges = droppedAgesNote(trimEvalAges());
+  if (droppedAges) setText('status', droppedAges);
   applyAgeRules();
   const invalid = form.querySelector(':invalid');
   const owner = invalid ? invalid.closest('.pi-option') : null;
@@ -3198,6 +3395,7 @@ document.getElementById('emptySlot').append(buildAddSelect('Add the first curren
 document.getElementById('addPiSlot').append(buildAddSelect('Add a new purchase by type', type => addProposed(activeRows(), { asset_class: type }, { focus: true })));
 
 function personaValid() {
+  trimEvalAges();
   applyAgeRules();
   const fields = Array.from(document.querySelectorAll('#identity input, #identity select, #income input'));
   const invalid = fields.find(field => !field.checkValidity());
@@ -3280,6 +3478,8 @@ function applyDraft(draft) {
     const field = document.querySelector('#identity [name="' + name + '"], #income [name="' + name + '"]');
     if (field) field.value = value;
   });
+  if (spendingChoice.value !== 'rate') spendingChoice.value = 'dollars';   // an older session has no choice saved
+  applySpendingUnit();                 // before the defaults, so a % entry does not get a dollar default
   fillDefaults(draft.defaults || []);  // blanks (an imported file, an older session) get the defaults
   form.elements.client_notes.value = draft.notes || '';
   currentAdvisory.querySelector('[name="billing_frequency"]').value = 'quarterly';   // form.reset() left it on the first choice
@@ -3419,3 +3619,13 @@ try {
 } catch (error) {
   /* no saved session available */
 }
+
+// leaving an age field tidies the evaluation ages (see trimEvalAges); typing never does
+form.addEventListener('change', event => {
+  if (!['current_age', 'retirement_age', 'eval_ages'].includes(event.target.name)) return;
+  const dropped = droppedAgesNote(trimEvalAges());
+  if (!dropped) return;
+  setText('status', dropped);
+  applyAgeRules();
+  saveDraft();
+});

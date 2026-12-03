@@ -348,6 +348,9 @@ h2 { font-family: var(--sans); font-size: var(--fs-h2); font-weight: 500; line-h
 
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; align-items: start; }
 .fields > .field { justify-content: flex-start; }
+/* retirement spending: the unit choice with its one amount box beside it */
+.spend-box { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; align-items: start; }
+@media (max-width: 720px) { .spend-box { grid-template-columns: 1fr; } }
 .field, .notes { position: relative; display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
 /* a client field still holding its suggested default: a small tag after the label, and a softer value */
 .default-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; border-radius: 2px; font-size: 11px; font-weight: 700; line-height: 1.5; letter-spacing: .02em; color: var(--warn); background: var(--warn-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 30%, transparent); vertical-align: 1px; }
@@ -596,6 +599,9 @@ body:has(#run:disabled):has(#resultsSection[hidden]) .run-skeleton { display: bl
 .sc-k { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
 .sc-tile:last-child .sc-k, .sc-tile:last-child .sc-was { color: var(--ink-2); }
 .sc-v { display: block; margin-top: 6px; font-family: var(--serif); font-size: clamp(30px, 2.8vw, 42px); font-weight: 700; line-height: 1; color: var(--ink); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-why { margin-top: 16px; max-width: 96ch; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.sc-why-k { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+.sc-why p { margin: 0 0 6px; }
 .sc-was { display: block; margin-top: 10px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 #resultsBody { margin-top: 30px; }

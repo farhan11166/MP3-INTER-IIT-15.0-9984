@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "V407",
+    "persona_name": "Switch recommended: small-cap index sold into the S&P 500",
+    "current_age": 50,
+    "retirement_age": 65,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 6,
+    "state_code": "TX",
+    "filing_status": "MFJ",
+    "current_earned_income": 130000,
+    "other_retire_income": 0,
+    "annual_income_need": 70000,
+    "min_liquidity_buffer": 50000,
+    "withdrawal_rate_rule": 0.04,
+    "inflation_assumption": 0.025,
+    "client_notes": "Check: a case where the proposal wins. A $200,000 Russell 2000 holding with a $170,000 basis is sold into the S&P 500: the $30,000 gain is taxed at 15%, and the S&P 500 fell less and returned more over the backtest.",
+    "social_security_income": 0,
+    "social_security_start_age": 67
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "SP500_INDEX",
+      "ticker": "SP500",
+      "current_market_value": 300000,
+      "cost_basis": 300000
+    },
+    {
+      "holding_id": "h2",
+      "asset_class": "RUSSELL2000_INDEX",
+      "current_market_value": 200000,
+      "cost_basis": 170000
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Sell the Russell 2000 into the S&P 500",
+      "holdings": [
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h1",
+          "proposed_value": 300000
+        },
+        {
+          "asset_class": "SP500_INDEX",
+          "ticker": "SP500",
+          "replaces": "h2",
+          "proposed_value": 200000
+        }
+      ]
+    }
+  ],
+  "options": {
+    "start": "2015-12-31",
+    "end": "2025-12-31"
+  }
+}
