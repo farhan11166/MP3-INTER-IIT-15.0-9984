@@ -51,6 +51,7 @@ def _chart_series(row: dict) -> dict:
     """Shrink one proposal's daily value series to month-ends for the browser."""
     return {"persona_id": row["persona_id"], "option_id": row["option_id"], "option_name": row["option_name"],
             "starting_liquidity": row["starting_liquidity"],
+            **({"commodity_day1_charges": row["commodity_day1_charges"]} if "commodity_day1_charges" in row else {}),
             **({"rolling": row["rolling"]} if "rolling" in row else {}),
             **_chart_window(row),
             "windows": {key: window if "unavailable" in window else _chart_window(window)
@@ -264,7 +265,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
         notes.append("One or more fund months are estimates. The fund transition requires review.")
     if any(row["asset_class"] == "COMMODITY" for row in asset_backtests):
         notes.append("Commodity holdings use World Bank monthly average price changes. They represent benchmark exposure "
-                     "and exclude product costs, futures rolls and collateral yield. Commodity trades require review.")
+                     "and exclude embedded product costs, futures rolls and collateral yield. Commodity sale tax is "
+                     "estimated per taxable sale using the selected treatment and the shared federal and state tax tables. "
+                     "Annual taxes and household-wide netting of commodity sales are outside this estimate.")
     if any(row["asset_class"] == "CRYPTO" for row in asset_backtests):
         notes.append("Crypto holdings replay each coin's own month-end closes (investing.com, saved in data/crypto). A coin "
                      "pays no income, so its price change is its whole return. Exchange and custody fees are not included.")
@@ -272,7 +275,8 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     if unpriced:
         notes.append("Proposals marked Costs need review include the costs we could calculate. Their balances and break-even depend on the missing costs.")
         notes.extend(unpriced)
-    if not unpriced and any(row["strategy_type"] != "CI" for row in results) and all(
+    if (not unpriced and not any(row["asset_class"] == "COMMODITY" for row in asset_backtests)
+            and any(row["strategy_type"] != "CI" for row in results)) and all(
             row["total_day1_friction"] == 0 for row in results):
         notes.append("All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
                      "were supplied. Real costs will be higher, so do not read this as a cost-free transition.")

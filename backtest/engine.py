@@ -8,10 +8,10 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from math import expm1, isfinite, log1p, sqrt
 from statistics import mean, stdev
-from typing import Sequence
+from typing import Callable, Sequence
 
 from core.inflation import CPI_FILE, load_monthly_cpi
-from core.transition import Position, evaluate
+from core.transition import Position, evaluate, realised_gain
 
 from .contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, month_end
 from .registry import DATA_DIR, Registry
@@ -62,6 +62,8 @@ class Holding:
     cap: float | None = None  # indexed annuity: highest credited rate per contract year
     floor: float | None = None  # indexed annuity: lowest credited rate per contract year
     participation: float | None = None  # indexed annuity: share of the index return credited
+    commodity_tax_treatment: str | None = None
+    commodity_product: str | None = None
 
     @property
     def asset(self) -> AssetRequest:
@@ -450,6 +452,7 @@ class StockTaxRates:
     long_term: float | None = None
     effective_niit: float | None = None
     ordinary_gain: float | None = None  # rate on a gain taxed as ordinary income, i.e. an annuity's (None: the gain rate)
+    commodity_sale_tax: Callable[[float, str, str | None], float] | None = None
 
     def __post_init__(self) -> None:
         if any(rate is not None and not 0 <= rate <= 1
@@ -461,6 +464,30 @@ class StockTaxRates:
 # CSV LISTED_EQUITY: both take this path, and so does a listed REIT.
 # Crypto is property for US tax: a sale is a capital gain, short or long term by holding period, like a stock's.
 STOCK_CLASSES = ("LISTED_EQUITY", "INDIVIDUAL_STOCK", "REIT", "CRYPTO")  # a listed REIT's shares are taxed like a stock's
+
+
+def _commodity_tax(holding: Holding, sale: Position, decision_date: date,
+                   calculate: Callable[[float, str, str | None], float] | None) -> float:
+    if sale.cost_basis is None:
+        raise ValueError("Enter the adjusted cost basis for the commodity sale.")
+    gain = realised_gain(sale)
+    if gain == 0:
+        return 0.0
+    treatment = holding.commodity_tax_treatment
+    if not treatment:
+        raise ValueError("Select the actual product's tax treatment.")
+    term = holding.gain_term
+    if treatment != "section_1256":
+        if holding.purchase_date:
+            purchase = date.fromisoformat(holding.purchase_date)
+            if purchase > decision_date:
+                raise ValueError("The purchase date is after the date of the switch.")
+            term = "long" if purchase < years_ago(decision_date, 1) else "short"
+        if term not in {"short", "long"}:
+            raise ValueError("Enter a purchase date or short/long holding term.")
+    if calculate is None:
+        raise ValueError("Client tax details are unavailable for this run.")
+    return calculate(gain, treatment, term)
 
 
 def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
@@ -478,8 +505,8 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
         history = (histories or {}).get(holding.asset)
         return (history.mapping or {}).get("class_id", holding.ticker) if history else holding.ticker
     same_investment = (
-        (old.asset_class, identifier(old), old.wrapper, old.fixed_rate)
-        == (new.asset_class, identifier(new), new.wrapper, new.fixed_rate)
+        (old.asset_class, identifier(old), old.wrapper, old.fixed_rate, old.commodity_product)
+        == (new.asset_class, identifier(new), new.wrapper, new.fixed_rate, new.commodity_product)
     )
     full_trade = not same_investment or sleeve.action in {
         "LIQUIDATE_AND_REBUY", "ROTH_CONVERSION", "SEC_1035_EXCHANGE",
@@ -488,8 +515,12 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     sale = Position("sale", old.value, 0 if full_trade else new.value,
                     old.cost_basis, old.exit_charge, slip_rate,
                     old.wrapper == TAXABLE and sleeve.action not in {"SEC_1035_EXCHANGE", "ROTH_CONVERSION"})
+    commodity_tax = 0.0
     if old.asset_class == "COMMODITY" and sale.taxable and sale.before > sale.after:
-        unpriced.append(f"{old.ticker} sale tax depends on the product used to hold the benchmark exposure.")
+        try:
+            commodity_tax = _commodity_tax(old, sale, decision_date, stock_rates.commodity_sale_tax)
+        except ValueError as error:
+            unpriced.append(f"{old.ticker} sale tax is unpriced. {error}")
         sale = replace(sale, taxable=False)
     if old.asset_class in (*STOCK_CLASSES, "MUTUAL_FUND", "ETF") and sale.taxable and sale.before > sale.after:
         missing_tax = None
@@ -547,7 +578,7 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     distribution_penalty = (EARLY_PENALTY * costs["total_sold"]
                             if distribution and current_age is not None and current_age < PENALTY_FREE_AGE else 0.0)
     return Friction(
-        capital_gains=costs["total_capital_gains_tax"],
+        capital_gains=costs["total_capital_gains_tax"] + commodity_tax,
         conversion_tax=ira_tax,
         early_penalty=(costs["total_sold"] * sleeve.early_penalty_rate if sleeve.early_penalty_rate
                        else annuity_penalty + distribution_penalty),

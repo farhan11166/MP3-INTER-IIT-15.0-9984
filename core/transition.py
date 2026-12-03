@@ -45,6 +45,15 @@ def _check(position: Position) -> None:
             raise ValueError(f"{position.holding_id}: {name} must be a decimal, e.g. 0.01")
 
 
+def realised_gain(position: Position) -> float:
+    """Positive proceeds after the sale fee and the basis allocated to the sale."""
+    sold = max(0.0, position.before - position.after)
+    if not position.taxable or position.cost_basis is None or not sold:
+        return 0.0
+    return max(0.0, (position.before * (1 - position.sell_charge_pct)
+                     - position.cost_basis) * sold / position.before)
+
+
 def evaluate(positions: list[Position], gain_tax_rate: float = 0.15) -> dict:
     """Return per-holding line items and totals for a before/after change."""
     if not 0 <= gain_tax_rate <= 1:
@@ -62,10 +71,7 @@ def evaluate(positions: list[Position], gain_tax_rate: float = 0.15) -> dict:
         bought = max(0.0, delta)
 
         surrender = sold * p.sell_charge_pct
-        gain = 0.0
-        if p.taxable and p.cost_basis is not None and p.before > 0:
-            # the gain is what is received (after the exit or surrender charge) less the basis of what was sold
-            gain = max(0.0, sold * (1 - p.sell_charge_pct) - sold * p.cost_basis / p.before)
+        gain = realised_gain(p)
         gain_tax = gain * gain_tax_rate
         buy_charge = bought * p.buy_charge_pct
 

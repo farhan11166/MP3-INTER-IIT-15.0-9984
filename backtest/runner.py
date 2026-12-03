@@ -97,6 +97,7 @@ class Client:
     proposals: list[Proposal]
     max_drawdown_increase: float | None = None
     planning_age: int | None = None  # this client's planning horizon; None uses the request's (default 90)
+    tax_profile: Record | None = None
 
 
 def _text(row: Record, key: str, default: str = "") -> str:
@@ -136,7 +137,8 @@ def _client(row: Record, proposals: list[Proposal]) -> Client:
     return Client(persona, age, retirement, ages, risk_score, _number(row, "annual_income_need"),
                   _number(row, "other_retire_income"), _number(row, "inflation_assumption", DEFAULT_INFLATION),
                   _number(row, "min_liquidity_buffer"), proposals, _optional_number(row, "max_drawdown_increase"),
-                  None if _optional_number(row, "planning_age") is None else int(_number(row, "planning_age")))
+                  None if _optional_number(row, "planning_age") is None else int(_number(row, "planning_age")),
+                  {**row, "current_age": age, "retirement_age": retirement})
 
 
 def wrapper_code(text: str | None, default: str = TAXABLE) -> str:
@@ -187,6 +189,15 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
             raise ValueError(f"{asset_class.replace('_', ' ').title()} {row.get('holding_id') or row.get('replaces') or ''} "
                              f"needs {', '.join(missing)}. Enter the contract's terms; there are no defaults.".replace("  ", " "))
     basis = _optional_number(row, "cost_basis")
+    commodity_treatment = base.commodity_tax_treatment
+    commodity_product = base.commodity_product
+    if asset_class == "COMMODITY":
+        commodity_treatment = _text(row, "commodity_tax_treatment", commodity_treatment or "").lower() or None
+        commodity_product = _text(row, "commodity_product", commodity_product or "").upper() or None
+        if commodity_treatment not in {None, "collectibles", "standard_capital", "section_1256"}:
+            raise ValueError("Unsupported commodity tax treatment.")
+        if _annuity_wrapper(row, asset_class, base) not in {TAXABLE, "TRAD_IRA", "TRADITIONAL_IRA", "ROTH_IRA"}:
+            raise ValueError("Choose a supported account for the commodity holding.")
     rate = _optional_number(row, "fixed_rate")
     guaranteed = _flag(row, "is_lifetime_guaranteed", base.guaranteed)
     fixed_rate = base.fixed_rate if rate is None else rate
@@ -214,10 +225,12 @@ def _holding(row: Record, value: float, *, default: Holding | None = None) -> Ho
     return replace(
         base, value=value, wrapper=_annuity_wrapper(row, asset_class, base),
         cost_basis=base.cost_basis if basis is None else basis,
+        commodity_tax_treatment=commodity_treatment, commodity_product=commodity_product,
         expense_ratio=_number(row, "expense_ratio", base.expense_ratio),
         advisory_fee=_number(row, "advisory_fee", base.advisory_fee),
         turnover_tax=turnover, distribution_tax_by_year=yearly_tax,
-        exit_charge=_number(row, "exit_surrender_pct", base.exit_charge),
+        exit_charge=_number(row, "commodity_exit_fee", _number(row, "exit_surrender_pct", base.exit_charge))
+        if asset_class == "COMMODITY" else _number(row, "exit_surrender_pct", base.exit_charge),
         lockup_years=term if term is not None else _number(row, "liquidity_lockup_yrs", base.lockup_years),
         fixed_rate=fixed_rate, guaranteed=guaranteed, contract_fee=contract_fee,
         payout_rate=base.payout_rate if payout is None else payout,
@@ -243,6 +256,9 @@ def _csv_holding(row: Record, side: str, value: float, wrapper: str) -> Holding:
     fields: Record = {
         "asset_class": asset_class, "ticker": symbol, "mode": row.get(f"{side}_mode"),
         "commodity": row.get(f"{side}_commodity"),
+        "commodity_product": row.get(f"{side}_commodity_product"),
+        "commodity_tax_treatment": row.get(f"{side}_commodity_tax_treatment"),
+        "commodity_exit_fee": row.get(f"{side}_commodity_exit_fee"),
         "confirmed_us_common_stock": row.get(f"{side}_confirmed_us_common_stock"),
         "gain_term": row.get(f"{side}_gain_term"),
         "purchase_date": row.get(f"{side}_purchase_date"),
@@ -520,9 +536,18 @@ def evaluate_client(
     results: list[Record] = []
     decisions: list[Record] = []
     winner = evaluated = reviewed = 0
+    if client.tax_profile is not None and any(s.current.asset_class == "COMMODITY"
+                                              for p in client.proposals for s in p.sleeves):
+        from functools import partial
+        from server.tax_rates import commodity_sale_tax
+
+        price_commodity = partial(commodity_sale_tax, client.tax_profile)
+    else:
+        price_commodity = None
     for proposal in client.proposals:
         gain_now, ordinary_now, stock_now = (rates_for(proposal) if rates_for else None) or (
             gain_tax_rate, conversion_tax_rate, stock_rates)
+        stock_now = replace(stock_now, commodity_sale_tax=price_commodity)
         test = run_backtest(
             proposal.sleeves, market, start, end, current_age=client.current_age,
             retirement_age=client.retirement_age, min_liquidity_buffer=client.liquidity,
@@ -537,8 +562,17 @@ def evaluate_client(
         if window_rows is not None:
             window_rows.extend(_window_rows(client, proposal, test, strategies, risk_free_rate))
         if series is not None:  # daily net portfolio values, for charts
+            commodity_costs = {}
+            if proposal.option_id and any(h.asset_class == "COMMODITY" for sleeve in proposal.sleeves
+                                          for h in (sleeve.current, sleeve.proposed)):
+                cost = test.portfolios["PI"].friction
+                commodity_costs["commodity_day1_charges"] = {
+                    "tax_capital_gains_tax": None if cost.unpriced_costs and not cost.capital_gains else cost.capital_gains,
+                    "tax_roth_conversion_tax": cost.conversion_tax, "tax_early_withdrawal_penalty": cost.early_penalty,
+                    "exit_and_surrender": cost.exit_cost, "purchase_fees": cost.transaction_cost, "total": cost.total,
+                }
             series.append({"persona_id": client.persona_id, "option_id": proposal.option_id,
-                           "option_name": proposal.name, **_backtest_series(test, strategies),
+                           "option_name": proposal.name, **commodity_costs, **_backtest_series(test, strategies),
                            **({"rolling": {"unavailable": test.rolling} if isinstance(test.rolling, str) else test.rolling}
                               if test.rolling is not None and proposal.option_id else {}),
                            "windows": {f"{years}yr": {"unavailable": window} if isinstance(window, str)

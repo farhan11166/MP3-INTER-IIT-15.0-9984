@@ -195,6 +195,21 @@ class Income:
     def __sub__(self, other: "Income") -> "Income":
         return Income(**{k: getattr(self, k) - getattr(other, k) for k in self.__dataclass_fields__})
 
+def commodity_sale_income(gain: float, treatment: str, term: str | None = None) -> Income:
+    """Classify positive gain from a verified tax treatment for a single sale."""
+    if gain < 0:
+        raise ValueError("Commodity sale gain must be nonnegative.")
+    if treatment == "section_1256":
+        return Income(ordinary=gain * 0.4, ltcg=gain * 0.6, nii=gain)
+    if treatment not in {"collectibles", "standard_capital"} or term not in {"short", "long"}:
+        raise ValueError("Commodity sale needs a supported tax treatment and a holding term.")
+    if term == "short":
+        return Income(ordinary=gain, nii=gain)
+    if treatment == "collectibles":
+        return Income(collectibles=gain, nii=gain)
+    return Income(ltcg=gain, nii=gain)
+
+
 @dataclass(frozen=True)
 class TaxContext:
     status: str
