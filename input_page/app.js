@@ -677,10 +677,20 @@ function renderStrategies(payload, analysis) {
     const label = labels[index] || '';
     if (label.startsWith('Full proposal (PI) · ')) backtestDayOneCost[label.slice('Full proposal (PI) · '.length)] = row.total_day1_friction;
   });
+  // The selective version (only the approved trades) is often the whole proposal: then it is one row, not two identical
+  // ones. The full proposal's row takes over the selective row's verdict, since they are the same portfolio.
+  const figures = row => [row.total_day1_friction, row.net_invested_principal_day1, row.breakeven_years, row.backtest_window_net_cagr, row.backtest_window_max_drawdown]
+    .map(value => (typeof value === 'number' ? value.toFixed(4) : String(value))).join('|');
+  const twinOf = index => ((labels[index] || '').startsWith('Selective (RI) · ') && index > 0 && (labels[index - 1] || '').startsWith('Full proposal (PI) · ')
+    && figures(rows[index]) === figures(rows[index - 1]) ? index - 1 : -1);
+  const merged = new Set(rows.map((_, index) => twinOf(index)).filter(index => index >= 0));
+  const shown = rows.map((row, index) => ({ row, index })).filter(({ index }) => twinOf(index) < 0)
+    .map(({ row, index }) => (merged.has(index) && rows[index + 1].recommendation_verdict === 'RECOMMENDED'
+      ? { row: { ...row, recommendation_verdict: 'RECOMMENDED' }, index } : { row, index }));
   const table = makeTable(
     ['Strategy', 'Day-1 cost', 'Invested after costs', 'Break-even', span + ' yearly return', 'Worst fall (' + span + ')',
       'Verdict'],
-    rows.map((row, index) => ({
+    shown.map(({ row, index }) => ({
       picked: row.recommendation_verdict === 'RECOMMENDED' || (index === 0 && row.recommendation_verdict === 'RETAIN_CURRENT'),
       review: index > 0 && (row.recommendation_verdict === 'HISTORY_REVIEW' || row.recommendation_verdict === 'COST_REVIEW'),
       costs: costParts(row),
@@ -706,7 +716,8 @@ function renderStrategies(payload, analysis) {
   const has = code => rows.some(row => row.recommendation_verdict === code);
   const sentence = (rows.length === 1
     ? 'No proposal entered, so only the current portfolio is shown.'
-    : winner > 0 ? 'On past market data, ' + labels[winner] + ' did best after costs.'
+    : winner > 0 ? 'On past market data, ' + labels[twinOf(winner) >= 0 ? twinOf(winner) : winner] + ' did best after costs.'
+      + (merged.size ? ' The selective version (only the approved trades) is the same portfolio here, so it is shown once.' : '')
       : rows[0].recommendation_verdict === 'RETAIN_CURRENT'
         ? 'On past market data, no proposal did better than the current portfolio after costs.'
         : has('HISTORY_REVIEW')
@@ -1827,6 +1838,7 @@ function renderPlainSummary(rec) {
     card.append(answer);
     if (lasts.note) card.append(textBlock('p', 'result-note', lasts.note));
   }
+  if (plain.mix) card.append(textBlock('h3', 'plain-sub', 'Is the stock and bond mix right for the client’s age?'), textBlock('p', '', plain.mix));
   if (plain.alternatives.length) card.append(textBlock('h3', 'plain-sub', 'Other options'), list(plain.alternatives));
   card.append(textBlock('p', 'result-note', 'How this was tested: ' + (plain.draws ? plain.draws + ' simulated markets' : 'many simulated markets')
     + ', each a different run of real market history with random crash years. Amounts are averages across them, after fees, '
@@ -2229,7 +2241,7 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
       + 'Bear (slow growth), Base (the long-run average) and Bull (fast growth). In order: is the client better off and what does it cost, how much can be spent, '
       + 'other options tried, then the score. Evidence, not a guarantee.'),
     slot(comparison, value => renderComparison(value, payload), 'Running the after-tax comparison…'),
-    slot(withdrawal, renderWithdrawal, 'Working out the spending the money can sustain…'),
+    slot(withdrawal, renderWithdrawal, 'Working out how much can safely be spent… (this is the slowest part: about a minute and a half)'),
     slot(roth, renderRoth, 'Comparing Roth conversion plans…'),
     slot(recommendation, renderRecommendation, 'Looking for a better portfolio…'),
     slot(scores, renderScores, 'Scoring the portfolios…'),
@@ -2310,7 +2322,7 @@ async function runAnalysis() {
       : postJson('/api/compare_intake', { ...payload, compare }).catch(error => ({ error: error.message }));
   // will the money last, and what spending would: the current portfolio and every option
   const withdrawalRun = hasCommodity ? Promise.resolve(taxUnavailable)
-    : postJson('/api/withdrawal_intake', { ...payload, withdrawal: { n_draws: Math.min(60, compare.n_draws) } }).catch(error => ({ error: error.message }));
+    : postJson('/api/withdrawal_intake', { ...payload, withdrawal: { n_draws: compare.n_draws, seed: compare.seed } })  // the same simulated markets as the answer at the top, so its "money lasts" figure is the same one.catch(error => ({ error: error.message }));
   // Roth conversion plans, only when a current holding sits in a traditional IRA
   const rothRun = !hasCommodity && payload.current_holdings.some(h => h.account_tax_wrapper === 'TRAD_IRA' && h.current_market_value > 0)
     ? postJson('/api/roth_intake', { ...payload, roth: { n_draws: compare.n_draws } }).catch(error => ({ error: error.message }))

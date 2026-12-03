@@ -182,8 +182,11 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     options = payload.get("options") or {}
     if not isinstance(options, dict):
         raise ValueError("options must be an object")
-    data = {key: value for key, value in payload.items() if key != "options"}
-    data, annuity_notes = prepare_annuities(data, date.today())  # surrender charges and an annuitised-sale check
+    entered = {key: value for key, value in payload.items() if key != "options"}
+    # surrender charges and an annuitised-sale check. `entered` keeps the rows as typed for switch_sales below: the
+    # projection engine works out the surrender charge from the schedule itself, so the prepared rows (charge already
+    # filled in) would have it deducted twice when the sale's gain is measured.
+    data, annuity_notes = prepare_annuities(entered, date.today())
     clients = clients_from_data(data)
     if not clients:
         raise ValueError("No client found in the request")
@@ -220,7 +223,7 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
                                 None if set_by_you else rates.get("ordinary_gain"))
     # Unless the request sets the rates, each option's rates are measured on what that option really sells (the sale
     # the projection engine charges on day one), so a large sale is taxed through the brackets it fills.
-    sales = {} if set_by_you or form is None else switch_sales(data)
+    sales = {} if set_by_you or form is None else switch_sales(entered)
 
     def rates_for(proposal):
         sale = sales.get(proposal.option_id or "")

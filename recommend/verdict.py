@@ -93,6 +93,10 @@ def lead_verdict(rec: dict, comparison: dict | None, backtest: dict | None) -> d
 # What the top of the results page says, in short sentences with dollar amounts. Every figure comes from the
 # recommender, the suggestions and one plain projection (Base scenario, no random crashes); nothing new is assumed.
 BETTER_SHARE = 0.01  # an option is "better" or "worse" than keeping only if it moves wealth by more than 1% of the portfolio
+# How the share of simulated markets in which the money lasts is put into words. These are choices, not facts: planners
+# commonly want 85% to 90% before calling a spending plan safe.
+SAFE_SHARE = 0.90    # at or above: "Yes, very likely"
+THIN_SHARE = 0.75    # at or above (and under SAFE_SHARE): "Probably, but with little margin"; under it: "At risk"
 PLACES = {"CONTRACT": "the annuity", "TAXABLE": "the regular account", "TRAD_IRA": "the IRA", "ROTH_IRA": "the Roth IRA"}
 
 
@@ -195,6 +199,11 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
         if m["prob_money_lasts"] > ci.get("prob_money_lasts", 0) + 0.005:
             out["why"].append(f"The money lasts to {last} in {count(m['prob_money_lasts'])} simulated markets, against "
                               f"{count(ci['prob_money_lasts'])} for the current portfolio.")
+        elif ci.get("prob_money_lasts") is not None and ci["prob_money_lasts"] < SAFE_SHARE:
+            # the switch is the smaller question when the plan itself is short of safe and the switch does not help it
+            out["why"].append(f"It does not make the money last more often: {count(m['prob_money_lasts'])} simulated markets "
+                              f"with it, {count(ci['prob_money_lasts'])} without. The bigger risk is the yearly spending, "
+                              "not the choice of investments (see \"Will the money last?\").")
         if out["warnings"]:
             out["why"].append("Fix the problems listed below before acting on this; they change the numbers.")
         out["changes"] = [c.replace("Everything ", "All of ").replace(" changes", "") if c.startswith("Everything ") else c
@@ -203,6 +212,9 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
         out["headline"] = "We suggest keeping the current portfolio"
         out["why"].append(f"No change we tested, including the proposals entered, ends with clearly more money after fees, "
                           f"switching costs and taxes{f' across {runs}' if draws else ''}.")
+        if ci.get("prob_money_lasts") is not None and ci["prob_money_lasts"] < SAFE_SHARE:
+            out["why"].append(f"The money lasts to {last} in {count(ci['prob_money_lasts'])} simulated markets. The bigger risk "
+                              "is the yearly spending, not the choice of investments (see \"Will the money last?\").")
 
     # each proposal the advisor entered, against keeping the current portfolio
     rows = {r["name"]: r["metrics"] for r in (suggestions or {}).get("table", []) if r.get("kind") == "advisor"}
@@ -228,25 +240,57 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
     normal = _deterministic(client, current, None, scenario)["runs_out"]
     chance = ci.get("prob_money_lasts")
     if normal is None and (chance is None or chance >= 0.5):
-        out["money_lasts"] = {"answer": "Yes, most likely", "note": "",
-                              "text": f"Spending {_dollars(need)} a year (today's money), the savings last past {last} at steady "
-                                      "average returns" + (f", and in {count(chance)} simulated markets that include random "
-                                                           "crash years." if chance is not None else ".")}
+        # graded, not a flat yes: 77 of 100 is not a safe plan, and an advisor would not call it one
+        level = "safe" if chance is None or chance >= SAFE_SHARE else "thin" if chance >= THIN_SHARE else "risk"
+        answer = {"safe": "Yes, very likely" if chance is not None else "Yes, at average returns",
+                  "thin": "Probably, but with little margin", "risk": "At risk"}[level]
+        text = f"Spending {_dollars(need)} a year (today's money), the savings last past {last} at steady average returns"
+        if chance is None:
+            text += "."
+        elif level == "safe":
+            text += f", and in {count(chance)} simulated markets that include random crash years."
+        else:
+            failed = f"{draws - round(chance * draws)} of {draws}" if draws else f"{1 - chance:.0%} of"
+            text += (f". But once crash years are included the money runs out before {last} in {failed} simulated markets "
+                     f"(it lasts in {count(chance)}). A plan is usually called safe at about "
+                     f"{round(SAFE_SHARE * 100)} of 100.")
+        out["money_lasts"] = {"answer": answer, "level": level, "text": text,
+                              "note": "" if level == "safe" else
+                              "Switching investments changes this only a little; spending less, saving more or retiring "
+                              "later changes it far more. The spending section below shows the amount that would be safe."}
     else:
         affordable = _affordable(client, current, scenario)
         at_retirement = need * (1 + inflation) ** max(0, client["retirement_age"] - age0)
-        text = (f"The client plans to spend {_dollars(need)} a year in today's money (about {_dollars(at_retirement)} a year "
-                f"by age {client['retirement_age']} with {inflation:.1%} inflation). ")
+        text = f"The client plans to spend {_dollars(need)} a year in today's money"
+        text += (f" (about {_dollars(at_retirement)} a year by age {client['retirement_age']} with {inflation:.1%} inflation). "
+                 if client["retirement_age"] > age0 else ". ")
         text += (f"Even at steady average returns the savings run out at about age {normal}. " if normal is not None
                  else "At steady average returns the savings last, but bad market years can empty them. ")
         if chance is not None:
-            text += f"The money lasted to {last} in only {count(chance)} simulated markets that include random crash years. "
+            text += (f"The money lasted to {last} in only {count(chance)} simulated markets that include random crash years. "
+                     if round(chance * (draws or 100)) > 0 else
+                     f"The money did not last to {last} in any of the {runs}. ")
         text += (f"To last to {last} at steady average returns, spending would need to be about {_dollars(affordable)} a year "
                  "(today's money), or the client would need to save more or retire later.")
         out["money_lasts"] = {"answer": "Probably not" if (chance or 0) < 0.5 else "Not at average returns",
-                              "text": text, "affordable": affordable, "runs_out_age": normal,
+                              "level": "short", "text": text, "affordable": affordable, "runs_out_age": normal,
                               "note": "Switching investments changes this only a little; how much is spent each year "
                                       "matters far more."}
+
+    # the stock share against the age rule the engine itself uses (110 minus age, tilted by risk tolerance): one line,
+    # only when it is well off, because neither the score nor the switch verdict says anything about the overall mix
+    try:
+        from assets import ASSET_TYPES, MIX_BAND, normalise, target_equity_share
+        specs = [normalise(h) for h in current]
+        equity = sum(s["value"] for s in specs if ASSET_TYPES[s["asset_type"]] == "EQUITY")
+        share, target = equity / total, target_equity_share(age0, client.get("risk_tolerance"))
+        if abs(share - target) > MIX_BAND:
+            out["mix"] = (f"Stocks are {share:.0%} of the current portfolio. A common guide for age {age0} at this risk "
+                          f"tolerance is about {target:.0%}. "
+                          + ("More in stocks means bigger falls in a crash, which hurts most in the years around retirement."
+                             if share > target else "Less in stocks usually means slower growth over a long retirement."))
+    except Exception:  # an unusual holding: say nothing about the mix
+        pass
 
     # other good options, one line each; options with the same result are named together
     lines: dict[str, list[str]] = {}

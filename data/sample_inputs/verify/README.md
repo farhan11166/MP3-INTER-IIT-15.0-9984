@@ -7,7 +7,7 @@ compare what you see with `WORKINGS.md`.
 | File | What it checks | Day-one cost to expect |
 |---|---|---|
 | `v401_taxable_partial_sale.json` | Capital gains tax (15% plus NIIT) on selling half a holding | $18,760.00 |
-| `v402_annuity_surrender_under_60.json` | Surrender charge, tax on the gain as ordinary income, 10% early penalty | $22,404.00 (engine: $22,253.25, see below) |
+| `v402_annuity_surrender_under_60.json` | Surrender charge, tax on the gain as ordinary income, 10% early penalty | $22,404.00 |
 | `v403_annuity_out_of_surrender_at_66.json` | Same contract past its schedule, age-65 deductions, no penalty | $10,075.00 |
 | `v404_roth_conversion.json` | $300,000 traditional IRA to Roth, taxed through the 22% and 24% brackets | $67,028.00 |
 | `v405_fee_cut_only.json` | Advisory fee 1.20% to 0.40%, nothing sold | $0.00 |
@@ -34,12 +34,12 @@ Treasury-yield files in `data/`, and the 2026 federal tax numbers typed into the
 
 ## Result on 2026-12-04
 
-372 of 392 figures match. The 20 that do not are all V402's proposal and come from one figure: the tax on the
-annuity's gain is $9,153.25 in the engine and $9,304.00 by hand ($150.75 less). The gain is $41,000 (the contract less
-its $9,000 surrender charge, less the $150,000 basis). `server.service.analyze` measures the tax rate on a $32,000
-gain instead, because it hands `switch_sales` the rows after `prepare_annuities` has filled in `exit_surrender_pct`,
-and the after-tax engine then takes the surrender charge off twice (once from that field, once from the schedule).
-The rate comes out at 22.325% instead of 22.693%. V403, where the surrender charge is zero, matches to the cent.
+392 of 392 figures match the engine.
+
+An earlier run showed 372 of 392: V402's proposal was $150.75 low because `server.service.analyze` handed
+`switch_sales` the rows after `prepare_annuities` had filled in the surrender charge, and the after-tax engine then
+took that charge off the annuity's gain a second time. `analyze` now passes the rows as entered, and V402 matches to
+the cent.
 
 ## Limits
 
@@ -59,9 +59,9 @@ To reproduce it on the site: import `v407_switch_recommended.json` (the form dro
 below the retirement age of 65, and keeps 70, 80, 90), run the analysis, wait for it to finish, then press
 **Generate proposal**.
 
-To rebuild it without the browser, from the saved run (`v407_proposal_snapshot.json` is exactly what the page
+To rebuild it without the browser, from the saved run (`proposal_snapshot_v407.json` is exactly what the page
 sends to `/api/client_proposal`):
 
 ```
-python -c "import json; from server.proposal_pdf import build_proposal; open('v407.pdf','wb').write(build_proposal(json.load(open('data/sample_inputs/verify/v407_proposal_snapshot.json'))))"
+python -c "import json; from server.proposal_pdf import build_proposal; open('v407.pdf','wb').write(build_proposal(json.load(open('data/sample_inputs/verify/proposal_snapshot_v407.json'))))"
 ```

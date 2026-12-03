@@ -437,27 +437,4 @@ Age 50, retires at 65, MFJ in TX, risk 6/10, portfolio $500,000.00.
 
 ## Comparison with the engine
 
-372 of 392 figures match; these do not (engine minus expected):
-
-| Client | Strategy | Figure | Expected | Engine | Difference |
-|---|---|---|---:|---:|---:|
-| V402 | PI | day1_cap_gains_tax | 9,304.00 | 9,153.25 | -150.75 |
-| V402 | PI | total_day1_friction | 22,404.00 | 22,253.25 | -150.75 |
-| V402 | PI | net_invested_principal_day1 | 477,596.00 | 477,746.75 | 150.75 |
-| V402 | PI | breakeven_years | 33.00 | 33.20 | 0.200000 |
-| V402 | PI | backtest_1yr_net_cagr | 0.154077 | 0.154060 | -0.000017 |
-| V402 | PI | backtest_3yr_net_cagr | 0.191458 | 0.191433 | -0.000026 |
-| V402 | PI | backtest_5yr_net_cagr | 0.121137 | 0.121122 | -0.000015 |
-| V402 | PI | backtest_10yr_net_cagr | 0.109328 | 0.109343 | 0.000015 |
-| V402 | PI | max_drawdown_10yr | 0.188262 | 0.188227 | -0.000035 |
-| V402 | PI | net_wealth_age_60_nominal | 1,033,049.84 | 1,033,190.58 | 140.74 |
-| V402 | PI | net_wealth_age_70_nominal | 2,180,225.13 | 2,180,012.19 | -212.94 |
-| V402 | PI | net_wealth_age_80_nominal | 4,070,581.90 | 4,068,929.35 | -1,652.55 |
-| V402 | PI | net_wealth_age_90_nominal | 8,567,578.93 | 8,561,091.91 | -6,487.02 |
-| V402 | PI | net_wealth_age_60_real | 847,872.11 | 847,987.63 | 115.51 |
-| V402 | PI | net_wealth_age_70_real | 1,397,886.03 | 1,397,749.50 | -136.53 |
-| V402 | PI | net_wealth_age_80_real | 2,038,864.04 | 2,038,036.32 | -827.72 |
-| V402 | PI | net_wealth_age_90_real | 3,352,364.47 | 3,349,826.20 | -2,538.27 |
-| V402 | PI | implied_withdrawal_rate_age_70 | 0.042922 | 0.042926 | 0.000004 |
-| V402 | PI | implied_withdrawal_rate_age_80 | 0.029428 | 0.029440 | 0.000012 |
-| V402 | PI | implied_withdrawal_rate_age_90 | 0.017898 | 0.017911 | 0.000014 |
+392 of 392 figures match.
