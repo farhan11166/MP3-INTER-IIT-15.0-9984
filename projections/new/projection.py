@@ -13,8 +13,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from assets import (ASSET_TYPES, HOLDING_DEFAULTS, POOLS, Position, grow, new_position, normalise, pool_of,
-                    scenario_rate, surrender_rate, take, withdrawal_order)
+from assets import (ASSET_TYPES, GROWTH_CLASSES, HOLDING_DEFAULTS, POOLS, Position, grow, new_position, normalise,
+                    pool_of, scenario_rate, surrender_rate, take, withdrawal_order)
 from taxes import (EARLY_PENALTY, FED_BRACKETS, PENALTY_FREE_AGE, RMD_DIVISOR, TAX_YEAR, Income, TaxContext,
                    bracket_top, state_tax_table, tax_breakdown, total_tax)
 
@@ -23,8 +23,19 @@ CLIENT_DEFAULTS = {
     "filing_status": "SINGLE", "state": "", "earned_income": 0.0, "inflation": 0.025,
     "social_security": 0.0, "social_security_start_age": 67, "pension": 0.0, "pension_start_age": 65,
     "pension_cola": 0.0, "eval_ages": [60, 70, 80, 90],
-    "risk_tolerance": 5,  # 1 cautious .. 10 aggressive; used by scoring/, not by the projection itself
+    "risk_tolerance": 5,  # 1 cautious .. 10 aggressive; tilts the stock/bond target the withdrawal order rebalances toward
+    # How money is drawn (assets.withdrawal_order): "conventional" = taxable, then tax-deferred, then Roth;
+    # "bracket_fill" = first from the traditional IRA up to the top of `withdrawal_bracket` (no more than the year's
+    # cash need, from the penalty-free age), then the conventional order.
+    "withdrawal_strategy": "conventional", "withdrawal_bracket": 0.12,
+    # "fixed": spending is the need raised by inflation. "guardrails": when the draw from the portfolio drifts
+    # GUARDRAIL_BAND above the first retirement year's rate, real spending is cut by GUARDRAIL_CUT (not inside the
+    # last GUARDRAIL_LAST_YEARS); it is restored (never above the plan) when the rate drifts the same way below.
+    "spending_rule": "fixed",
+    "liquidity_buffer": 0.0,  # today's $ of cash kept back in years the stock side did not fall (0 = spend cash first)
 }
+GUARDRAIL_BAND, GUARDRAIL_CUT = 0.20, 0.10
+GUARDRAIL_LAST_YEARS = 15   # no cut inside the last 15 years of the projection (Guyton and Klinger's own limit)
 CLIENT_REQUIRED = ("current_age", "retirement_age", "annual_income_need")
 TIE_DOLLARS = 1.0
 ASSUMPTIONS = [
@@ -289,6 +300,12 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
 
     guaranteed_now = 0.0
     loss_carry = 0.0  # net capital loss not yet used, carried to the next year
+    tolerance = client.get("risk_tolerance") or 5
+    bracket_fill = client["withdrawal_strategy"] == "bracket_fill"
+    guardrails = client["spending_rule"] == "guardrails"
+    need_full = need_base = float(client["annual_income_need"])   # today's dollars; need_base falls and recovers under guardrails
+    rate0 = None                                                   # the first retirement year's draw from the portfolio
+    cuts = {"years_reduced": 0, "lowest_spending_today": need_full}
     for t, age in enumerate(range(age0, end_age)):
         if age in client["eval_ages"]:
             snapshots[age] = snapshot(age, guaranteed_now)
@@ -324,6 +341,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
         start_value = sum(p.value for p in positions if p.liquid)
         invest = Income()
         gross_gain = net_gain = 0.0
+        stock_start = stock_gain = 0.0   # the stock side's year: a fall means the cash reserve is spent instead
         for p in positions:
             if p.kind in ("WHOLE_LIFE", "TERM_LIFE") and retired and p.premiums_left > 0:
                 cash_in -= p.spec["annual_premium"]
@@ -334,6 +352,9 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
             invest += items
             gross_gain += g
             net_gain += n
+            if p.liquid and ASSET_TYPES[p.kind] in GROWTH_CLASSES:
+                stock_start += p.year_start_value
+                stock_gain += g
         if start_value > 0:
             returns_gross.append(gross_gain / start_value)
         after_growth = sum(p.value for p in positions if p.liquid)  # every holding has grown, whether retired or not
@@ -355,8 +376,35 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                 cum["roth_converted"] += converted
                 cum["roth_conversion_tax"] += conversion_tax
         # Cash needed: spending in retirement plus the tax the portfolio causes. Each withdrawal adds tax, so repeat.
-        need = float(client["annual_income_need"]) * index if retired else 0.0
+        need = need_base * index if retired else 0.0
+        if retired and guardrails and start_value > 0:
+            rate_now = max(0.0, need - guaranteed_now) / start_value
+            if rate0 is None:
+                rate0 = rate_now
+            elif rate0 > 0 and rate_now > rate0 * (1 + GUARDRAIL_BAND) and end_age - age > GUARDRAIL_LAST_YEARS:
+                need_base *= 1 - GUARDRAIL_CUT
+            elif rate0 > 0 and rate_now < rate0 * (1 - GUARDRAIL_BAND) and need_base < need_full:
+                need_base = min(need_full, need_base / (1 - GUARDRAIL_CUT))
+            need = need_base * index
+        if retired:
+            cuts["years_reduced"] += need_base < need_full - 0.01
+            cuts["lowest_spending_today"] = min(cuts["lowest_spending_today"], need_base)
         salary_tax = total_tax(Income(ordinary=earned), ctx) if not retired else 0.0
+        if retired and bracket_fill and ctx is not None and age >= PENALTY_FREE_AGE:
+            # tax-aware order: the traditional IRA first, up to the top of the chosen bracket and no more than the
+            # year's cash need; the conventional order below covers the rest
+            room = _bracket_room(income, ctx, bracket_top(status, client["withdrawal_bracket"], index))
+            want = min(room, max(0.0, need + total_tax(income, ctx) - cash_in))
+            key, _ = withdrawal_order(positions, age, tolerance=tolerance, capped=False)
+            for p in sorted((p for p in positions if p.pool == "TRAD_IRA" and p.liquid and p.value > 1e-6), key=key):
+                if want <= 0.5:
+                    break
+                received, items, charge = take(p, want, age, gross)
+                cash_in += received
+                income += items
+                cum["fees_and_charges"] += charge
+                want -= received + charge
+        reserve = float(client["liquidity_buffer"]) * index if stock_start <= 0 or stock_gain >= 0 else 0.0
         shortfall, tax = 0.0, 0.0
         for _ in range(400):
             tax = total_tax(income, ctx) - salary_tax
@@ -364,11 +412,18 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
             if deficit <= 0.01:
                 break
             got = 0.0
-            for p in sorted((p for p in positions if p.liquid and p.value > 1e-6), key=withdrawal_order):
-                received, items, charge = take(p, deficit - got, age, gross)
-                got += received
-                income += items
-                cum["fees_and_charges"] += charge
+            for capped in (True, False):   # first with the cash reserve and surrender charges respected, then without
+                key, cap = withdrawal_order(positions, age, tolerance=tolerance, reserve=reserve, capped=capped)
+                for p in sorted((p for p in positions if p.liquid and p.value > 1e-6), key=key):
+                    room = min(deficit - got, cap(p))
+                    if room <= 1e-6:
+                        continue
+                    received, items, charge = take(p, room, age, gross)
+                    got += received
+                    income += items
+                    cum["fees_and_charges"] += charge
+                    if got >= deficit - 0.01:
+                        break
                 if got >= deficit - 0.01:
                     break
             if got <= 1e-6:
@@ -411,7 +466,17 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
                        "withdrawal_rate": taken / start_value if start_value > 0 else None,
                        "roth_converted": converted, "roth_conversion_tax": conversion_tax})
     snapshots[end_age] = snapshot(end_age, guaranteed_now)
-    return {"snapshots": snapshots, "yearly": yearly, "first_shortfall_age": first_short}
+    return {"snapshots": snapshots, "yearly": yearly, "first_shortfall_age": first_short, "spending_cuts": cuts}
+
+def _bracket_room(income: Income, ctx: TaxContext, top: float) -> float:
+    """Ordinary income that can be added this year before taxable income passes `top`."""
+    amount = max(0.0, top - tax_breakdown(income, ctx)["taxable_ordinary"])
+    for _ in range(5):  # taxable income is floored at 0 (unused deduction) and more income can make more Social
+        got = tax_breakdown(income + Income(ordinary=amount), ctx)["taxable_ordinary"]   # Security taxable: step
+        if abs(got - top) <= 0.5:                                                           # until it lands on the top
+            break
+        amount = max(0.0, amount + (top - got))
+    return amount
 
 def _roth_conversions(positions: list[Position], income: Income, ctx: TaxContext, t: int) -> tuple[float, list[Position]]:
     """Carry out this year's Roth conversions. Adds the converted amount to `income.ordinary` and moves the money
@@ -424,14 +489,7 @@ def _roth_conversions(positions: list[Position], income: Income, ctx: TaxContext
         if plan["bracket"] is None:
             amount = p.value / (plan["years"] - t)
         else:
-            top = bracket_top(ctx.status, plan["bracket"], ctx.index)
-            amount = max(0.0, top - tax_breakdown(income, ctx)["taxable_ordinary"])
-            for _ in range(5):  # taxable income is floored at 0 (unused deduction) and more income can make more Social
-                got = tax_breakdown(income + Income(ordinary=amount), ctx)["taxable_ordinary"]   # Security taxable: step
-                if abs(got - top) <= 0.5:                                                           # until it lands on the top
-                    break
-                amount = max(0.0, amount + (top - got))
-            amount = min(amount, p.value)
+            amount = min(_bracket_room(income, ctx, bracket_top(ctx.status, plan["bracket"], ctx.index)), p.value)
         if amount <= 0.5:
             continue
         twin_id = f"{p.spec['id']}_roth"
@@ -544,6 +602,15 @@ def check_client(client: dict) -> dict:
         raise ValueError("inflation must be a decimal, e.g. 0.025")
     if any(a < out["current_age"] for a in out["eval_ages"]):
         raise ValueError("eval_ages cannot be below the current age")
+    if out["withdrawal_strategy"] not in ("conventional", "bracket_fill"):
+        raise ValueError("withdrawal_strategy must be 'conventional' or 'bracket_fill'")
+    if out["spending_rule"] not in ("fixed", "guardrails"):
+        raise ValueError("spending_rule must be 'fixed' or 'guardrails'")
+    out["withdrawal_bracket"] = float(out["withdrawal_bracket"])
+    bracket_top(out["filing_status"], out["withdrawal_bracket"], 1.0)   # raises when it is not a federal bracket
+    out["liquidity_buffer"] = float(out["liquidity_buffer"] or 0.0)
+    if out["liquidity_buffer"] < 0:
+        raise ValueError("liquidity_buffer cannot be negative")
     return out
 
 def _strategy(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict, age: int) -> dict:
@@ -558,7 +625,8 @@ def _strategy(client: dict, current_portfolio: list[dict], proposal: list[dict] 
     return {"day1_charges": {"exit_and_surrender": day1.exit_and_surrender, "purchase_fees": day1.purchase_fees,
                              **{f"tax_{k}" if k != "total" else "tax_total": v for k, v in day1.taxes.items()},
                              "total": day1.total_charges + day1.taxes.get("total", 0.0), "items": day1.items},
-            "notes": day1.notes, "ages": ages, "yearly": net["yearly"], "first_shortfall_age": net["first_shortfall_age"]}
+            "notes": day1.notes, "ages": ages, "yearly": net["yearly"], "first_shortfall_age": net["first_shortfall_age"],
+            "spending_cuts": net["spending_cuts"]}
 
 
 def _scenario_block(client: dict, scenario: dict, n: int, ci: dict, pi: dict) -> dict:

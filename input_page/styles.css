@@ -1071,3 +1071,6 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
 .more-details { margin: 0 0 28px; }
 .more-details > summary { cursor: pointer; padding: 14px 18px; border-radius: var(--r-l, 16px); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; font-size: 15px; }
 .more-details[open] > summary { margin-bottom: 20px; }
+
+.withdrawal-suggestion { font-weight: 600; margin: 0.4rem 0 0.2rem; }
+.strategy-title { margin: 0.8rem 0 0.2rem; font-size: 1rem; }

@@ -700,7 +700,10 @@
     social_security_start_age:'Enter the age Social Security payments begin. Leave blank to use the default age of 67.',
     annual_income_need:       'Enter the client\'s expected yearly retirement spending, in dollars.',
     min_liquidity_buffer:     'Enter the minimum amount that should remain readily available after transition costs.',
-    withdrawal_rate_rule:     'Enter the planned yearly withdrawal as a percentage of the portfolio.',
+    withdrawal_strategy:      'Choose the order money is drawn in retirement. Conventional: taxable accounts, then tax-deferred (traditional IRA, non-qualified annuities), then Roth. Tax-aware: the traditional IRA first, up to the top of the chosen federal bracket and no more than the year\'s need, then the conventional order. Within each, cash first, then the overweight side of the stock/bond mix, then the other side, annuities last. RMDs apply either way.',
+    spending_rule:            'Fixed: spending is the retirement income need, raised by inflation each year. Guardrails: when the draw from the portfolio drifts 20% above the first retirement year\'s rate, spending is cut 10%; it is restored (never above the plan) when the rate drifts 20% below.',
+    cash_reserve:             'Spend cash first, or keep the minimum liquidity reserve untouched in years the stock side did not fall, so that it is there to spend in a down year instead of selling stocks low.',
+    withdrawal_rate_rule:     'Enter the planned yearly withdrawal as a percentage of the balance at retirement. Used only when the retirement income need and the earned income are blank: spending is then this rate times the starting balance, raised by inflation each year.',
     inflation_assumption:     'Enter the expected yearly increase in prices as a percentage.',
     // Holdings and proposals
     asset_class:              'Choose the closest type of investment. This determines which data and method the analysis can use.',

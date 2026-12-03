@@ -76,7 +76,11 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
     steady = entry is not None and entry["batches_better_than_current"] >= K.MIN_BATCH_WINS
     bar = max(K.MIN_MONEY_GAIN, K.MIN_MONEY_GAIN_SHARE * ci["median_after_tax_wealth"])
     richer = entry is not None and entry["why"]["total"] >= bar   # meaningfully more after-tax money at the last age
-    wins = entry is not None and _gain(entry, ci) >= K.MIN_POINTS_GAIN and steady and richer
+    # a client whose money runs out in every draw has no wealth at the last age to compare: lasting longer counts instead
+    longer = (entry is not None and ci["prob_money_lasts"] == 0 and ci["average_failure_age"] is not None
+              and entry["average_failure_age"] is not None
+              and entry["average_failure_age"] - ci["average_failure_age"] >= K.MIN_YEARS_LONGER)
+    wins = entry is not None and _gain(entry, ci) >= K.MIN_POINTS_GAIN and steady and (richer or longer)
     candidates = []
     for name, e in final["options"].items():
         candidates.append({"name": name, "source": "advisor" if name in advisor else "generated", "score": e["score"],
@@ -87,7 +91,10 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
     candidates.sort(key=lambda c: (-c["eligible"], -c["score"]))
     reasons = []
     if wins:
-        reasons += [f"{best} leaves {entry['why']['total']:+,.0f} after tax at the last age on average, and has an overall "
+        money = (f"leaves {entry['why']['total']:+,.0f} after tax at the last age on average" if richer else
+                 f"makes the money last {entry['average_failure_age'] - ci['average_failure_age']:.1f} years longer on average "
+                 f"(to {entry['average_failure_age']:.0f} instead of {ci['average_failure_age']:.0f}; it runs out in every test either way)")
+        reasons += [f"{best} {money}, and has an overall "
                     f"rating of {entry['score']:.0f} out of 100, against {ci['score']:.0f} for the current portfolio. The rating "
                     "adds up how good each holding is (return, risk, fees, taxes) and how the simulations turn out. It came "
                     f"out ahead in {entry['batches_better_than_current']} of {entry['batches']} groups of tests.",
@@ -95,10 +102,12 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
         if best not in advisor and advisor:
             top = max(advisor, key=lambda n: final["options"][n]["score"])
             reasons.append(f"The best proposal entered ({top}) is rated {final['options'][top]['score']:.0f}.")
-    elif entry is not None and not richer:
+    elif entry is not None and not (richer or longer):
         reasons.append(f"The best change found ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
                        f"average, under the {bar:,.0f} needed to be worth a change (it moves the rating by "
-                       f"{_gain(entry, ci):+.1f} out of 100).")
+                       f"{_gain(entry, ci):+.1f} out of 100)."
+                       + (f" The money runs out in every test either way, at {entry['average_failure_age']:.0f} instead of "
+                          f"{ci['average_failure_age']:.0f} on average." if ci["prob_money_lasts"] == 0 and entry["average_failure_age"] else ""))
     elif entry is not None and not steady:
         reasons.append(f"The best change found ({best}) leaves {entry['why']['total']:+,.0f} after tax at the last age on "
                        f"average, but comes out ahead in only {entry['batches_better_than_current']} of {entry['batches']} "

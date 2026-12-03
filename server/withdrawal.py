@@ -62,28 +62,39 @@ def withdrawal_intake(payload: dict) -> dict:
     base = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
     sampler = history_model(current, list(options.values()), [base]).sampler(base)
     paths = [_one_draw(base, years, rng, sampler)[0] for _ in range(draws)]
-    plans = {CI_NAME: _keep_all(current), **options}
+    # the plans: the current portfolio, every option, and the current portfolio under the other withdrawal settings
+    plans = {CI_NAME: {}, **{name: {} for name in options}}
+    variants = _variants(client, current, (payload.get("client") or {}))
+    plans.update({name: settings for name, settings in variants.items()})
     first_retirement_years = range(retire - age0, min(retire - age0 + 5, years))
 
-    def strategies(cl: dict, scenario: dict) -> dict:
-        """{plan name: strategy result} for one scenario (CI projected once)."""
-        out = run_options(cl, current, options or {"_": _keep_all(current)}, [scenario])
-        first = next(iter(out.values()))["scenarios"][0]
-        got = {CI_NAME: first["strategies"]["CI"]}
-        for name in options:
-            got[name] = out[name]["scenarios"][0]["strategies"]["PI"]
+    def strategies(cl: dict, scenario: dict, held=None, opts=None, names=None) -> dict:
+        """{plan name: strategy result} for one scenario. The plans that share the client's settings come from one
+        run (CI projected once); each variant is one more run of the current portfolio."""
+        held, opts = current if held is None else held, options if opts is None else opts
+        names = list(plans) if names is None else names
+        got = {}
+        shared = [n for n in names if not plans[n]]
+        if shared:
+            out = run_options(cl, held, opts or {"_": _keep_all(held)}, [scenario])
+            first = next(iter(out.values()))["scenarios"][0]
+            for n in shared:
+                got[n] = first["strategies"]["CI"] if n == CI_NAME else out[n]["scenarios"][0]["strategies"]["PI"]
+        for n in names:
+            if plans[n]:
+                out = run_options({**cl, **plans[n]}, held, {"_": _keep_all(held)}, [scenario])
+                got[n] = out["_"]["scenarios"][0]["strategies"]["CI"]
         return got
 
-    def lasts(cl: dict, scale: float = 1.0) -> dict:
-        """{plan: share of draws in which the money lasts}, with every dollar amount scaled by `scale`."""
+    def lasts(cl: dict, scale: float = 1.0, only: str | None = None) -> dict:
+        """{plan: share of draws in which the money lasts}, with every dollar amount scaled by `scale`; `only`
+        limits the work to one plan."""
         held, scaled = _scaled(current, options, scale)
-        count = {name: 0 for name in plans}
+        names = [only] if only else list(plans)
+        count = {name: 0 for name in names}
         for scenario in paths:
-            out = run_options(cl, held, scaled or {"_": _keep_all(held)}, [scenario])
-            first = next(iter(out.values()))["scenarios"][0]
-            count[CI_NAME] += first["strategies"]["CI"]["first_shortfall_age"] is None
-            for name in options:
-                count[name] += out[name]["scenarios"][0]["strategies"]["PI"]["first_shortfall_age"] is None
+            for name, strat in strategies(cl, scenario, held, scaled, names).items():
+                count[name] += strat["first_shortfall_age"] is None
         return {name: n / draws for name, n in count.items()}
 
     need = float(client["annual_income_need"])
@@ -111,7 +122,7 @@ def withdrawal_intake(payload: dict) -> dict:
             step = max(need, value_today * 0.04, 10000.0)
             for _ in range(DOUBLINGS):
                 hi = lo + step
-                if lasts({**client, "annual_income_need": hi})[name] < target:
+                if lasts({**client, "annual_income_need": hi}, only=name)[name] < target:
                     break
                 lo, step = hi, step * 2
             else:
@@ -120,7 +131,7 @@ def withdrawal_intake(payload: dict) -> dict:
             lo, hi = 0.0, need
         for _ in range(STEPS):
             mid = (lo + hi) / 2
-            if lasts({**client, "annual_income_need": mid})[name] >= target:
+            if lasts({**client, "annual_income_need": mid}, only=name)[name] >= target:
                 lo = mid
             else:
                 hi = mid
@@ -131,11 +142,11 @@ def withdrawal_intake(payload: dict) -> dict:
         if now[name] >= target:
             return 1.0
         lo, hi = 1.0, 4.0
-        if lasts(client, hi)[name] < target:
+        if lasts(client, hi, only=name)[name] < target:
             return None
         for _ in range(STEPS - 2):
             mid = (lo + hi) / 2
-            if lasts(client, mid)[name] >= target:
+            if lasts(client, mid, only=name)[name] >= target:
                 hi = mid
             else:
                 lo = mid
@@ -158,8 +169,16 @@ def withdrawal_intake(payload: dict) -> dict:
         end = strat["ages"][last]
         d = detail[name]
         fail_age = strat["first_shortfall_age"]
+        # under guardrails, the cuts the sustainable spending level needs across the draws (the Base path is smooth)
+        cut_share = lowest = None
+        if (plans[name].get("spending_rule") or client["spending_rule"]) == "guardrails":
+            runs = [strategies({**client, "annual_income_need": sustainable}, sc, names=[name])[name]["spending_cuts"] for sc in paths]
+            cut = [r for r in runs if r["years_reduced"]]
+            cut_share = len(cut) / draws
+            lowest = statistics.fmean(r["lowest_spending_today"] for r in cut) if cut else None
         rows.append({
-            "name": name, "prob_money_lasts": now[name], "target": target,
+            "name": name, "variant": bool(plans[name]), "settings": plans[name], "prob_money_lasts": now[name], "target": target,
+            "cut_share_at_sustainable": cut_share, "lowest_spending_at_sustainable": lowest,
             "average_failure_age": statistics.fmean(d["fail"]) if d["fail"] else None,
             "base_runs_out_at": fail_age, "base_years_short": (last - fail_age) if fail_age is not None else 0,
             "need_today": need, "need_at_retirement": need_r, "guaranteed_at_retirement": guaranteed,
@@ -175,13 +194,78 @@ def withdrawal_intake(payload: dict) -> dict:
             "early_return_when_failing": statistics.fmean(x for x in d["early_fail"] if x is not None) if any(x is not None for x in d["early_fail"]) else None,
         })
         rows[-1]["why"] = _why(rows[-1], client, retire, last, draws)
-    best = max(rows, key=lambda r: (r["prob_money_lasts"], r["sustainable_need_today"]))
+    best = max((r for r in rows if not r["variant"]), key=lambda r: (r["prob_money_lasts"], r["sustainable_need_today"]))
+    ci = rows[0]
     return {"status": "ok", "draws": draws, "target": target, "retirement_age": retire, "last_age": last,
             "portfolios": rows, "best": best["name"],
+            "spending_rule": intake.spending_rule(payload),
+            "settings": {k: client[k] for k in ("withdrawal_strategy", "withdrawal_bracket", "spending_rule", "liquidity_buffer")},
+            "suggested_withdrawal_rate": ci["sustainable_withdrawal_rate"], "suggested_need_today": ci["sustainable_need_today"],
+            "suggestion": _suggestion(ci, retire, target),
+            "strategy_notes": [_strategy_note(r, ci, target) for r in rows if r["variant"]],
             "note": "Spending is in today's dollars and rises with inflation. The sustainable level is the highest spending "
                     f"whose money lasts to {last} in at least {target:.0%} of {draws} simulations drawn from real history; the "
                     "withdrawal rate is the first retirement year's draw from the portfolio (spending less guaranteed income) "
                     "over the portfolio's value that year. Evidence, not a guarantee."}
+
+
+def _variants(client: dict, current: list[dict], form: dict) -> dict[str, dict]:
+    """The current portfolio under the withdrawal settings the advisor did not pick: {row name: client overrides}."""
+    out = {}
+    if any(h.get("account") == "TRAD_IRA" for h in current):
+        if client["withdrawal_strategy"] == "conventional":
+            out[f"Current portfolio: IRA first, up to the top of the {client['withdrawal_bracket']:.0%} bracket"] = {"withdrawal_strategy": "bracket_fill"}
+        else:
+            out["Current portfolio: conventional order (taxable, then IRA, then Roth)"] = {"withdrawal_strategy": "conventional"}
+    if client["spending_rule"] == "fixed":
+        out["Current portfolio: spending guardrails (cut 10% when the draw drifts 20% above plan)"] = {"spending_rule": "guardrails"}
+    else:
+        out["Current portfolio: fixed spending (no guardrails)"] = {"spending_rule": "fixed"}
+    buffer = form.get("min_liquidity_buffer")
+    try:
+        buffer = float(buffer) if buffer not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        buffer = 0.0
+    has_cash = any(h.get("asset_type") in ("CHECKING", "SAVINGS", "MONEY_MARKET") for h in current)
+    if buffer > 0 and has_cash and not client["liquidity_buffer"]:
+        out[f"Current portfolio: cash reserve of {buffer:,.0f} kept for years stocks fall"] = {"liquidity_buffer": buffer}
+    elif client["liquidity_buffer"]:
+        out["Current portfolio: cash spent first (no reserve held back)"] = {"liquidity_buffer": 0.0}
+    return out
+
+
+def _strategy_note(r: dict, ci: dict, target: float) -> str:
+    """One sentence on what a withdrawal setting changes for the current portfolio, in dollars."""
+    label = r["name"].split(": ", 1)[1]
+    a, b = r["sustainable_need_today"], ci["sustainable_need_today"]
+    if b > 0 and abs(a - b) / b < 0.01:
+        verdict = f"makes little difference: spending of about {a:,.0f} a year lasts with {target:.0%} confidence either way"
+    elif a > b:
+        change = f" ({(a - b) / b:+.0%})" if b else ""
+        verdict = f"lets spending rise to about {a:,.0f} a year instead of {b:,.0f}{change} with {target:.0%} confidence"
+    else:
+        verdict = f"lowers the spending that lasts with {target:.0%} confidence to about {a:,.0f} a year from {b:,.0f}"
+    extra = ""
+    if r["settings"].get("spending_rule") == "guardrails":
+        share, lowest = r["cut_share_at_sustainable"], r["lowest_spending_at_sustainable"]
+        cost = (f"at the cost of a spending cut in some year in {share:.0%} of the simulations at that level (down to about "
+                f"{lowest:,.0f} in today's dollars at the lowest)" if share else "with no cut in any simulation at that level")
+        extra = f"; the money lasts in {r['prob_money_lasts']:.0%} of simulations against {ci['prob_money_lasts']:.0%}, {cost}"
+    elif r["prob_money_lasts"] != ci["prob_money_lasts"]:
+        extra = f"; the money lasts in {r['prob_money_lasts']:.0%} of simulations against {ci['prob_money_lasts']:.0%}"
+    return f"{label[0].upper() + label[1:]} {verdict}{extra}."
+
+
+def _suggestion(r: dict, retire: int, target: float) -> str:
+    """One sentence on the withdrawal rate the current portfolio can carry, against the one planned."""
+    now, can = r["withdrawal_rate_now"], r["sustainable_withdrawal_rate"]
+    if now is None or can is None:
+        return (f"Spending of about {r['sustainable_need_today']:,.0f} a year in today's dollars is the most the current portfolio "
+                f"sustains with {target:.0%} confidence.")
+    verb = "could rise to" if can > now * 1.02 else "should come down to" if can < now * 0.98 else "is about right at"
+    return (f"The plan draws {now:.1%} of the portfolio in the first retirement year (age {retire}); for the current portfolio "
+            f"the rate {verb} about {can:.1%}, which is {r['sustainable_need_today']:,.0f} a year in today's dollars "
+            f"(spending less guaranteed income), to last with {target:.0%} confidence.")
 
 
 def _why(r: dict, client: dict, retire: int, last: int, draws: int) -> list[str]:

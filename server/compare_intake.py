@@ -6,6 +6,7 @@ verdict()  turns the Monte Carlo of each option into Switch, Leans switch, Leans
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from backtest.units import check_rate_units
@@ -157,6 +158,73 @@ def _conversion(plan, where: str, client: dict) -> dict:
     return {"years": horizon, "bracket": rate / 100 if rate > 1 else rate}
 
 
+STRATEGIES = {"conventional": "conventional", "bracket_fill": "bracket_fill"}
+SPENDING_RULES = ("fixed", "guardrails")
+CASH_RESERVE = ("spend_first", "keep_for_down_years")
+
+
+def _withdrawal_settings(form: dict) -> dict:
+    """The engine's withdrawal settings from the form: withdrawal_strategy ("conventional", "bracket_fill", or
+    "bracket_0.22" naming the bracket), withdrawal_bracket, spending_rule ("fixed" / "guardrails") and cash_reserve
+    ("spend_first" / "keep_for_down_years", which keeps min_liquidity_buffer back in years stocks did not fall)."""
+    out = {}
+    strategy = str(form.get("withdrawal_strategy") or "conventional").strip().lower()
+    m = re.fullmatch(r"bracket(?:_fill)?[_ ]?(\d*\.?\d+)?%?", strategy)
+    if m:
+        out["withdrawal_strategy"] = "bracket_fill"
+        if m.group(1):
+            rate = float(m.group(1))
+            out["withdrawal_bracket"] = rate / 100 if rate > 1 else rate
+    elif strategy == "conventional":
+        out["withdrawal_strategy"] = "conventional"
+    else:
+        raise ValueError("client.withdrawal_strategy must be 'conventional', 'bracket_fill' or 'bracket_<rate>' such as bracket_0.22")
+    if form.get("withdrawal_bracket") not in (None, ""):
+        rate = _num(form, "withdrawal_bracket", "client")
+        out["withdrawal_bracket"] = rate / 100 if rate > 1 else rate
+    rule = str(form.get("spending_rule") or "fixed").strip().lower()
+    if rule not in SPENDING_RULES:
+        raise ValueError(f"client.spending_rule must be one of {SPENDING_RULES}")
+    out["spending_rule"] = rule
+    reserve = str(form.get("cash_reserve") or "spend_first").strip().lower()
+    if reserve not in CASH_RESERVE:
+        raise ValueError(f"client.cash_reserve must be one of {CASH_RESERVE}")
+    if reserve == "keep_for_down_years" and form.get("min_liquidity_buffer") not in (None, ""):
+        out["liquidity_buffer"] = max(0.0, _num(form, "min_liquidity_buffer", "client"))
+    return out
+
+
+def spending_from_rate(client: dict, current: list[dict], rate: float) -> float:
+    """The yearly spending, in today's dollars, that a withdrawal rate means: the rate times the starting balance
+    (the portfolio's value at the start of the first retirement year on the Base path, today's value when the
+    client is already retired), which the engine then raises by inflation every year. The balance does not depend
+    on spending, because nothing is drawn before retirement."""
+    import recommend  # noqa: F401  (puts projections/new on sys.path)
+    from projection import check_client, run_options
+    if not 0 < rate <= 1:
+        raise ValueError("client.withdrawal_rate_rule must be a decimal share of the portfolio a year, e.g. 0.04")
+    cl = check_client({**client, "annual_income_need": 0.0})
+    base = next(s for s in DEFAULT_SCENARIOS if s.get("name") == "Base")
+    run = run_options(cl, current, {"_": [{"id": h["id"], "keep": h["id"]} for h in current]}, [base])
+    yearly = run["_"]["scenarios"][0]["strategies"]["CI"]["yearly"]
+    retire = max(cl["retirement_age"], cl["current_age"])
+    row = next((r for r in yearly if r["age"] == retire), None)
+    balance = row["wealth_start"] if row else sum(float(h["value"]) for h in current)
+    index = (1 + float(cl["inflation"])) ** (retire - cl["current_age"]) if row else 1.0
+    return rate * balance / index
+
+
+def spending_rule(payload: dict) -> str:
+    """Which rule set the yearly spending: "entered", "salary" (80% of earned income) or "rate" (withdrawal rate
+    times the starting balance)."""
+    form = payload.get("client") or {}
+    if form.get("annual_income_need") not in (None, ""):
+        return "entered"
+    if form.get("current_earned_income") not in (None, ""):
+        return "salary"
+    return "rate" if form.get("withdrawal_rate_rule") not in (None, "") else "entered"
+
+
 def _ticker(row: dict) -> str:
     return str(row.get("ticker") or "").strip().upper()
 
@@ -180,10 +248,14 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     if form.get("annual_income_need") in (None, "") and form.get("current_earned_income") not in (None, ""):
         # the page's own rule when the need is blank: 80% of the salary (the usual replacement rate)
         form = {**form, "annual_income_need": round(0.8 * _num(form, "current_earned_income", "client"))}
+    by_rate = form.get("annual_income_need") in (None, "") and form.get("withdrawal_rate_rule") not in (None, "")
+    if by_rate:
+        form = {**form, "annual_income_need": 0.0}   # replaced below, once the holdings are known
     for key in ("current_age", "retirement_age", "annual_income_need"):
         if form.get(key) in (None, ""):
             raise ValueError(f"client.{key} is required for the after-tax comparison"
-                             + (" (or current_earned_income, from which 80% is taken)" if key == "annual_income_need" else ""))
+                             + (" (or current_earned_income, from which 80% is taken, or withdrawal_rate_rule, "
+                                "a share of the balance at retirement)" if key == "annual_income_need" else ""))
     form = {**form, "current_age": int(_num(form, "current_age", "client")), "retirement_age": int(_num(form, "retirement_age", "client")),
             "annual_income_need": _num(form, "annual_income_need", "client")}
     # evaluation ages below the client's age are dropped; a client past 90 is evaluated at their own age
@@ -199,6 +271,7 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
             client["risk_tolerance"] = max(1.0, min(10.0, float(form["risk_tolerance"])))
         except (TypeError, ValueError):
             raise ValueError("client.risk_tolerance must be a number from 1 (very cautious) to 10 (very aggressive)") from None
+    client.update(_withdrawal_settings(form))
     if form.get("social_security_income"):  # yearly benefit in today's dollars; the engine taxes it by the IRS formula
         client.update(social_security=form["social_security_income"],
                       social_security_start_age=form.get("social_security_start_age") or 67)
@@ -216,6 +289,8 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
         by_id[hid] = row
         current.append(_holding(row, hid, _num(row, "current_market_value", f"holding {hid}"), f"holding {hid}"))
         account_of[hid] = _account(current[-1])
+    if by_rate:
+        client["annual_income_need"] = spending_from_rate(client, current, _num(form, "withdrawal_rate_rule", "client"))
     options = {}
     for k, option in enumerate(payload.get("proposed_options") or [], 1):
         name = option.get("option_name") or option.get("option_id") or f"Option {k}"

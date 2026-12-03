@@ -33,6 +33,11 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   check('holding drop-downs show return before costs and cost to leave', /before costs/.test(sc) && !/Cost to leave or enter/.test(sc));
   const wc = doc.querySelector('.withdrawal-card');
   check('withdrawal card rendered with the sustainable spending table and reasons', !!wc && /Spending that lasts in 90%/.test(wc.textContent) && wc.querySelectorAll('tbody tr').length >= 1 && /the money lasts|why the money runs out/.test(wc.textContent));
+  const strat = [...doc.querySelectorAll('.strategy-notes li')].map(li => li.textContent);
+  check('withdrawal card lists the other withdrawal strategies for the current portfolio in dollars', strat.length >= 2 && strat.some(t => /IRA first/.test(t)) && strat.some(t => /guardrails/i.test(t)) && strat.every(t => /\d a year|little difference/.test(t)));
+  const strategySel = doc.querySelector('#income [name=withdrawal_strategy]'), ruleSel = doc.querySelector('#income [name=spending_rule]'), reserveSel = doc.querySelector('#income [name=cash_reserve]');
+  check('form offers the withdrawal order, spending rule and cash reserve as selects with the conventional defaults', strategySel && strategySel.tagName === 'SELECT' && strategySel.value === 'conventional' && ruleSel && ruleSel.value === 'fixed' && reserveSel && reserveSel.value === 'spend_first' && [...strategySel.options].some(o => o.value === 'bracket_0.12'));
+  check('withdrawal card leads with the suggested rate, says how spending was set and the sell order', !!wc.querySelector('.withdrawal-suggestion') && /the rate (could rise to|should come down to|is about right at)/.test(wc.textContent) && /Spending is the retirement income need entered/.test(wc.textContent) && /taxable accounts first, then tax-deferred/.test(wc.textContent));
   const under = w.__t.renderWithdrawal(fx.withdrawal_underfunded).textContent;
   check('underfunded client: shows years short, a lower spending level and the capital needed', /years short/.test(under) && /why the money runs out/.test(under) && /more invested now|more than 3x the portfolio/.test(under));
   const rc = doc.querySelector('.roth-card');
