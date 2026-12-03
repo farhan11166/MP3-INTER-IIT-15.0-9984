@@ -548,6 +548,28 @@ class ProjectionResult:
             "average_shortfall_age": float(failed.mean()) if failed.size else None,
         }
 
+    def after_withdrawals(self, withdrawals: np.ndarray) -> np.ndarray:
+        """Each path's value at every year end after that year's withdrawal (nominal), shape like `paths`.
+
+        `withdrawals[k]` is the nominal amount taken at the end of year k (k = 1 .. years; index 0 is ignored), for
+        example the retirement spending gap plus the tax on it. It is one amount per year for every path, or a
+        (paths, years + 1) array when the amount differs by path (a tax on that path's own income). Each year the
+        balance first grows by the path's own growth for that year (value at year end / value at year start, fees
+        included), then the withdrawal comes out. A balance never goes below zero: once it is empty it stays empty."""
+        withdrawals = np.asarray(withdrawals, dtype=float)
+        if withdrawals.shape not in ((self.years + 1,), self.paths.shape):
+            raise ValueError(f"withdrawals needs one amount per year, {self.years + 1} in all (or one row per path)")
+        withdrawals = np.broadcast_to(withdrawals, self.paths.shape)
+        out = np.empty(self.paths.shape, dtype=float)
+        balance = self.paths[:, 0].astype(float)
+        out[:, 0] = balance
+        for year in range(1, self.years + 1):
+            previous = self.paths[:, year - 1]
+            growth = np.divide(self.paths[:, year], previous, out=np.zeros_like(balance), where=previous > 0)
+            balance = np.maximum(0.0, balance * growth - withdrawals[:, year])
+            out[:, year] = balance
+        return out
+
     def rows(self) -> list[dict]:
         """One flat row per year, ready for a CSV."""
         return [{

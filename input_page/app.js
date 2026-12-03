@@ -967,6 +967,16 @@ function proposalProjectionHolding(holding, current) {
   return { ...holding, advisory_fee: holding.advisory_fee ?? (sameAsset ? current.advisory_fee : null) };
 }
 
+// Where a holding's money sits, for the tax on a withdrawal (server/service.py _withdrawal_schedule): an annuity by its
+// own wrapper, anything else by its account type.
+function withdrawalAccount(holding) {
+  if (['FIXED_ANNUITY', 'INDEXED_ANNUITY'].includes(holding.asset_class)) {
+    const wrapper = String(holding.annuity_wrapper || '').toLowerCase();
+    return wrapper === 'qualified_roth' ? 'ROTH_IRA' : wrapper === 'qualified' ? 'TRAD_IRA' : 'CONTRACT';
+  }
+  return String(holding.account_tax_wrapper || 'TAXABLE').toUpperCase();
+}
+
 function portfolioRequest(payload, years, inflation) {
   const seen = new Set();
   const currentByHoldingId = new Map(payload.current_holdings.map(holding => [holding.holding_id, holding]));
@@ -978,17 +988,29 @@ function portfolioRequest(payload, years, inflation) {
   };
   const portfolios = [{
     name: unique('Current (CI)'),
-    holdings: payload.current_holdings.map(h => withProjectionInputs({ asset_type: h.asset_class, amount: h.current_market_value }, h))
+    holdings: payload.current_holdings.map(h => withProjectionInputs({ asset_type: h.asset_class, amount: h.current_market_value,
+      account: withdrawalAccount(h), cost_basis: h.cost_basis }, h))
   }];
   (payload.proposed_options || []).forEach((option, index) => {
-    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0).map(h =>
-      withProjectionInputs({ asset_type: h.asset_class, amount: h.proposed_value },
-        proposalProjectionHolding(h, currentByHoldingId.get(h.replaces))));
+    const holdings = option.holdings.filter(h => h.asset_class && h.proposed_value > 0).map(h => {
+      const current = currentByHoldingId.get(h.replaces);
+      const kept = current && current.asset_class === h.asset_class && (!h.ticker || h.ticker.toUpperCase() === current.ticker?.toUpperCase());
+      // a kept holding keeps its account and the gain on what is kept; a new purchase has no gain yet
+      const account = withdrawalAccount({ ...(kept ? current : {}), ...h,
+        account_tax_wrapper: h.account_tax_wrapper || (kept ? current.account_tax_wrapper : null),
+        annuity_wrapper: h.annuity_wrapper || (kept ? current.annuity_wrapper : null) });
+      const basis = kept && current.cost_basis != null && current.current_market_value
+        ? current.cost_basis * Math.min(1, h.proposed_value / current.current_market_value) : h.proposed_value;
+      return withProjectionInputs({ asset_type: h.asset_class, amount: h.proposed_value, account, cost_basis: basis },
+        proposalProjectionHolding(h, current));
+    });
     if (holdings.length) portfolios.push({ name: unique(option.option_name || 'Proposal ' + (index + 1)), option_id: option.option_id, holdings });
   });
-  const { current_age, retirement_age, annual_income_need, other_retire_income } = payload.client;
+  const { current_age, retirement_age, annual_income_need, other_retire_income, filing_status, state_code,
+    social_security_income, social_security_start_age, current_earned_income } = payload.client;
   return { years, inflation, scenario: 'base', portfolios,
-    retirement: { current_age, retirement_age, annual_income_need, other_retire_income } };
+    retirement: { current_age, retirement_age, annual_income_need, other_retire_income, filing_status, state_code,
+      social_security_income, social_security_start_age, current_earned_income } };
 }
 
 function projectionHoldings(payload) {
@@ -998,6 +1020,48 @@ function projectionHoldings(payload) {
       ...proposalProjectionHolding(h, currentByHoldingId.get(h.replaces)),
       current_market_value: h.proposed_value, projectionOption: option.option_name || option.option_id
     })))];
+}
+
+// The same simulated paths as the whole-portfolio chart, after every year's retirement spending and the income tax it
+// costs (server/service.py _withdrawal_schedule). Linear axis: the money can run out, and zero has no place on a log axis.
+function renderAfterWithdrawalsChart(panel, payload, run, state, shown, colors) {
+  const withPaths = shown.filter(p => p.after_withdrawals);
+  if (!withPaths.length) return;
+  const age = payload.client.current_age;
+  const basis = state.real ? 'real' : 'nominal';
+  panel.append(textBlock('h4', 'chart-title', 'Whole portfolio after withdrawals and taxes, current vs proposals, on the same simulated markets ('
+    + (state.real ? "today's dollars" : 'nominal dollars') + ')'));
+  panel.append(Charts.line({
+    xs: Array.from({ length: run.years + 1 }, (_, y) => y), xKind: 'number', yScale: 'linear', yZero: true, height: 300,
+    xTick: y => (age === null ? 'Year ' + y : 'Age ' + (age + y)),
+    xLabel: y => (age === null ? 'Year ' + y : 'Age ' + (age + y) + ' (year ' + y + ')'),
+    tableHeading: age === null ? 'Year' : 'Age', tableStep: run.years > 20 ? 5 : 2,
+    yFormat: compactMoney, valueFormat: money, label: 'Projected portfolio value after withdrawals and taxes, current and proposals',
+    series: shown.map((portfolio, index) => portfolio.after_withdrawals && ({
+      id: 'after' + index, name: portfolio.name, shortName: portfolio.name, color: colors[index],
+      // no 10th-90th band: on a linear axis its top end (good markets) squashes the medians flat
+      values: portfolio.after_withdrawals.series[basis].p50, endLabel: true
+    })).filter(Boolean)
+  }));
+  const first = withPaths[0].after_withdrawals;
+  const client = payload.client;
+  const lines = ['The same market paths as the chart above, with money taken out every year from retirement'
+    + (client.retirement_age != null ? ' at ' + client.retirement_age : '') + ': the spending need'
+    + (client.annual_income_need != null ? ' (' + money(client.annual_income_need) + ' a year in today’s dollars, raised by inflation)' : '')
+    + ' less other retirement income and Social Security from its start age, plus the year’s income tax on that income and on the withdrawal itself '
+    + '(' + first.filing_status + ', ' + (first.state ? first.state + ' state tax' : 'no state tax') + ', today’s federal brackets, capital gains rates and NIIT).',
+    'Money is taken from every holding in proportion to its value, so each withdrawal is taxed by where the money sits: traditional IRA money as ordinary income, '
+    + 'the gain share of taxable holdings as a capital gain, Roth money not at all.',
+    'First retirement year for ' + withPaths[0].name + ': about ' + money(first.first_withdrawal_today) + ' taken from the portfolio, of which '
+    + money(first.first_year_tax_today) + ' is income tax (today’s dollars).',
+    'Every year from today, before and after retirement, the interest on taxable cash (money market, Treasuries, CDs) is also taxed as it is earned, '
+    + 'at the client’s ordinary rate: ' + (first.interest_tax_rate_working * 100).toFixed(1) + '% while working, '
+    + (first.interest_tax_rate_retired * 100).toFixed(1) + '% in retirement. Gains on taxable funds are taxed when they are sold; '
+    + 'IRA, Roth and annuity growth is not taxed while it stays invested.',
+    'Share of paths that run empty by age ' + (age + run.years) + ': ' + withPaths.map(p => p.name + ' '
+      + Math.round(p.after_withdrawals.prob_empty_by_end * 100) + '%').join(', ') + '. Each line is the median path; the table view lists its values. '
+    + 'No savings are added before retirement.'];
+  panel.append(textBlock('p', 'chart-caption', lines.join(' ')));
 }
 
 function renderPortfolioChart(panel, payload, analysis, run, state) {
@@ -1047,6 +1111,7 @@ function renderPortfolioChart(panel, payload, analysis, run, state) {
   lines.push('Share of paths ending below the starting value: '
     + shown.map(p => p.name + ' ' + (p.prob_below_start * 100).toFixed(0) + '%').join(', ') + '.');
   panel.append(textBlock('p', 'chart-caption', lines.join(' ')));
+  renderAfterWithdrawalsChart(panel, payload, run, state, shown, colors);
   const basisByAsset = new Map();
   run.portfolios.forEach(p => p.holdings.forEach(h =>
     basisByAsset.set(h.commodity ? commodityLabel(h.commodity) : assetLabel(h.asset_type), h.basis)));

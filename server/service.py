@@ -553,8 +553,84 @@ def _holdings(raw, where: str) -> list[dict]:
                 entry[key] = value
         if entry["asset_type"].upper() == "COMMODITY":
             entry["commodity"] = _choice(item, "commodity")
+        # where the money sits and what was paid for it: they set the tax on a withdrawal (_withdrawal_schedule)
+        account = str(item.get("account") or "TAXABLE").upper()
+        entry["account"] = account if account in WITHDRAWAL_ACCOUNTS else "TAXABLE"
+        if item.get("cost_basis") not in (None, ""):
+            entry["cost_basis"] = _number(item, "cost_basis", 0, 0, 1e13)
         holdings.append(entry)
     return holdings
+
+
+# How a withdrawal from each kind of account is taxed: a traditional IRA (or an annuity held in one) as ordinary income,
+# a taxable account on its gain over cost basis as a capital gain, a non-qualified annuity on its gain as ordinary
+# income, a Roth not at all.
+WITHDRAWAL_ACCOUNTS = ("TAXABLE", "TRAD_IRA", "ROTH_IRA", "CONTRACT")
+NO_GAIN_TYPES = {"MONEY_MARKET", "TREASURY", "CD"}  # cash-like: their interest is taxed as it is paid, not on sale
+
+
+def _withdrawal_schedule(retirement: dict, holdings: list[dict], elapsed, inflation: float) -> tuple[list[float], dict]:
+    """The nominal amount taken from one portfolio at the end of each projection year (index 0 unused), and a summary.
+
+    From the retirement age the client spends `annual_income_need` (today's dollars, raised by inflation). Other
+    retirement income counts as taxable income from the retirement age and Social Security from its start age, both in
+    today's dollars and raised by inflation, as in the funding table (ProjectionResult.retirement_funding). The portfolio
+    pays what they leave short plus all of that year's income tax: the tax on the pension and Social Security and the
+    tax the withdrawal itself triggers. Money is taken from every holding in proportion to its starting value, so the
+    withdrawal is a fixed mix: ordinary income for traditional IRA money and an annuity's gain, a capital gain for
+    the gain share of a taxable holding, nothing for Roth money. Tax comes from projections/new/taxes.py (federal
+    brackets, capital gains rates, NIIT, state tax) at today's brackets, in today's dollars."""
+    from server.tax_rates import _taxes
+    taxes = _taxes()
+    total = sum(h["amount"] for h in holdings) or 1.0
+    ordinary_share = gain_share = 0.0
+    for h in holdings:
+        share = h["amount"] / total
+        basis = h.get("cost_basis")
+        gain = 0.0 if basis is None or not h["amount"] else max(0.0, h["amount"] - basis) / h["amount"]
+        if h["account"] == "TRAD_IRA":
+            ordinary_share += share
+        elif h["account"] == "CONTRACT":
+            ordinary_share += share * gain
+        elif h["account"] == "TAXABLE" and h["page_type"] not in NO_GAIN_TYPES:
+            gain_share += share * gain
+    status = str(retirement.get("filing_status") or "").upper()
+    status = status if status in taxes.FED_BRACKETS else "SINGLE"
+    state = str(retirement.get("state_code") or "").upper()
+    current_age, retire = int(retirement["current_age"]), int(retirement["retirement_age"])
+    need = float(retirement.get("annual_income_need") or 0)
+    pension = float(retirement.get("other_retire_income") or 0)
+    benefit = float(retirement.get("social_security_income") or 0)
+    benefit_age = int(retirement.get("social_security_start_age") or 67)
+
+    def tax(age, withdrawn):
+        context = taxes.TaxContext(status, state, age, taxes.TAX_YEAR, 1.0)
+        income = taxes.Income(ordinary=pension + withdrawn * ordinary_share,
+                              social_security=benefit if age >= benefit_age else 0.0,
+                              ltcg=withdrawn * gain_share, nii=withdrawn * (gain_share + ordinary_share))
+        return taxes.total_tax(income, context)
+
+    amounts, taxes_paid = [0.0], []
+    for year in range(1, len(elapsed)):
+        age = current_age + year - 1          # year k pays for the age the client reaches at its start
+        index = (1 + inflation) ** float(elapsed[year])
+        if age < retire or not need:
+            amounts.append(0.0)
+            continue
+        cash_in = pension + (benefit if age >= benefit_age else 0.0)
+        withdrawn = 0.0                       # today's dollars; grows until it covers the gap and its own tax
+        for _ in range(30):
+            wanted = max(0.0, need + tax(age, withdrawn) - cash_in)
+            if abs(wanted - withdrawn) < 0.5:
+                break
+            withdrawn = wanted
+        taxes_paid.append(tax(age, withdrawn))
+        amounts.append(withdrawn * index)
+    first = next((i for i, a in enumerate(amounts) if a), None)
+    summary = {"ordinary_share": ordinary_share, "gain_share": gain_share, "filing_status": status, "state": state or None,
+               "first_withdrawal_today": amounts[first] / (1 + inflation) ** float(elapsed[first]) if first else 0.0,
+               "first_year_tax_today": taxes_paid[0] if taxes_paid else 0.0}
+    return amounts, summary
 
 
 def compare(payload: dict) -> dict:
@@ -849,12 +925,46 @@ def project_portfolios(payload: dict) -> dict:
         return {basis: {f"p{q}": [round(v, 2) for v in getattr(result, basis)(q)[:years + 1].tolist()] for q in (10, 50, 90)}
                 for basis in ("nominal", "real")}
 
+    def after_withdrawals(result, parts, holdings):
+        """The same paths after every year's taxes and spending, or None: from today the yearly tax on the interest
+        taxable cash-like holdings earn on that path (taxed as it is paid, whether spent or not), and from retirement
+        the spending gap plus the income tax it costs (see _withdrawal_schedule)."""
+        if not funding_args or not retirement.get("annual_income_need"):
+            return None
+        import numpy as np
+        from server.tax_rates import client_tax_rates
+        form = {**retirement, "current_age": funding_args[0], "retirement_age": funding_args[1]}
+        amounts, summary = _withdrawal_schedule(form, holdings, result.elapsed, inflation)
+        # interest on taxable cash: each path's own yearly gain on those holdings, at the client's ordinary rate
+        # (on the salary while working, on retirement income after; marginal federal + state from the tax tables)
+        cash = [part.paths for part, held in zip(parts, holdings)
+                if held["account"] == "TAXABLE" and held["page_type"] in NO_GAIN_TYPES]
+        interest = np.zeros(result.paths.shape)
+        if cash:
+            growth = sum(np.diff(path, axis=1) for path in cash)
+            interest[:, 1:] = np.maximum(0.0, growth)
+        working = client_tax_rates({**form, "current_age": funding_args[0]})["ordinary"]
+        retired = client_tax_rates({**form, "current_age": max(funding_args[0], funding_args[1])})["ordinary"]
+        ages = funding_args[0] + np.arange(result.paths.shape[1]) - 1     # year k is the year the client is this age
+        rate = np.where(ages >= funding_args[1], retired, working)
+        interest_tax = interest * rate[None, :]
+        paths = result.after_withdrawals(np.array(amounts)[None, :] + interest_tax)
+        summary.update(interest_tax_rate_working=working, interest_tax_rate_retired=retired,
+                       first_year_interest_tax=float(np.median(interest_tax[:, 1])) if interest_tax.shape[1] > 1 else 0.0)
+        deflate = (1 + inflation) ** result.elapsed
+        series = {"nominal": paths, "real": paths / deflate}
+        empty = (paths[:, years] <= 0).mean()   # at the chart's last year, which the simulation can run past
+        return {**summary, "prob_empty_by_end": float(empty),
+                "series": {basis: {f"p{q}": [round(v, 2) for v in np.percentile(values, q, axis=0)[:years + 1].tolist()]
+                                   for q in (10, 50, 90)} for basis, values in series.items()}}
+
     return _clean({
         "years": years, "scenario": scenario, "inflation": inflation, "start_date": run.market.start_date,
         "portfolios": [{
             "name": name, "option_id": option_ids[name], "amount": total.amount, "series": curves(total),
             "prob_below_start": total.prob_below_start(years),
             "retirement_funding": total.retirement_funding(*funding_args) if funding_args else None,
+            "after_withdrawals": after_withdrawals(total, parts, portfolios[name]),
             "holdings": [{"asset_type": held["page_type"], "amount": part.amount, "basis": part.basis,
                           "ticker": held.get("coin", held.get("ticker")),
                           **({"commodity": held["commodity"].strip().upper()} if "commodity" in held else {}),

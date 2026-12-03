@@ -392,3 +392,24 @@ def test_http_project_portfolios_round_trip(live_server):
 def test_project_reports_the_data_basis():
     out = service.project({"asset_type": "BOND_FUND", "amount": 1000, "years": 5})
     assert out["basis"] == "own history file" or out["basis"].startswith("placeholder")  # depends on data/history
+
+
+def test_projection_takes_retirement_spending_and_its_income_tax_out_of_the_paths():
+    holdings = [{"asset_type": "ETF", "amount": 600000, "account": "TRAD_IRA"},
+                {"asset_type": "ETF", "amount": 400000, "account": "ROTH_IRA"}]
+    request = {"years": 30, "inflation": 0.025, "n_paths": 300, "portfolios": [{"name": "CI", "holdings": holdings}],
+               "retirement": {"current_age": 60, "retirement_age": 65, "annual_income_need": 80000, "other_retire_income": 0,
+                              "filing_status": "MFJ", "state_code": "TX", "social_security_income": 30000,
+                              "social_security_start_age": 67}}
+    out = service.project_portfolios(request)["portfolios"][0]
+    after, plain = out["after_withdrawals"], out["series"]["nominal"]["p50"]
+    p50 = after["series"]["nominal"]["p50"]
+    assert p50[:6] == plain[:6]                         # nothing comes out before retirement (year 5 = age 65 starts it)
+    assert p50[-1] < plain[-1]
+    assert after["ordinary_share"] == pytest.approx(0.6) and after["gain_share"] == 0
+    # the first retirement year: 80,000 of spending plus the tax on an IRA withdrawal (Roth money is tax-free)
+    assert after["first_year_tax_today"] > 0
+    assert after["first_withdrawal_today"] == pytest.approx(80000 + after["first_year_tax_today"], rel=1e-3)
+    request.pop("retirement")
+    assert service.project_portfolios(request)["portfolios"][0]["after_withdrawals"] is None
+

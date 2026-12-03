@@ -504,3 +504,15 @@ def test_bracket_fill_uses_the_unused_deduction_and_the_payout_cola_applies():
     paying = [{"id": "a", "asset_type": "INCOME_ANNUITY", "value": 100000, "payout_rate": 0.06, "cola": 0.03}]
     rows = run(_client(current_age=70, eval_ages=[70, 80]), paying, None, [{"name": "Base", "rates": {}}])["scenarios"][0]["strategies"]["CI"]["yearly"]
     assert rows[1]["guaranteed_income"] > rows[0]["guaranteed_income"] * 1.02
+
+
+def test_after_withdrawals_grows_each_path_then_takes_the_withdrawal_out():
+    paths = np.array([[100.0, 110.0, 121.0, 133.1], [100.0, 90.0, 81.0, 72.9]])
+    result = core.ProjectionResult("X", 100.0, paths, 0.02)
+    assert np.allclose(result.after_withdrawals(np.zeros(4)), paths)           # nothing taken: the plain paths
+    out = result.after_withdrawals(np.array([0.0, 0.0, 50.0, 50.0]))
+    assert np.allclose(out[0], [100.0, 110.0, 71.0, 28.1])                       # 110 x 1.1 - 50, then 71 x 1.1 - 50
+    assert np.allclose(out[1], [100.0, 90.0, 31.0, 0.0])                         # runs out and stays at zero
+    with pytest.raises(ValueError):
+        result.after_withdrawals(np.zeros(3))
+
