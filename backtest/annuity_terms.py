@@ -16,10 +16,26 @@ import re
 from datetime import date
 
 PAYOUTS_PER_YEAR = {"monthly": 12, "quarterly": 4, "semiannual": 2, "annual": 1}
-WRAPPERS = ("qualified", "non_qualified")
+WRAPPERS = ("qualified", "qualified_roth", "non_qualified")   # qualified = held in a traditional IRA; qualified_roth = in a Roth IRA
 STATUSES = ("accumulation", "annuitised")
 
-_COMMON = (("annuity_issue_date", "the issue date"), ("annuity_wrapper", "the tax wrapper (qualified or non-qualified)"),
+
+def annuity_account(wrapper) -> str | None:
+    """The account a contract sits in for its tax wrapper: TRAD_IRA for qualified (also "traditional IRA", "IRA",
+    "401k"), ROTH_IRA for qualified_roth (anything with "roth"), TAXABLE for non-qualified. None when unreadable."""
+    code = str(wrapper or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if not code:
+        return None
+    if "roth" in code:
+        return "ROTH_IRA"
+    if re.match(r"^non_?qualified$", code) or code in ("nq", "taxable"):
+        return "TAXABLE"
+    if "qualified" in code or "ira" in code or "trad" in code or "401" in code:
+        return "TRAD_IRA"
+    return None
+
+_COMMON = (("annuity_issue_date", "the issue date"),
+           ("annuity_wrapper", "the tax wrapper (qualified: traditional IRA, qualified_roth: Roth IRA, or non-qualified)"),
            ("contract_status", "the contract status (accumulation or annuitised)"),
            ("annuity_term_years", "the accumulation term in years"),
            ("surrender_schedule", "the surrender schedule (enter 0 if there is none)"),
@@ -113,6 +129,9 @@ def prepare_rows(data: dict, today: date) -> tuple[dict, list[str]]:
         if missing:
             raise ValueError(f"{kind.replace('_', ' ').title()} {hid} needs {', '.join(missing)}. "
                              "Enter the contract's terms; there are no defaults.")
+        if annuity_account(row.get("annuity_wrapper")) is None:
+            raise ValueError(f"{kind.replace('_', ' ').title()} {hid}: annuity_wrapper must be qualified (traditional IRA), "
+                             f"qualified_roth (Roth IRA) or non_qualified, not {row.get('annuity_wrapper')!r}")
         year, rate, effective = surrender_charge(row, today)
         if _blank(row.get("exit_surrender_pct")):   # a blank from a file or the API means "use the schedule"
             row["exit_surrender_pct"] = effective

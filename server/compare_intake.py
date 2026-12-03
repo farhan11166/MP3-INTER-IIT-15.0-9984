@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date
 
 from backtest.units import check_rate_units
-from backtest.annuity_terms import contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
+from backtest.annuity_terms import annuity_account, contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
 
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
 # separately); CASH is the interest rate. The client's own inflation assumption applies.
@@ -101,7 +101,11 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
         spec["expected_return"] = float(row["fixed_rate"])  # the guaranteed rate
     if row.get("asset_class") in ("INDEXED_ANNUITY", "FIXED_ANNUITY"):
         # the contract's own wrapper, surrender schedule, free withdrawal and age: this engine charges the surrender
-        spec["account"] = "TRAD_IRA" if str(row["annuity_wrapper"]).lower() == "qualified" else "TAXABLE"
+        account = annuity_account(row["annuity_wrapper"])   # qualified: traditional IRA; qualified_roth: Roth IRA; non_qualified: taxable
+        if account is None:
+            raise ValueError(f"{where}: annuity_wrapper must be qualified (traditional IRA), qualified_roth (Roth IRA) or "
+                             f"non_qualified, not {row['annuity_wrapper']!r}")
+        spec["account"] = account
         spec["surrender_schedule"] = parse_schedule(row["surrender_schedule"])
         spec["free_withdrawal_pct"] = float(row["free_withdrawal_pct"])
         spec["contract_year"] = contract_year(row["annuity_issue_date"], date.today())
@@ -170,9 +174,13 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
     form = payload.get("client") or {}
+    if form.get("annual_income_need") in (None, "") and form.get("current_earned_income") not in (None, ""):
+        # the page's own rule when the need is blank: 80% of the salary (the usual replacement rate)
+        form = {**form, "annual_income_need": round(0.8 * _num(form, "current_earned_income", "client"))}
     for key in ("current_age", "retirement_age", "annual_income_need"):
-        if form.get(key) is None:
-            raise ValueError(f"client.{key} is required for the after-tax comparison")
+        if form.get(key) in (None, ""):
+            raise ValueError(f"client.{key} is required for the after-tax comparison"
+                             + (" (or current_earned_income, from which 80% is taken)" if key == "annual_income_need" else ""))
     form = {**form, "current_age": int(_num(form, "current_age", "client")), "retirement_age": int(_num(form, "retirement_age", "client")),
             "annual_income_need": _num(form, "annual_income_need", "client")}
     # evaluation ages below the client's age are dropped; a client past 90 is evaluated at their own age

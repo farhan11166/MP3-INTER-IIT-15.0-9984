@@ -1,0 +1,86 @@
+// The results page rendered in jsdom from a saved fixture (tests/page/fixture.json: the demo d305 run through the
+// API handlers), plus the form flows that need no server. Run by tests/test_page_render.py; needs node and jsdom
+// (NODE_PATH pointing at a folder with node_modules/jsdom). Usage: node harness.js <repo root> <fixture.json>
+const { JSDOM } = require('jsdom'); const fs = require('fs');
+const root = process.argv[2];
+const html = fs.readFileSync(root + '/input_page/index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
+const w = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true }).window;
+w.eval("window.Charts = new Proxy({}, { get: (_, k) => k === 'redrawAll' ? () => {} : () => document.createElement('div') });");
+w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson };');
+const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); const doc = w.document;
+const ok = []; const check = (n, c) => { ok.push(c); console.log((c ? 'PASS ' : 'FAIL ') + n); };
+const later = (v, ms) => new Promise(r => setTimeout(() => r(v), ms));
+const body = () => doc.getElementById('resultsBody').textContent, headline = () => doc.getElementById('resultsHeadline').textContent;
+const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textContent);
+(async () => {
+  const comparison = later(fx.comparison, 40), scores = later(fx.scores, 20), recommendation = later(fx.recommendation, 80);
+  const roth = later(fx.roth, 30), withdrawal = later(fx.withdrawal, 25);
+  w.__t.renderResults(fx.payload, fx.analysis, [], { error: 'n/a' }, comparison, { options: [] }, scores, recommendation, roth, withdrawal);
+  check('one headline, and it waits for the verdict (not the backtest sentence)', /Working out the verdict/.test(headline()));
+  await later(null, 400);
+  const fwd = h2().findIndex(t => t.startsWith('Looking forward')), back = h2().findIndex(t => t.startsWith('Looking back'));
+  check('sections: forward, back, and a collapsed each-asset fold', fwd >= 0 && back > fwd && !!doc.querySelector('#resultsBody details.results-fold > summary'));
+  const heads = [...doc.querySelectorAll('#resultsBody th')].map(th => th.textContent);
+  check('no extrapolated wealth-at-age columns in the backtest table', !heads.some(h => /Wealth at|Funds spending/.test(h)));
+  check('the backtest sentence is a note inside "Looking back", not the headline', /On real history:/.test(body()) && !/On real history/.test(headline()));
+  const plain = fx.recommendation.plain && !fx.recommendation.plain.error ? fx.recommendation.plain : null;
+  check('headline is the plain answer (or the lead verdict with its confidence)', plain ? headline() === plain.headline + '.' : /^(Switch to:|Keep the current portfolio).*confidence\)$/.test(headline()));
+  check('lead card rendered (plain answer with its reasons, or the three checks)', !!doc.querySelector('.lead-card') && (plain ? /Our answer/.test(doc.querySelector('.lead-card').textContent) : /Projection/.test(doc.querySelector('.lead-card').textContent)));
+  check('comparison card rendered with the history table', /What the simulations are drawn from/.test(body()) && /Stocks, funds and ETFs/.test(body()) && /weight on history/.test(body()));
+  const sc = doc.querySelector('.score-card').textContent;
+  check('score card leads with dollars and odds', /What matters first/.test(sc) && /after tax at the last age on average/.test(sc) && /to switch on day one/.test(sc));
+  check('score card explains the split, tolerance and no cap', /risk tolerance of/.test(sc) && /50% holdings/.test(sc) && /wealth \d+%/.test(sc) && /no cap/.test(sc));
+  check('holding drop-downs show return before costs and cost to leave', /before costs/.test(sc) && !/Cost to leave or enter/.test(sc));
+  const wc = doc.querySelector('.withdrawal-card');
+  check('withdrawal card rendered with the sustainable spending table and reasons', !!wc && /Spending that lasts in 90%/.test(wc.textContent) && wc.querySelectorAll('tbody tr').length >= 1 && /the money lasts|why the money runs out/.test(wc.textContent));
+  const under = w.__t.renderWithdrawal(fx.withdrawal_underfunded).textContent;
+  check('underfunded client: shows years short, a lower spending level and the capital needed', /years short/.test(under) && /why the money runs out/.test(under) && /more invested now|more than 3x the portfolio/.test(under));
+  const rc = doc.querySelector('.roth-card');
+  check('Roth card rendered with verdict, four plans and the bracket tops', !!rc && /Convert:|Keep the traditional IRA/.test(rc.textContent) && rc.querySelectorAll('tbody tr').length >= 4 && /22% up to/.test(rc.textContent));
+  check('withdrawal and Roth cards render empty on status none', w.__t.renderWithdrawal({ status: 'none', note: 'x' }).textContent === '' && w.__t.renderRoth({ status: 'none' }).textContent === '');
+  // the form
+  w.__t.addHolding('ETF'); w.__t.addHolding('FIXED_ANNUITY');
+  const rows = [...doc.querySelectorAll('#holdings .holding')];
+  const acct = rows.map(r => r.querySelector('[name=account_tax_wrapper]').closest('label').hidden);
+  check('account type shown for an ETF and hidden for an annuity', acct[0] === false && acct[1] === true);
+  const wrapperCodes = w.__t.selectChoices.annuitywrapper.map(([code]) => code);
+  check('annuity tax wrapper offers non-qualified, traditional IRA and Roth IRA', wrapperCodes.includes('non_qualified') && wrapperCodes.includes('qualified') && wrapperCodes.includes('qualified_roth'));
+  const box = doc.createElement('div'); doc.body.append(box);
+  w.__t.addProposed(box, { asset_class: 'ETF', ticker: 'VTI', account_tax_wrapper: 'TAXABLE', roth_conversion_bracket: '0.22' });
+  w.__t.addProposed(box, { asset_class: 'ETF', ticker: 'VTI', account_tax_wrapper: 'TRAD_IRA', roth_conversion_bracket: '0.22' });
+  const plan = [...box.querySelectorAll('[name=roth_conversion_bracket]')];
+  check('Roth plan hidden and cleared on a taxable row, kept on a traditional IRA row', plan[0].closest('label').hidden && plan[0].value === '' && !plan[1].closest('label').hidden && plan[1].value === '0.22');
+  const acctSel = plan[1].closest('.fields').querySelector('[name=account_tax_wrapper]');
+  acctSel.value = 'ROTH_IRA'; acctSel.dispatchEvent(new w.Event('change'));
+  check('changing the account away from a traditional IRA hides the plan', plan[1].closest('label').hidden && plan[1].value === '');
+  const sug = { option_id: 'recommended', option_name: 'Suggested (not recommended): Trim X', holdings: [
+    { replaces: 'h1', asset_class: 'SP500_INDEX', ticker: 'SP500', proposed_value: 1000, account_tax_wrapper: 'TRAD_IRA', advisory_fee: 0.01 },
+    { replaces: null, asset_class: 'BOND_FUND', ticker: 'BND', proposed_value: 500, account_tax_wrapper: 'TAXABLE', expense_ratio: 0.0005 }] };
+  const recCard = w.__t.renderRecommendation({ ...fx.recommendation, suggested_option: sug, suggested_is_recommended: false });
+  check('recommendation card explains the suggested proposal and offers to add it', /No proposal was given, so the tool suggested one/.test(recCard.textContent) && /does not beat keeping/.test(recCard.textContent) && !!recCard.querySelector('button.adopt-suggestion'));
+  const before = w.__t.panels().length;
+  w.__t.adoptSuggestion(sug);
+  const panel = w.__t.panels()[w.__t.panels().length - 1];
+  const vals = [...panel.querySelectorAll('.holding.proposed')].map(r => [r.querySelector('[name=replaces]').value, r.querySelector('[name=asset_class]').value, r.querySelector('[name=account_tax_wrapper]').value, r.querySelector('[name=proposed_value]').value]);
+  check('adopting the suggestion adds a proposal panel with its rows and accounts', w.__t.panels().length === before + 1 && vals.length >= 2 && vals[0][1] === 'SP500_INDEX' && vals[0][2] === 'TRAD_IRA' && vals[0][3] === '1000' && vals[1][1] === 'BOND_FUND');
+  w.__t.showProposed();
+  const editedPanels = () => w.__t.panels().filter(p => [...p.querySelectorAll('.holding.proposed')].some(r => r.dataset.pristine !== '1')).length;
+  const panelsBefore = w.__t.panels().length;
+  w.__t.createOption();
+  const sent = w.__t.collectInputs().proposed_options.length;
+  check('untouched proposal panels are dropped from the run; edited ones are sent', w.__t.panels().length === panelsBefore + 1 && sent === editedPanels() && sent < w.__t.panels().length);
+  const csv = fs.readFileSync(root + '/data/sample_clients.csv', 'utf8');
+  const groups = w.__t.groupsFromCsv(w.__t.parseCsv(csv));
+  const notes = { untyped: 0, unreadable: 0 };
+  const d0 = w.__t.draftFromGroup(groups[0], notes);
+  check('CSV import maps ci_* columns and builds a proposal', groups.length >= 1 && d0.holdings.length >= 1 && d0.holdings[0].holding_id !== '' && d0.holdings[0].asset_class !== '' && d0.proposals.length === 1 && d0.proposals[0].rows.length >= 1);
+  check('non-qualified wrapper is taxable; $1,200 reads as 1200', w.__t.accountCode('non-qualified') === 'TAXABLE' && w.__t.importedValue('money', '$1,200', notes) === '1200');
+  const d305 = JSON.parse(fs.readFileSync(root + '/data/sample_inputs/demos/d305_traditional_ira_roth_question.json', 'utf8'));
+  const dj = w.__t.draftFromGroup(w.__t.groupsFromJson(d305)[0], notes);
+  check('JSON import keeps the traditional IRA account and the Roth plan on the proposal', dj.holdings[0].account_tax_wrapper === 'TRAD_IRA' && dj.proposals[0].rows[0].roth_conversion_bracket === '0.22' && dj.proposals[1].rows[0].account_tax_wrapper === 'ROTH_IRA');
+  const folded = n => { const d = [...doc.querySelectorAll('details')].find(x => x.querySelector('summary') && x.querySelector('summary').textContent.startsWith(n)); return d ? d.open : null; };
+  check('hidden by default: candidates, history basis, per-asset analysis', folded('Everything tried') === false && folded('The history behind') === false && folded('Analysis of each asset') === false);
+  check('no per-holding projection charts and no bad-year settings', !/Compare with|Every method in numbers|Random bad years/.test(body()));
+  console.log((ok.filter(Boolean).length) + ' of ' + ok.length + ' checks passed');
+  process.exit(ok.every(Boolean) ? 0 : 1);
+})().catch(e => { console.log('ERROR', e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); });

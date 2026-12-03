@@ -48,7 +48,7 @@ what is missing (the page marks the fields required). Terms are listed in `backt
 | Field | FA | FIA | Meaning and use |
 |---|---|---|---|
 | `annuity_issue_date` | yes | yes | sets the contract year today, which picks the surrender charge |
-| `annuity_wrapper` | yes | yes | `non_qualified` or `qualified` (a qualified annuity is held in an IRA) |
+| `annuity_wrapper` | yes | yes | `non_qualified`, `qualified` (held in a traditional IRA) or `qualified_roth` (held in a Roth IRA) |
 | `contract_status` | yes | yes | `accumulation` or `annuitised`; an annuitised contract is paying out and cannot be sold or reduced |
 | `annuity_term_years` | yes | yes | accumulation term; the money is locked for it |
 | `surrender_schedule` | yes | yes | charge for contract year 1, 2, 3, ... in percent, typed like `7, 6, 5, 4, 3, 2, 1` (enter `0` if none) |

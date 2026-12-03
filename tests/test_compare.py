@@ -103,6 +103,7 @@ def test_intake_conversion_rules():
         convert(data)
     data = json.loads((SAMPLES / "with_cost_details_example.json").read_text())
     data["client"].pop("annual_income_need")
+    data["client"]["current_earned_income"] = None   # no salary to take 80% of either
     with pytest.raises(ValueError):
         convert(data)
 
@@ -188,3 +189,13 @@ def test_compare_refuses_an_option_without_holdings():
         compare({"client": {"current_age": 60, "retirement_age": 65, "annual_income_need": 1000, "filing_status": "SINGLE"},
                  "current_portfolio": [{"id": "a", "asset_type": "ETF", "value": 1000}], "proposed_options": [{"name": "Empty"}],
                  "scenarios": [{"name": "Base", "rates": {"EQUITY": 0.07}}]})
+
+
+def test_a_blank_spending_need_falls_back_to_80_percent_of_salary():
+    from server.compare_intake import convert
+    data = json.loads((SAMPLES / "demos" / "d305_traditional_ira_roth_question.json").read_text())
+    data["client"]["annual_income_need"] = None            # salary 90,000 on the form
+    assert convert(data)[0]["annual_income_need"] == 72000
+    data["client"]["current_earned_income"] = None
+    with pytest.raises(ValueError, match="annual_income_need is required"):
+        convert(data)

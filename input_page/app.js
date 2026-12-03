@@ -74,8 +74,6 @@ const selectChoices = {
   commodity: [['', 'Select commodity'], ...COMMODITIES],
   commoditytax: [['', 'Select if known'], ['collectibles', 'Precious metal treated as a collectible'],
     ['standard_capital', 'Standard capital gain on shares or notes'], ['section_1256', 'Direct contract subject to Section 1256']],
-  commodityaccount: [['', 'Taxable brokerage (default)'], ['TAXABLE_BROKERAGE', 'Taxable brokerage'],
-    ['TRAD_IRA', 'Traditional IRA'], ['ROTH_IRA', 'Roth IRA']],
   state: [['', 'Select if known'], ...STATES.map(code => [code, code])],
   filing: [['', 'Select if known'], ['SINGLE', 'Single'], ['MFJ', 'Married filing jointly'], ['MFS', 'Married filing separately'], ['HOH', 'Head of household']],
   boolean: [['', 'Unknown'], ['true', 'Yes'], ['false', 'No']],
@@ -83,7 +81,7 @@ const selectChoices = {
   stocksize: [['', 'Large (default)'], ['mid', 'Mid-size'], ['small', 'Small']],
   annuityindex: [['', 'Select index'], ['SP500', 'S&P 500'], ['DJIA', 'Dow Jones'], ['NASDAQ', 'Nasdaq Composite'], ['RUSSELL2000', 'Russell 2000']],
   payoutfrequency: [['', 'Select frequency'], ['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['semiannual', 'Twice a year'], ['annual', 'Yearly']],
-  annuitywrapper: [['', 'Select'], ['non_qualified', 'Non-qualified'], ['qualified', 'Qualified (held in an IRA)']],
+  annuitywrapper: [['', 'Select'], ['non_qualified', 'Non-qualified (outside an IRA)'], ['qualified', 'Qualified: traditional IRA'], ['qualified_roth', 'Qualified: Roth IRA']],
   accounttype: [['', 'Taxable (default)'], ['TAXABLE', 'Taxable brokerage'], ['TRAD_IRA', 'Traditional IRA / 401(k) (pre-tax)'], ['ROTH_IRA', 'Roth IRA / Roth 401(k)']],
   rothbracket: [['', 'No conversion'], ['all', 'Convert everything now'], ['0.12', 'Fill the 12% bracket each year'], ['0.22', 'Fill the 22% bracket each year'], ['0.24', 'Fill the 24% bracket each year']],
   contractstatus: [['', 'Select'], ['accumulation', 'Accumulation (not paying out yet)'], ['annuitised', 'Annuitised (paying out)']]
@@ -98,7 +96,8 @@ const selectChoices = {
 // Cost basis (and a stock's purchase date, for short or long term) price the tax on a sale. Current holdings only.
 const FUND_FIELDS = ['expense_ratio', 'exit_surrender_pct', 'cost_basis', 'purchase_date'];
 const STOCK_FIELDS = ['cost_basis', 'purchase_date'];
-const COMMODITY_SALE_TERMS = ['commodity_tax_treatment', 'account_tax_wrapper', 'commodity_exit_fee'];
+// the account type is the holding's own field (account_tax_wrapper, shown for every asset but annuities), so it is not a term here
+const COMMODITY_SALE_TERMS = ['commodity_tax_treatment', 'commodity_exit_fee'];
 const HOLDING_ONLY_TERMS = new Set(['cost_basis', 'purchase_date', ...COMMODITY_SALE_TERMS]);
 const ANNUITY_COMMON = ['annuity_issue_date', 'annuity_wrapper', 'contract_status', 'annuity_term_years', 'surrender_schedule',
   'free_withdrawal_pct', 'payout_rate', 'payout_amount', 'payout_frequency', 'payout_start_date'];
@@ -117,7 +116,6 @@ const contractFields = [
   ['purchase_date', 'Purchase date (short or long term)', 'date'],
   ['commodity_product', 'Product name or ticker', 'text'],
   ['commodity_tax_treatment', 'Tax treatment on sale', 'commoditytax'],
-  ['account_tax_wrapper', 'Account type', 'commodityaccount'],
   ['commodity_exit_fee', 'Product sale fee (% of proceeds)', 'percent', false, 'any'],
   ['annuity_index', 'Index benchmark', 'annuityindex'],
   ['fixed_rate', 'Guaranteed rate of compounding (% a year)', 'percent', false, 'any'],
@@ -306,7 +304,8 @@ function annuityImport(asset, entry, notes) {
     fixed_rate: take('fixed_rate', 'percent'), cap_rate: take('cap_rate', 'percent'), floor_rate: take('floor_rate', 'percent'),
     participation_rate: take('participation_rate', 'percent'), annuity_term_years: take('annuity_term_years', 'text'),
     annuity_issue_date: take('annuity_issue_date', 'text'), payout_start_date: take('payout_start_date', 'text'),
-    annuity_wrapper: choice('annuity_wrapper', 'annuitywrapper', value => value.replace('non_qualified', 'non_qualified').replace('nonqualified', 'non_qualified')),
+    annuity_wrapper: choice('annuity_wrapper', 'annuitywrapper', value => (/roth/.test(value) ? 'qualified_roth'
+      : /^non|^taxable/.test(value) ? 'non_qualified' : /qualified|ira|trad|401/.test(value) ? 'qualified' : value)),
     contract_status: choice('contract_status', 'contractstatus', value => value.replace('annuitized', 'annuitised')),
     surrender_schedule: take('surrender_schedule', 'text'), free_withdrawal_pct: take('free_withdrawal_pct', 'percent'),
     payout_rate: take('payout_rate', 'percent'), payout_amount: take('payout_amount', 'text'),
@@ -314,8 +313,6 @@ function annuityImport(asset, entry, notes) {
     cost_basis: take('cost_basis', 'money'), purchase_date: take('purchase_date', 'text'),
     commodity_product: take('commodity_product', 'text'),
     commodity_tax_treatment: choice('commodity_tax_treatment', 'commoditytax'),
-    account_tax_wrapper: choice('account_tax_wrapper', 'commodityaccount',
-      value => value === 'traditional_ira' ? 'trad_ira' : value).toUpperCase(),
     commodity_exit_fee: importedValue('percent',
       asset === 'COMMODITY' ? entry.commodity_exit_fee ?? entry.exit_surrender_pct : null, notes)
   };

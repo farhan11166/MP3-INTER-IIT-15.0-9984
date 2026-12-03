@@ -157,9 +157,13 @@ def wrapper_code(text: str | None, default: str = TAXABLE) -> str:
 
 
 def _annuity_wrapper(row: Record, asset_class: str, base: Holding) -> str:
-    """A qualified annuity sits in an IRA; a non-qualified one keeps the holding's own account."""
-    if asset_class in ANNUITY_REQUIRED and _text(row, "annuity_wrapper").lower() == "qualified":
-        return "TRAD_IRA"
+    """A qualified annuity sits in a traditional IRA (qualified_roth: a Roth IRA); a non-qualified one keeps the
+    holding's own account."""
+    if asset_class in ANNUITY_REQUIRED:
+        from .annuity_terms import annuity_account
+        account = annuity_account(_text(row, "annuity_wrapper"))
+        if account in ("TRAD_IRA", "ROTH_IRA"):
+            return account
     return wrapper_code(_text(row, "account_tax_wrapper", base.wrapper))
 
 

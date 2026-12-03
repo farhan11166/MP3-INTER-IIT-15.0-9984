@@ -159,3 +159,20 @@ def test_a_typed_expense_ratio_far_from_the_sec_filing_is_flagged():
     assert len(warnings) == 1 and warnings[0].startswith("FXAIX: the expense ratio entered is 0.78%")
     data["current_holdings"][0]["expense_ratio"] = service._filed_fees("MUTUAL_FUND", "FXAIX")["expense"]
     assert service.fund_fee_warnings(data) == []
+
+
+def test_annuity_wrapper_covers_traditional_and_roth_iras():
+    from backtest.annuity_terms import annuity_account
+    assert annuity_account("qualified") == "TRAD_IRA" and annuity_account("Traditional IRA") == "TRAD_IRA"
+    assert annuity_account("qualified_roth") == "ROTH_IRA" and annuity_account("Roth IRA") == "ROTH_IRA"
+    assert annuity_account("non_qualified") == "TAXABLE" and annuity_account("Non-Qualified") == "TAXABLE"
+    assert annuity_account("whatever") is None
+    data = charged_sale()
+    data["current_holdings"][1]["annuity_wrapper"] = "qualified_roth"
+    _, current, _ = intake.convert(data)
+    assert current[1]["account"] == "ROTH_IRA"
+    data["current_holdings"][1]["annuity_wrapper"] = "qualified"
+    assert intake.convert(data)[1][1]["account"] == "TRAD_IRA"
+    data["current_holdings"][1]["annuity_wrapper"] = "nonsense"
+    with pytest.raises(ValueError, match="annuity_wrapper must be"):
+        intake.convert(data)

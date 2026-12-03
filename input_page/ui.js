@@ -719,7 +719,7 @@
     floor_rate:               'Enter the minimum yearly interest credit as a percentage, if stated in the contract.',
     participation_rate:       'Enter the percentage of the index\'s gain credited by the contract.',
     annuity_issue_date:       'Enter the date the annuity contract began.',
-    annuity_wrapper:          'Choose Qualified for an IRA or other tax-deferred account; choose Non-qualified for other money.',
+    annuity_wrapper:          'Qualified: traditional IRA (or other pre-tax account) for a contract held there; Qualified: Roth IRA for one held in a Roth; Non-qualified for other money.',
     contract_status:          'Choose whether the contract is still accumulating value or has started paying income.',
     annuity_term_years:       'Enter the number of years in the contract\'s accumulation period.',
     surrender_schedule:       'Enter the surrender charge percentage for each contract year, separated by commas. Enter 0 if there is no charge.',
