@@ -297,7 +297,9 @@ class Proposal:
         self.page(1)
         titles = {"Switch": ("Consider the switch,", "after counting every cost."),
                   "Keep": ("Keep your portfolio,", "and weigh what a switch costs."),
-                  "Can't tell yet": ("The case is mixed,", "and the outcome varies.")}
+                  "Leans switch": ("The switch looks better,", "but the outcome varies."),
+                  "Leans keep": ("Keeping looks better,", "but the outcome varies."),
+                  "Needs cost basis": ("Enter the cost basis,", "then the answer firms up.")}
         first, second = titles.get(self.verdict, ("Your portfolio, reviewed.", "See what the analysis shows."))
         self.title("Prepared for " + clipped(self.client_name, 92), M, 60.75, BODY, 7.9, BODY_FONT, MUTED)
         # The cover's background lines echo the reference using the actual historical replay.
@@ -445,7 +447,8 @@ class Proposal:
     @staticmethod
     def verdict_style(verdict):
         return {"Switch": ("Consider", BLUE), "Keep": ("Decline", RED),
-                "Can't tell yet": ("Revisit later", AMBER)}.get(verdict, ("Review", GREY))
+                "Leans switch": ("Leaning yes", AMBER), "Leans keep": ("Leaning no", AMBER),
+                "Needs cost basis": ("Needs data", AMBER)}.get(verdict, ("Review", GREY))
 
     def kpis(self, items, top):
         width = BODY / 4
@@ -1088,7 +1091,7 @@ class Proposal:
     def decision_choices(self):
         choices = list(enumerate(self.alternatives, 1))
         selected = next((pair for pair in choices if pair[1].get("selected")), None)
-        order = {"Switch": 0, "Keep": 1, "Can't tell yet": 2}
+        order = {"Switch": 0, "Leans switch": 1, "Needs cost basis": 2, "Leans keep": 3, "Keep": 4}
         choices.sort(key=lambda pair: (order.get(pair[1].get("verdict"), 3), pair[0]))
         if selected and selected not in choices[:3]:
             return sorted([*choices[:2], selected], key=choices.index)

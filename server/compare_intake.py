@@ -1,7 +1,8 @@
 """CI vs PI after costs and taxes, straight from the intake form's JSON (the same payload /api/analyze takes).
 
 convert()  turns the form's client, current_holdings and proposed_options into the input of projections/new
-verdict()  turns the Monte Carlo of each option into Switch, Keep or Can't tell yet, with reasons
+verdict()  turns the Monte Carlo of each option into Switch, Leans switch, Leans keep, Keep or Needs cost basis,
+           with reasons; overall_verdict() combines the scenarios
 """
 from __future__ import annotations
 
@@ -64,6 +65,8 @@ ASSET_MAP = {
 NON_QUALIFIED_DIVIDENDS = {"REIT"}  # REIT dividends are mostly ordinary income, not qualified dividends
 BASE_EQUITY_RATE = BASE_RATES["EQUITY"]  # the Base scenario's equity price rate (see DEFAULT_SCENARIOS)
 SWITCH_AT, KEEP_AT = 0.65, 0.35  # share of simulations in which the option ends ahead of the current portfolio
+LEAN_AT = 0.5  # between KEEP_AT and SWITCH_AT: ahead more often than not leans switch, otherwise leans keep
+SWITCH, LEANS_SWITCH, LEANS_KEEP, KEEP, NEEDS_BASIS = "Switch", "Leans switch", "Leans keep", "Keep", "Needs cost basis"
 
 
 def _type(code: str, where: str) -> tuple[str, float]:
@@ -254,13 +257,18 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
 
 
 def verdict(result: dict, day1_notes: list[str], current_age: int | None = None, sold: dict[str, set] | None = None) -> dict:
-    """One verdict per option and scenario from a monte_carlo_options result, then one overall.
+    """One verdict per option and scenario from a monte_carlo_options result.
 
-    Switch: the option ends ahead of the current portfolio in at least 65% of simulations (averaged over the
-    evaluation ages after the current age; the day-one snapshot says nothing) and its money lasts at least as often,
-    within 2 points. Keep: it is ahead in at most 35%. Otherwise Can't tell yet. A Switch is held back to Can't tell
-    yet while the option sells a holding whose cost basis is missing, because the tax on that sale is understated.
-    `sold` = {option name: ids of the holdings it sells on day one}; without it any missing basis holds back."""
+    `ahead` = share of simulations in which the option ends ahead of the current portfolio, averaged over the
+    evaluation ages after the current age (the day-one snapshot says nothing). `lasts ok` = its money lasts at least
+    as often as the current portfolio's, within 2 points.
+      Switch            ahead >= 65% and lasts ok
+      Leans switch      ahead > 50% (below 65%) and lasts ok
+      Leans keep        ahead 35% to 50%, or ahead more often but the money runs out more often
+      Keep              ahead <= 35%
+      Needs cost basis  would be Switch, but it sells a holding whose cost basis is missing, so the tax on that sale is
+                        understated. `sold` = {option name: ids of the holdings it sells on day one}; without it any
+                        missing basis holds back."""
     ci_lasts = result["CI"]["prob_money_lasts"]
     no_basis = {n.split(":", 1)[0] for n in day1_notes if "no cost basis" in n}
     out = {}
@@ -268,19 +276,41 @@ def verdict(result: dict, day1_notes: list[str], current_age: int | None = None,
         ages = {a: v for a, v in o["ages"].items() if current_age is None or int(a) > current_age} or o["ages"]
         ahead = sum(v["prob_ahead_of_ci"] for v in ages.values()) / len(ages)
         lasts = o["prob_money_lasts"]
+        lasts_ok = lasts >= ci_lasts - 0.02
         gain = sum(v["pi_minus_ci"]["median"] for v in ages.values()) / len(ages)
         reasons = [f"Ahead of the current portfolio in {ahead:.0%} of simulations.",
                    f"Money lasts in {lasts:.0%} of simulations (current: {ci_lasts:.0%}).",
                    f"Typical difference after tax: {gain:+,.0f} dollars."]
-        if ahead >= SWITCH_AT and lasts >= ci_lasts - 0.02:
-            label = "Switch"
+        if ahead <= KEEP_AT:
+            label = KEEP
+        elif not lasts_ok:
+            label = LEANS_KEEP
+            reasons.append("It is ahead in many simulations, but the money runs out more often than with the current portfolio.")
+        elif ahead >= SWITCH_AT:
+            label = SWITCH
             if no_basis and (sold is None or no_basis & sold.get(name, set())):
-                label = "Can't tell yet"
+                label = NEEDS_BASIS
                 reasons.append("A cost basis is missing on a holding this option sells, so the tax on selling is understated. Enter it to firm this up.")
-        elif ahead <= KEEP_AT:
-            label = "Keep"
+        elif ahead > LEAN_AT:
+            label = LEANS_SWITCH
+            reasons.append(f"Ahead more often than not, but below the {SWITCH_AT:.0%} needed for a clear Switch: "
+                           "the result depends on how markets turn out.")
         else:
-            label = "Can't tell yet"
-            reasons.append("The result depends too much on how markets turn out.")
+            label = LEANS_KEEP
+            reasons.append(f"Ahead in at most half of the simulations, but above the {KEEP_AT:.0%} of a clear Keep: "
+                           "the result depends on how markets turn out.")
         out[name] = {"verdict": label, "prob_ahead": ahead, "prob_lasts": lasts, "typical_gain": gain, "reasons": reasons}
     return out
+
+
+def overall_verdict(marks: dict[str, str], central: str = "Base") -> str:
+    """One verdict from the verdict in each scenario: the shared one when they agree; otherwise the central (Base)
+    scenario's, softened to a lean because the scenarios disagree (with no Base, the more common direction)."""
+    distinct = set(marks.values())
+    if len(distinct) == 1:
+        return distinct.pop()
+    soften = {SWITCH: LEANS_SWITCH, KEEP: LEANS_KEEP}
+    if central in marks:
+        return soften.get(marks[central], marks[central])
+    switching = sum(1 if m in (SWITCH, LEANS_SWITCH, NEEDS_BASIS) else -1 for m in marks.values())
+    return LEANS_SWITCH if switching > 0 else LEANS_KEEP

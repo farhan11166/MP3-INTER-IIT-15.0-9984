@@ -855,6 +855,9 @@ footer { display: flex; justify-content: space-between; gap: 8px 32px; flex-wrap
 .cmp-badge.switch { background: var(--ok-soft); color: var(--ok); }
 .cmp-badge.keep { background: var(--err-soft); color: var(--err); }
 .cmp-badge.unsure { background: var(--warn-soft); color: var(--warn); }
+/* a lean is the weaker form of Switch / Keep: the same colour, outlined instead of filled */
+.cmp-badge.lean-switch { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1.5px var(--ok); }
+.cmp-badge.lean-keep { background: transparent; color: var(--err); box-shadow: inset 0 0 0 1.5px var(--err); }
 .cmp-picker { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .cmp-picker select { width: auto; margin: 0; height: 40px; font-size: 14px; padding: 0 38px 0 14px; border-radius: var(--pill); background-position: right 14px center; }
 .cmp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }

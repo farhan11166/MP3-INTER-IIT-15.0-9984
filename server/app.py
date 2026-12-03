@@ -9,7 +9,7 @@
   POST /api/analyze      intake JSON -> backtest + retirement projection rows
   POST /api/project      {asset_type, amount, years, ...} -> several projections of one holding
   POST /api/compare  {client, current_portfolio, proposed_portfolio, scenarios} -> CI vs PI after tax: plain, bad years first, Monte Carlo
-  POST /api/compare_intake  the intake form JSON -> verdict (Switch / Keep / Can't tell yet) per option, ranking, projections
+  POST /api/compare_intake  the intake form JSON -> verdict (Switch / Leans switch / Leans keep / Keep / Needs cost basis) per option, ranking, projections
   POST /api/score  {client, current_portfolio, proposed_options, scenario} -> 0-100 score per holding and portfolio (scoring/)
   POST /api/score_intake  the intake form JSON -> the same scores, Base scenario
   POST /api/recommend_intake  the intake form JSON -> best portfolio (advisor's options vs generated moves, by score; recommend/)

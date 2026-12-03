@@ -20,8 +20,13 @@ def _simulation(comparison: dict | None, switching: bool) -> dict:
     if switching:
         label = verdicts[comparison["options"][0]]["verdict"]
         detail = {"Switch": "Ahead of the current portfolio in at least 65% of simulations in every scenario.",
-                  "Keep": "Not ahead of the current portfolio often enough in simulations.",
-                  "Can't tell yet": "The result changes with the scenario, or a cost basis is missing."}[label]
+                  "Leans switch": "Ahead of the current portfolio more often than not, but not clearly enough, or not in "
+                                  "every scenario.",
+                  "Leans keep": "Ahead of the current portfolio in at most half of the simulations, or the money runs out "
+                                "more often.",
+                  "Needs cost basis": "Ahead often enough, but a holding it sells has no cost basis, so the tax on the "
+                                      "sale is understated.",
+                  "Keep": "Not ahead of the current portfolio often enough in simulations."}.get(label, "")
         return {"name": name, "status": {"Switch": SUPPORTS, "Keep": AGAINST}.get(label, UNCLEAR), "detail": detail,
                 "verdict": label}
     ahead = [n for n, v in verdicts.items() if v["verdict"] == "Switch"]
@@ -173,6 +178,7 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
         out["headline"] = (f"We suggest: {pick['name']}" if from_advisor
                            else "We suggest a few changes to the current portfolio")
         out["suggested_option"] = pick.get("option")
+        out["suggested_name"] = pick["name"] if from_advisor else None  # the page's backtest card follows this proposal
         out["warnings"] = warnings_of(plan)
         if wealth > 0:
             out["why"].append(f"It leaves about {_dollars(wealth)} more after tax at age {last} (in today's money) "

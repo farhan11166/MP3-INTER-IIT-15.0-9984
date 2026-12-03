@@ -470,9 +470,17 @@
     const rows = Array.from(table.querySelectorAll('tbody tr'));
     if (!rows.length) { score.hidden = true; return; }
     const current = rows[0];
-    // the recommended row; else the proposal under review (its costs are what to check); else the current portfolio
+    // what the backtest itself picked (it sets the badge): the recommended row; else the proposal under review (its
+    // costs are what to check); else the current portfolio
     const reviewed = rows.find(row => row.dataset.review);
-    const picked = rows.find(row => row.classList.contains('picked')) || reviewed || current;
+    const backtestPick = rows.find(row => row.classList.contains('picked')) || reviewed || current;
+    // the tiles follow the proposal the answer at the top suggests, when it is one the advisor entered, so its
+    // day-1 cost and break-even show even when history alone did not confirm the switch
+    const suggestedName = resultsBody.querySelector('[data-suggested]')?.dataset.suggested;
+    const suggestedRow = suggestedName
+      ? rows.find(row => row.cells[0] && row.cells[0].textContent.trim() === 'Full proposal (PI) · ' + suggestedName)
+      : null;
+    const picked = suggestedRow || backtestPick;
     const col = prefix => heads.findIndex(text => text.startsWith(prefix));
     const wealthCols = heads.map((text, index) => (text.startsWith('Wealth at') ? index : -1)).filter(index => index >= 0);
     const lastWealth = wealthCols.length ? wealthCols[wealthCols.length - 1] : -1;
@@ -485,15 +493,16 @@
       [age ? 'Wealth at ' + age + ', after inflation' : 'Wealth, after inflation', lastWealth, 'sub']
     ].filter(([, index]) => index >= 0);
     const same = picked === current;
+    const backtestKeeps = backtestPick === current;
     const name = cellText(picked.cells[0], 'main');
-    const key = name + '|' + metrics.map(([, index, part]) => cellText(picked.cells[index], part) + '/' + cellText(current.cells[index], part)).join('|');
+    // nothing picked means the server neither recommended a proposal nor said to retain: a review, not a keep
+    const badge = backtestPick.dataset.review ? 'Needs review'
+      : !backtestKeeps ? 'Recommended' : current.classList.contains('picked') ? 'Retain current' : 'Needs review';
+    const key = name + '|' + badge + '|' + metrics.map(([, index, part]) => cellText(picked.cells[index], part) + '/' + cellText(current.cells[index], part)).join('|');
     if (score.dataset.key === key) { score.hidden = false; return; }
     score.dataset.key = key;
     const head = el('div', 'sc-head');
-    // nothing picked means the server neither recommended a proposal nor said to retain: a review, not a keep
-    const badge = picked.dataset.review ? 'Needs review'
-      : !same ? 'Recommended' : current.classList.contains('picked') ? 'Retain current' : 'Needs review';
-    head.append(el('span', 'sc-badge' + (same ? ' keep' : ''), 'Backtest: ' + badge), el('b', 'sc-name', name));
+    head.append(el('span', 'sc-badge' + (backtestKeeps ? ' keep' : ''), 'Backtest: ' + badge), el('b', 'sc-name', name));
     const grid = el('div', 'sc-grid');
     // the wealth tile reads better as $1.66B / $46.4M / $820K than as a ten-digit figure
     const shortMoney = text => {
@@ -518,7 +527,7 @@
     });
     score.replaceChildren(head, grid);
     score.hidden = false;
-    celebrate(grid, same || Boolean(picked.dataset.review));
+    celebrate(grid, backtestKeeps || Boolean(backtestPick.dataset.review));
   }
 
   // Count a figure such as "$12,000", "8.4%", "-24.6%" or "3.4 yrs" up from zero; other text is left alone.
@@ -758,7 +767,7 @@
     'Meets liquidity reserve':'Whether the money available after modeled costs meets the minimum reserve entered above.',
     'Day-1 liquidity':        'The estimated amount available immediately after modeled transition costs are applied.',
     'Wealth at':              'Projected portfolio value at this age, in today\'s dollars (adjusted for inflation). Illustrative only, not a guarantee.',
-    'Verdict':                'A summary from the model\'s rules and assumptions. Review the results and client circumstances before making a decision.',
+    'Verdict':                'From how often the proposal ends ahead of the current portfolio after tax: Switch at 65% or more of simulations, Leans switch above 50%, Leans keep from 35% to 50% (or when the money runs out more often), Keep at 35% or less. Needs cost basis: a holding it sells has no cost basis, so its tax is understated. Review the results and client circumstances before deciding.',
     'Recommendation':         'A summary from the model\'s rules and assumptions. Review the results and client circumstances before making a decision.',
     'Proposal':               'The proposed portfolio option being compared here.',
     'Action':                 'What the model recommends doing with this holding.',

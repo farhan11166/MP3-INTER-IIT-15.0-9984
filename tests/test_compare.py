@@ -82,7 +82,7 @@ def test_intake_form_json_converts_and_gets_a_verdict_per_option():
     out = service.compare_intake(data)
     names = {o["option_name"] for o in data["proposed_options"]}
     assert set(out["options"]) == names and set(out["overall"]) == names
-    assert {v["verdict"] for v in out["overall"].values()} <= {"Switch", "Keep", "Can't tell yet"}
+    assert {v["verdict"] for v in out["overall"].values()} <= {"Switch", "Leans switch", "Leans keep", "Keep", "Needs cost basis"}
     rows = out["ranking"]["Base"]["table"]
     assert {r["name"] for r in rows} == names | {"Current portfolio (no change)"}
     assert all(v["reasons"] for v in out["verdicts"]["Base"].values())
@@ -114,11 +114,28 @@ def test_verdict_thresholds():
         ages = {70: {"prob_ahead_of_ci": ahead, "pi_minus_ci": {"median": 1000.0}}}
         return {"CI": {"prob_money_lasts": ci}, "options": {"A": {"ages": ages, "prob_money_lasts": lasts}}}
     assert verdict(result(0.8, 0.5), [])["A"]["verdict"] == "Switch"
-    assert verdict(result(0.8, 0.3), [])["A"]["verdict"] == "Can't tell yet"  # ahead but the money lasts less often
+    assert verdict(result(0.65, 0.5), [])["A"]["verdict"] == "Switch"
+    assert verdict(result(0.6, 0.5), [])["A"]["verdict"] == "Leans switch"
+    assert verdict(result(0.5, 0.5), [])["A"]["verdict"] == "Leans keep"     # half and half: no reason to pay to switch
+    assert verdict(result(0.4, 0.5), [])["A"]["verdict"] == "Leans keep"
+    assert verdict(result(0.8, 0.3), [])["A"]["verdict"] == "Leans keep"     # ahead but the money lasts less often
+    assert verdict(result(0.35, 0.9), [])["A"]["verdict"] == "Keep"
     assert verdict(result(0.2, 0.9), [])["A"]["verdict"] == "Keep"
-    assert verdict(result(0.5, 0.5), [])["A"]["verdict"] == "Can't tell yet"
     held = verdict(result(0.9, 0.9), ["h1: no cost basis given, assumed equal to value"])["A"]
-    assert held["verdict"] == "Can't tell yet" and any("cost basis" in r for r in held["reasons"])
+    assert held["verdict"] == "Needs cost basis" and any("cost basis" in r for r in held["reasons"])
+    leaning = verdict(result(0.6, 0.9), ["h1: no cost basis given, assumed equal to value"])["A"]
+    assert leaning["verdict"] == "Leans switch"   # only a clear Switch is held back for a missing basis
+
+
+def test_overall_verdict_follows_base_when_the_scenarios_disagree():
+    from server.compare_intake import overall_verdict
+    assert overall_verdict({"Bear": "Keep", "Base": "Keep", "Bull": "Keep"}) == "Keep"
+    assert overall_verdict({"Bear": "Keep", "Base": "Leans switch", "Bull": "Switch"}) == "Leans switch"
+    assert overall_verdict({"Bear": "Keep", "Base": "Switch", "Bull": "Switch"}) == "Leans switch"   # softened
+    assert overall_verdict({"Bear": "Keep", "Base": "Keep", "Bull": "Switch"}) == "Leans keep"
+    assert overall_verdict({"Bear": "Keep", "Base": "Needs cost basis", "Bull": "Switch"}) == "Needs cost basis"
+    assert overall_verdict({"Low": "Switch", "High": "Leans switch"}) == "Leans switch"            # no Base
+    assert overall_verdict({"Low": "Keep", "High": "Leans switch"}) == "Leans keep"
 
 
 def test_bad_year_chance_reaches_the_research_engine():
@@ -176,11 +193,11 @@ def test_verdict_ignores_the_day_one_age_and_holds_back_only_when_the_option_sel
     result = {"CI": {"prob_money_lasts": 1.0}, "options": {"A": {"ages": ages, "prob_money_lasts": 1.0}}}
     notes = ["h1: no cost basis given, assumed equal to value (no taxable gain)"]
     old = verdict(result, notes)                        # the old behaviour: age 60 drags, any missing basis holds back
-    assert old["A"]["prob_ahead"] == pytest.approx(0.6) and old["A"]["verdict"] == "Can't tell yet"
+    assert old["A"]["prob_ahead"] == pytest.approx(0.6) and old["A"]["verdict"] == "Leans switch"
     new = verdict(result, notes, current_age=60, sold={"A": set()})
     assert new["A"]["prob_ahead"] == pytest.approx(0.9) and new["A"]["verdict"] == "Switch"
     held = verdict(result, notes, current_age=60, sold={"A": {"h1"}})
-    assert held["A"]["verdict"] == "Can't tell yet" and "sells" in held["A"]["reasons"][-1]
+    assert held["A"]["verdict"] == "Needs cost basis" and "sells" in held["A"]["reasons"][-1]
 
 
 def test_compare_refuses_an_option_without_holdings():

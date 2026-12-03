@@ -1194,7 +1194,8 @@ function compareSettings() {
   return { n_draws: Math.round(Math.min(500, Math.max(20, number('cmpDraws', 100)))) };
 }
 
-const VERDICT_CLASS = { 'Switch': 'switch', 'Keep': 'keep', "Can't tell yet": 'unsure' };
+const VERDICT_CLASS = { 'Switch': 'switch', 'Leans switch': 'lean-switch', 'Leans keep': 'lean-keep', 'Keep': 'keep',
+  'Needs cost basis': 'unsure' };
 const percent = value => value === null || value === undefined ? '—' : Math.round(value * 100) + '%';
 
 // After-tax comparison of every proposal with the current portfolio: a verdict on top of the ranking.
@@ -1564,6 +1565,7 @@ function renderPlainSummary(rec) {
   if (!plain || plain.error) return renderLeadVerdict(rec);
   const card = document.createElement('section');
   card.className = 'lead-card plain-card' + (plain.warnings.length ? ' plain-warn' : '');
+  if (plain.suggested_name) card.dataset.suggested = plain.suggested_name;  // ui.js renderScore shows its backtest row
   card.append(textBlock('p', 'lead-kicker', 'Our answer'), textBlock('h2', 'lead-headline', plain.headline));
   setText('resultsHeadline', plain.headline + '.');
   const list = (items, className = '') => {
@@ -1620,6 +1622,7 @@ function renderLeadVerdict(rec) {
   setText('resultsHeadline', lead.headline + ' (' + lead.confidence.toLowerCase() + ' confidence)');
   const banner = document.createElement('section');
   banner.className = 'lead-card lead-' + lead.verdict.toLowerCase();
+  if (rec.winner && rec.winner_is_advisor_option) banner.dataset.suggested = rec.winner;  // ui.js renderScore
   const top = document.createElement('div');
   top.className = 'lead-top';
   top.append(textBlock('h2', 'lead-headline', lead.headline), textBlock('span', 'lead-confidence lead-conf-' + lead.confidence.toLowerCase(), lead.confidence + ' confidence'));

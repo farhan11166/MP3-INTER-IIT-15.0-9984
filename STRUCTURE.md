@@ -383,8 +383,10 @@ Still open: `resolve` plus `resolve_with` could be one function; `backtest/proto
 
 **Engine 2: `projections/new/` (Fenil's CI vs PI engine) behind `/api/compare` and `/api/compare_intake`.** It needs
 no market data. `server/compare_intake.py` turns the intake form into its input (`convert`), and turns the Monte
-Carlo into Switch / Keep / Can't tell yet (`verdict`: switch if ahead in at least 65% of simulations and the money
-lasts at least as often; keep if ahead in at most 35%; a missing cost basis holds a Switch back).
+Carlo into Switch / Leans switch / Leans keep / Keep (`verdict`: switch if ahead in at least 65% of simulations and
+the money lasts at least as often; leans switch if ahead in more than 50%; leans keep if ahead in 35-50% or the money
+runs out more often; keep if ahead in at most 35%; a missing cost basis turns a Switch into Needs cost basis). Across
+scenarios (`overall_verdict`): the shared verdict when they agree, otherwise Base's, softened to a lean.
 
 | Piece | File |
 |---|---|

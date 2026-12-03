@@ -664,8 +664,7 @@ def compare_intake(payload: dict) -> dict:
     overall = {}
     for name in options:
         marks = {sc: verdicts[sc][name]["verdict"] for sc in verdicts}
-        distinct = set(marks.values())
-        overall[name] = {"verdict": distinct.pop() if len(distinct) == 1 else "Can't tell yet", "by_scenario": marks}
+        overall[name] = {"verdict": intake.overall_verdict(marks), "by_scenario": marks}
     out.update(verdicts=verdicts, overall=overall, options=list(options))
     return out
 
