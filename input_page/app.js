@@ -2397,6 +2397,7 @@ function syncTicker(fields) {
   const contract = kind === 'FIXED_ANNUITY' || kind === 'INDEXED_ANNUITY';  // an annuity's wrapper is its own term
   box('account_tax_wrapper').hidden = contract;
   if (contract) get('account_tax_wrapper').value = '';
+  box('advisory_fee').hidden = true;   // no advisory fee is asked for on the page; an imported or restored value still travels
   if (get('roth_conversion_bracket')) {   // a conversion plan only makes sense on a traditional IRA holding
     const hidePlan = contract || get('account_tax_wrapper').value !== 'TRAD_IRA';
     box('roth_conversion_bracket').hidden = hidePlan;

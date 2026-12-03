@@ -348,7 +348,7 @@
       if (!head || !head.classList.contains('ledger-head')) {
         head = el('div', 'ledger-head pro');
         head.setAttribute('aria-hidden', 'true');
-        ['From current holding', 'Proposed type', 'Ticker', 'Amount ($)', 'Fee (%)', ''].forEach((text, index) => head.append(el('span', index === 3 || index === 4 ? 'r' : '', text)));
+        ['From current holding', 'Proposed type', 'Ticker', 'Amount ($)', ''].forEach((text, index) => head.append(el('span', index === 3 ? 'r' : '', text)));
         rows.before(head);
       }
       let strip = head.previousElementSibling;

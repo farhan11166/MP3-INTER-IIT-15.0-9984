@@ -48,6 +48,9 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   const rows = [...doc.querySelectorAll('#holdings .holding')];
   const acct = rows.map(r => r.querySelector('[name=account_tax_wrapper]').closest('label').hidden);
   check('account type shown for an ETF and hidden for an annuity', acct[0] === false && acct[1] === true);
+  w.__t.addHolding('MONEY_MARKET');
+  const cashRow = [...doc.querySelectorAll('#holdings .holding')].pop(), feeOf = r => r.querySelector('[name=advisory_fee]');
+  check('no advisory fee field on any row, and no fee column header', feeOf(cashRow).closest('label').hidden && feeOf(rows[0]).closest('label').hidden && !/Fee \(%\)/.test(doc.querySelector('.ledger-head.cur').textContent));
   const wrapperCodes = w.__t.selectChoices.annuitywrapper.map(([code]) => code);
   check('annuity tax wrapper offers non-qualified, traditional IRA and Roth IRA', wrapperCodes.includes('non_qualified') && wrapperCodes.includes('qualified') && wrapperCodes.includes('qualified_roth'));
   const box = doc.createElement('div'); doc.body.append(box);
