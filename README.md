@@ -10,6 +10,10 @@ After **Run analysis**, select a proposal and click **Generate proposal**. The P
 
 See the [backtest commands](backtest/README.md) and [local equity data setup](data/equity/README.md).
 
+For how the whole tool works, from the inputs to the analysis to the PDF, read the [technical guide](TECHNICAL_GUIDE.md).
+
+The server runs the simulations in worker processes, one per core but one, so a full analysis takes seconds. `python -m server --workers 0` runs everything in one process instead; the answers are the same.
+
 ## Mutual fund and ETF data
 
 The fund archive is separate from the repository. If you already have

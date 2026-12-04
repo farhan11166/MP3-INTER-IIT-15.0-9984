@@ -27,6 +27,16 @@ def _one_draw(scenario: dict, years: int, rng: random.Random, sampler) -> tuple[
     return {**scenario, "name": f"{name}: history draw", "paths": {**(scenario.get("paths") or {}), **paths}}, n_bad
 
 
+def draw_blocks(client: dict, current_portfolio: list[dict], options: dict[str, list[dict]], draws: list[dict]):
+    """run_options for each draw, in order. With the server package present the draws are projected on several cores
+    (server/parallel.py); the results are the same either way."""
+    try:
+        from server.parallel import draw_blocks as spread
+    except ImportError:   # the engine used on its own
+        return (run_options(client, current_portfolio, options, [draw]) for draw in draws)
+    return spread(client, current_portfolio, options, draws)
+
+
 def _spread(values: list[float]) -> dict:
     q = statistics.quantiles(values, n=10, method="inclusive") if len(values) > 1 else [values[0]] * 9
     return {"p10": q[0], "median": statistics.median(values), "p90": q[-1]}
@@ -51,11 +61,10 @@ def monte_carlo_options(client: dict, current_portfolio: list[dict], options: di
     ci_lasts = 0
     seen = {name: {"wealth": {a: [] for a in ages}, "gain": {a: [] for a in ages}, "ahead": {a: 0 for a in ages},
                    "lasts": 0} for name in options}
-    bad_counts = []
-    for _ in range(n_draws):
-        draw, n_bad = _one_draw(scenario, years, rng, sampler)
-        bad_counts.append(n_bad)
-        blocks = run_options(client, current_portfolio, options, [draw])  # CI is projected once for all options
+    # the draws are made first (they alone use the random numbers), then projected; CI is projected once per draw for all options
+    drawn = [_one_draw(scenario, years, rng, sampler) for _ in range(n_draws)]
+    bad_counts = [n_bad for _, n_bad in drawn]
+    for blocks in draw_blocks(client, current_portfolio, options, [draw for draw, _ in drawn]):
         for k, name in enumerate(options):
             block = blocks[name]["scenarios"][0]
             if k == 0:  # CI is the same in every run of this draw

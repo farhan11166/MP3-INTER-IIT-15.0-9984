@@ -14,8 +14,8 @@ from . import config as C
 from .asset_score import score_asset
 from .rates import client_rates
 from assets import ASSET_TYPES, normalise, scenario_rate
-from projection import build_portfolio, check_client, run_options
-from scenarios import CI_NAME, _horizon, _one_draw
+from projection import build_portfolio, check_client
+from scenarios import CI_NAME, _horizon, _one_draw, draw_blocks
 
 
 def resolve(current: list[dict], plan: list[dict] | None, age: int) -> list[dict]:
@@ -118,9 +118,10 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
     start_wealth = sum(p.value for p in build_portfolio(current, None, client["current_age"], gross=False)[0])
     track = {n: {"credit": [], "margin": [], "gap": [], "why": [], "lasts": 0, "fail_ages": [], "wealth": [],
                  "wealth_credit": []} for n in (CI_NAME, *names)}
-    for _ in range(n_draws):
-        draw, _bad = _one_draw(scenario, years, rng, sampler)
-        blocks = run_options(client, current, options, [draw])  # the current portfolio is projected once for all options
+    # the draws are made first (they alone use the random numbers), then projected; the current portfolio is projected
+    # once per draw for all options
+    draws = [_one_draw(scenario, years, rng, sampler)[0] for _ in range(n_draws)]
+    for blocks in draw_blocks(client, current, options, draws):
         for k, name in enumerate(names):
             block = blocks[name]["scenarios"][0]
             ci, pi = block["strategies"]["CI"], block["strategies"]["PI"]

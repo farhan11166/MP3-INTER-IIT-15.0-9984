@@ -869,6 +869,8 @@
     };
     const costOf = row => {
       const cost = cell(row, 'Day-1 cost');
+      if (cost === '$0' && cell(row, 'Verdict') === 'Review: unpriced costs')
+        return 'Shows $0 on day one only because some costs could not be priced (a taxable holding it sells has no cost basis).';
       return cost === '$0' ? 'Costs $0 on day one: nothing taxable is sold.'
         : 'Costs ' + cost + ' on day one' + (row.dataset.costs ? ': ' + row.dataset.costs : '') + '.';
     };
@@ -890,6 +892,8 @@
     } else {
       why.push('Showing the proposal ' + (picked === backtestPick && badge === 'Recommended' ? 'the backtest recommends'
         : picked === backtestPick ? 'under review' : 'suggested at the top') + '. The current portfolio’s figure is under each number.');
+      if (picked.dataset.trades) why.push('Selective (RI) is the proposal with only the changes that passed the history check: '
+        + picked.dataset.trades + '. Every other holding stays as it is.');
       why.push(sentence(picked));
     }
     const key = name + '|' + badge + '|' + why.join(' ') + '|' + metrics.map(([, index, part]) => cellText(picked.cells[index], part) + '/' + cellText(current.cells[index], part)).join('|');
@@ -916,6 +920,9 @@
       const keptText = same && proposals.length ? { 'Day-1 cost': 'No switch', 'Break-even': 'Not needed' }[label] : null;
       const value = el('b', 'sc-v', keptText || show(full));
       if (keptText) value.title = 'The current portfolio is kept, so nothing is sold: ' + (label === 'Day-1 cost' ? 'no day-1 cost' : 'no cost to earn back');
+      else if (full === 'Not needed') value.title = 'There is no day-1 cost, so there is nothing to earn back';
+      else if (full === 'Costs not priced') value.title = 'Some day-1 costs could not be priced, so the time to earn them back is unknown';
+      else if (full === 'Current kept') value.title = 'No proposed change was approved, so the current portfolio is kept';
       else if (show(full) !== full) value.title = full === 'Not within horizon'
         ? 'The day-1 cost is not paid back within the planning horizon' : full;  // the full text on hover
       tile.append(el('span', 'sc-k', label), value);
@@ -1141,7 +1148,7 @@
     'Strategy':               'The portfolio being compared: Current (CI) is existing holdings; Full proposal (PI) is all proposed changes; Selective (RI) applies only model-approved changes.',
     'Current (CI)':           'The client\'s existing portfolio, used as the comparison starting point.',
     'Full proposal (PI)':     'The complete proposed portfolio, including all changes in this option.',
-    'Selective (RI)':         'A version of the proposal that applies only selected changes.',
+    'Selective (RI)':         'The proposal with only the changes that passed the history check; every other holding stays as it is.',
     'Day-1 cost':             'The estimated one-time costs and taxes applied when making the change.',
     'Net start':              'The amount left invested after the modeled day-one costs.',
     'Invested after costs':   'The amount left invested after the day-one costs of switching.',
@@ -1149,14 +1156,14 @@
     'Change from the plan':   'Safe spending minus the planned spending. Negative means the plan spends more than is safe.',
     'Share of the portfolio taken': 'The first retirement year\'s withdrawal (spending minus Social Security, pension and annuity income) as a share of the portfolio then.',
     'Safe share to take':     'The same share at the safe spending level.',
-    'add this much now':      'Extra money invested today that would make the planned spending safe.',
+    'add this much now':      'Extra money invested today that would make the planned spending safe. When it is many times the portfolio, the plan depends on the spending, not on the investments.',
     'yearly return':          'Growth per year, compounded, after the costs in this analysis. It is an average over the period and hides the ups and downs between years.',
     'Yearly return':          'Growth per year, compounded, over this period. It is an average and hides the ups and downs between years.',
     'Total growth':           'The whole gain or loss over the period, not converted to a yearly rate.',
     'Ups and downs':          'How much returns swung from period to period (volatility). Higher means a bumpier ride; it does not say whether the investment gained or lost.',
     'Worst fall':             'The largest drop from a previous high during the period (max drawdown). The worst fall seen in this history, not the most that could be lost.',
     'Dates covered':          'The dates of the history used. Results depend on this specific period.',
-    'Chance the money lasts': 'The share of simulated markets in which the portfolio pays the planned spending every year to age 90. It depends on the assumptions and is not a guarantee.',
+    'Chance the money lasts': 'The share of simulated markets in which the portfolio pays the planned spending every year to the last age of the plan (90, or the oldest evaluation age if that is later). It depends on the assumptions and is not a guarantee.',
     'Age it runs out':        'The average age at which the spending could no longer be paid, counting only the simulated markets where that happened.',
     'Cash available on day one': 'Money that can be reached straight away after the day-one costs: holdings with no lock-up.',
     'Covers the cash reserve': 'Whether that cash is at least the liquidity reserve entered for the client.',
@@ -1172,8 +1179,8 @@
     'Annualized volatility':  'A measure of how much returns varied. Higher volatility means returns moved around more; it does not show whether the investment gained or lost.',
     'Max drawdown':           'The largest peak-to-trough decline during the period. It describes the worst historical fall shown, not the maximum possible loss.',
     'Ending value':           'The portfolio value at the end of the displayed period.',
-    'Funds spending':         'Whether the simulated portfolio can cover modeled spending through age 90 in this scenario. Depends on assumptions; not a guarantee.',
-    'Probability of funding': 'The share of simulated outcomes where the portfolio covers modeled spending through age 90. It depends on the assumptions and is not a guarantee.',
+    'Funds spending':         'Whether the simulated portfolio can cover modeled spending to the last age of the plan in this scenario. Depends on assumptions; not a guarantee.',
+    'Probability of funding': 'The share of simulated outcomes where the portfolio covers modeled spending to the last age of the plan. It depends on the assumptions and is not a guarantee.',
     'Average age of first shortfall': 'The average age when modeled spending first exceeded available money, among simulations with a shortfall.',
     'Meets liquidity reserve':'Whether the money available after modeled costs meets the minimum reserve entered above.',
     'Day-1 liquidity':        'The estimated amount available immediately after modeled transition costs are applied.',

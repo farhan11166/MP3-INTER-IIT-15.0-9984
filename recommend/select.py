@@ -104,8 +104,10 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
             top = max(advisor, key=lambda n: final["options"][n]["score"])
             reasons.append(f"The best proposal entered ({top}) is rated {final['options'][top]['score']:.0f}.")
     elif entry is not None and not (richer or longer):
-        reasons.append(f"The best change found ({best}) leaves {'-' if entry['why']['total'] < 0 else '+'}${abs(entry['why']['total']):,.0f} after tax at the last age on "
-                       f"average, under the {bar:,.0f} needed to be worth a change (it moves the rating by "
+        total = entry["why"]["total"]
+        left = ("the same amount" if abs(total) < 0.5 else f"{'-' if total < 0 else '+'}${abs(total):,.0f}")
+        reasons.append(f"The best change found ({best}) leaves {left} after tax at the last age on "
+                       f"average, under the ${bar:,.0f} needed to be worth a change (it moves the rating by "
                        f"{_gain(entry, ci):+.1f} out of 100)."
                        + (f" The money runs out in every test either way, at {entry['average_failure_age']:.0f} instead of "
                           f"{ci['average_failure_age']:.0f} on average." if ci["prob_money_lasts"] == 0 and entry["average_failure_age"] else ""))

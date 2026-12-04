@@ -15,11 +15,13 @@ import random
 import statistics
 
 from server import compare_intake as intake
+from server import parallel
 from server.service import history_model
 
 DEFAULT_DRAWS, DEFAULT_TARGET, STEPS = 30, 0.90, 9
 DOUBLINGS = 8   # the search step doubles until the money stops lasting, so the answer is never the search's own cap
 CI_NAME = "Current portfolio (no change)"
+PARALLEL_FROM = 40   # draws from which one plan per worker process pays for itself
 
 
 def _keep_all(current: list[dict]) -> list[dict]:
@@ -37,9 +39,144 @@ def _scaled(current: list[dict], options: dict[str, list[dict]], scale: float) -
     return held, plans
 
 
-def withdrawal_intake(payload: dict) -> dict:
+def _engine():
     import recommend  # noqa: F401  (puts projections/new on sys.path)
-    from projection import check_client, run_options
+    import projection
+    return projection
+
+
+class _Search:
+    """What the spending searches need, as plain values, so one plan's search can run in its own process.
+
+    A plan is the current portfolio, a proposed option, or the current portfolio under other withdrawal settings.
+    Each plan is projected on its own: a check of one plan never projects the others."""
+
+    def __init__(self, client: dict, current: list[dict], options: dict, plans: dict, paths: list[dict], target: float):
+        self.client, self.current, self.options, self.plans, self.paths, self.target = client, current, options, plans, paths, target
+        self.draws = len(paths)
+        # the fewest lasting draws that meet the target: once a check has that many, or can no longer reach it, it is decided
+        self.needed = next(k for k in range(self.draws + 1) if k / self.draws >= target)
+        self.need = float(client["annual_income_need"])
+        self.value_today = sum(float(h["value"]) for h in current)
+
+    def _sides(self, cl: dict, name: str, opts: dict) -> tuple[dict, list[dict] | None]:
+        """The client and the proposal to project for one plan (no proposal: the current portfolio)."""
+        if self.plans[name]:
+            return {**cl, **self.plans[name]}, None
+        return cl, (None if name == CI_NAME else opts[name])
+
+    def full(self, cl: dict, scenario: dict, name: str) -> dict:
+        """The whole strategy result of one plan in one scenario."""
+        cl, proposal = self._sides(cl, name, self.options)
+        return _engine().run_strategy(cl, self.current, proposal, scenario)
+
+    def paid(self, cl: dict, scenario: dict, name: str, scale: float = 1.0) -> dict:
+        """Whether one plan's spending was paid in one scenario, with every dollar amount scaled by `scale`."""
+        held, opts = (self.current, self.options) if scale == 1.0 else _scaled(self.current, self.options, scale)
+        cl, proposal = self._sides(cl, name, opts)
+        return _engine().spending_outcome(cl, held, proposal, scenario)
+
+    def meets(self, cl: dict, name: str, order: list[int], scale: float = 1.0) -> bool:
+        """Whether one plan's money lasts in at least `target` of the draws. The same answer as counting every draw:
+        it stops as soon as the count can no longer change it, and tries the draws that failed before first."""
+        held, opts = (self.current, self.options) if scale == 1.0 else _scaled(self.current, self.options, scale)
+        cl, proposal = self._sides(cl, name, opts)
+        outcome = _engine().spending_outcome
+        ok = failed = 0
+        for i in order:
+            if outcome(cl, held, proposal, self.paths[i])["first_shortfall_age"] is None:
+                ok += 1
+                if ok >= self.needed:
+                    return True
+            else:
+                failed += 1
+                if failed > self.draws - self.needed:
+                    return False
+        return ok >= self.needed
+
+    def highest_need(self, name: str, lasting: float, order: list[int]) -> float:
+        """The highest yearly spending (today's dollars) whose money lasts in at least `target` of the draws. When
+        today's spending lasts, the ceiling doubles until the money stops lasting, so a well-funded client's answer is
+        not the search's own cap."""
+        client, need = self.client, self.need
+        if lasting >= self.target:
+            lo = hi = need
+            step = max(need, self.value_today * 0.04, 10000.0)
+            for _ in range(DOUBLINGS):
+                hi = lo + step
+                if not self.meets({**client, "annual_income_need": hi}, name, order):
+                    break
+                lo, step = hi, step * 2
+            else:
+                return hi   # lasts even at the highest level tried
+        else:
+            lo, hi = 0.0, need
+        for _ in range(STEPS):
+            mid = (lo + hi) / 2
+            if self.meets({**client, "annual_income_need": mid}, name, order):
+                lo = mid
+            else:
+                hi = mid
+        return lo
+
+    def capital_multiple(self, name: str, lasting: float, order: list[int]) -> float | None:
+        """How many times today's holdings would make today's spending last in `target` of the draws. When four times
+        is not enough the ceiling keeps doubling, so a plan that is far short gets a figure, not just "more than";
+        None only when even the last ceiling tried (about a thousand times) is not enough."""
+        if lasting >= self.target:
+            return 1.0
+        lo, hi = 1.0, 4.0
+        for _ in range(DOUBLINGS + 1):
+            if self.meets(self.client, name, order, hi):
+                break
+            lo, hi = hi, hi * 2
+        else:
+            return None
+        for _ in range(STEPS - 2):
+            mid = (lo + hi) / 2
+            if self.meets(self.client, name, order, mid):
+                hi = mid
+            else:
+                lo = mid
+        return hi
+
+    def ages(self, name: str) -> list:
+        """The age one plan's money ran out in each draw at today's spending (None: it lasted)."""
+        return [self.paid(self.client, scenario, name)["first_shortfall_age"] for scenario in self.paths]
+
+    def search(self, name: str, ages: list, part: str) -> dict:
+        """One of a plan's two searches, given its `ages`: "spending" is the spending that lasts and, under
+        guardrails, the cuts that level needs; "capital" is the capital that would make today's spending last."""
+        lasting = sum(age is None for age in ages) / self.draws
+        # the draws that ran out first, earliest first: a level that fails is then found out after a few draws
+        order = sorted(range(self.draws), key=lambda i: (ages[i] is None, ages[i] or 0))
+        if part == "capital":
+            return {"multiple": self.capital_multiple(name, lasting, order)}
+        sustainable = self.highest_need(name, lasting, order)
+        cut_share = lowest = None
+        if (self.plans[name].get("spending_rule") or self.client["spending_rule"]) == "guardrails":
+            at_level = {**self.client, "annual_income_need": sustainable}
+            runs = [self.paid(at_level, scenario, name)["spending_cuts"] for scenario in self.paths]
+            cut = [r for r in runs if r["years_reduced"]]
+            cut_share = len(cut) / self.draws
+            lowest = statistics.fmean(r["lowest_spending_today"] for r in cut) if cut else None
+        return {"sustainable": sustainable, "cut_share": cut_share, "lowest": lowest}
+
+
+# Jobs for the worker processes: the _Search values, then what to do with them.
+def _ages_job(job: tuple) -> list:
+    state, name = job
+    return _Search(*state).ages(name)
+
+
+def _search_job(job: tuple) -> dict:
+    state, name, ages, part = job
+    return _Search(*state).search(name, ages, part)
+
+
+def withdrawal_intake(payload: dict) -> dict:
+    projection = _engine()
+    check_client = projection.check_client
     from scenarios import _horizon, _one_draw
 
     client, current, options = intake.convert(payload)
@@ -68,89 +205,31 @@ def withdrawal_intake(payload: dict) -> dict:
     plans.update({name: settings for name, settings in variants.items()})
     first_retirement_years = range(retire - age0, min(retire - age0 + 5, years))
 
-    def strategies(cl: dict, scenario: dict, held=None, opts=None, names=None) -> dict:
-        """{plan name: strategy result} for one scenario. The plans that share the client's settings come from one
-        run (CI projected once); each variant is one more run of the current portfolio."""
-        held, opts = current if held is None else held, options if opts is None else opts
-        names = list(plans) if names is None else names
-        got = {}
-        shared = [n for n in names if not plans[n]]
-        if shared:
-            out = run_options(cl, held, opts or {"_": _keep_all(held)}, [scenario])
-            first = next(iter(out.values()))["scenarios"][0]
-            for n in shared:
-                got[n] = first["strategies"]["CI"] if n == CI_NAME else out[n]["scenarios"][0]["strategies"]["PI"]
-        for n in names:
-            if plans[n]:
-                out = run_options({**cl, **plans[n]}, held, {"_": _keep_all(held)}, [scenario])
-                got[n] = out["_"]["scenarios"][0]["strategies"]["CI"]
-        return got
-
-    def lasts(cl: dict, scale: float = 1.0, only: str | None = None) -> dict:
-        """{plan: share of draws in which the money lasts}, with every dollar amount scaled by `scale`; `only`
-        limits the work to one plan."""
-        held, scaled = _scaled(current, options, scale)
-        names = [only] if only else list(plans)
-        count = {name: 0 for name in names}
-        for scenario in paths:
-            for name, strat in strategies(cl, scenario, held, scaled, names).items():
-                count[name] += strat["first_shortfall_age"] is None
-        return {name: n / draws for name, n in count.items()}
-
     need = float(client["annual_income_need"])
     value_today = sum(float(h["value"]) for h in current)
-    now = lasts(client)
+    state = (client, current, options, plans, paths, target)
+    search = _Search(*state)
+    # The plans do not depend on each other, and nor do a plan's two searches, so each runs in its own worker process
+    # when there are enough draws to be worth it: first every plan at today's spending, then the searches.
+    spread = parallel.map_jobs if draws >= PARALLEL_FROM else (lambda job, jobs: [job(j) for j in jobs])
+    ages = dict(zip(plans, spread(_ages_job, [(state, name) for name in plans])))
+    found = {name: {"ages": ages[name]} for name in plans}
+    searches = [(name, part) for name in plans for part in ("spending", "capital")]
+    for (name, _), result in zip(searches, spread(_search_job, [(state, name, ages[name], part) for name, part in searches])):
+        found[name].update(result)
+    now = {name: sum(age is None for age in ages[name]) / draws for name in plans}
     # per-draw detail for the current spending: failure ages and the early-retirement market of each run
     detail = {name: {"fail": [], "early_ok": [], "early_fail": []} for name in plans}
-    for scenario in paths:
-        got = strategies(client, scenario)
+    for index, scenario in enumerate(paths):
         early = statistics.fmean(scenario["paths"]["EQUITY"][t] for t in first_retirement_years) if len(first_retirement_years) else None
-        for name, strat in got.items():
-            if strat["first_shortfall_age"] is None:
+        for name in plans:
+            age = found[name]["ages"][index]
+            if age is None:
                 detail[name]["early_ok"].append(early)
             else:
-                detail[name]["fail"].append(strat["first_shortfall_age"])
+                detail[name]["fail"].append(age)
                 detail[name]["early_fail"].append(early)
-    base_run = strategies(client, base)
-
-    def highest_need(name: str) -> float:
-        """The highest yearly spending (today's dollars) whose money lasts in at least `target` of the draws. When
-        today's spending lasts, the ceiling doubles until the money stops lasting, so a well-funded client's answer is
-        not the search's own cap."""
-        if now[name] >= target:
-            lo = hi = need
-            step = max(need, value_today * 0.04, 10000.0)
-            for _ in range(DOUBLINGS):
-                hi = lo + step
-                if lasts({**client, "annual_income_need": hi}, only=name)[name] < target:
-                    break
-                lo, step = hi, step * 2
-            else:
-                return hi   # lasts even at the highest level tried
-        else:
-            lo, hi = 0.0, need
-        for _ in range(STEPS):
-            mid = (lo + hi) / 2
-            if lasts({**client, "annual_income_need": mid}, only=name)[name] >= target:
-                lo = mid
-            else:
-                hi = mid
-        return lo
-
-    def capital_multiple(name: str) -> float | None:
-        """How many times today's holdings would make today's spending last in `target` of the draws."""
-        if now[name] >= target:
-            return 1.0
-        lo, hi = 1.0, 4.0
-        if lasts(client, hi, only=name)[name] < target:
-            return None
-        for _ in range(STEPS - 2):
-            mid = (lo + hi) / 2
-            if lasts(client, mid, only=name)[name] >= target:
-                hi = mid
-            else:
-                lo = mid
-        return hi
+    base_run = {name: search.full(client, base, name) for name in plans}
 
     rows = []
     for name in plans:
@@ -163,19 +242,15 @@ def withdrawal_intake(payload: dict) -> dict:
         index_r = (1 + float(client["inflation"])) ** (retire - age0)
         need_r = need * index_r
         from_portfolio = max(0.0, need_r - guaranteed)
-        sustainable = highest_need(name)
+        # to the nearest dollar, half up, so the table, the sentences and the browser all print the same figure
+        sustainable = float(int(found[name]["sustainable"] + 0.5))
         sustainable_r = sustainable * index_r
-        multiple = capital_multiple(name)
+        multiple = found[name]["multiple"]
         end = strat["ages"][last]
         d = detail[name]
         fail_age = strat["first_shortfall_age"]
         # under guardrails, the cuts the sustainable spending level needs across the draws (the Base path is smooth)
-        cut_share = lowest = None
-        if (plans[name].get("spending_rule") or client["spending_rule"]) == "guardrails":
-            runs = [strategies({**client, "annual_income_need": sustainable}, sc, names=[name])[name]["spending_cuts"] for sc in paths]
-            cut = [r for r in runs if r["years_reduced"]]
-            cut_share = len(cut) / draws
-            lowest = statistics.fmean(r["lowest_spending_today"] for r in cut) if cut else None
+        cut_share, lowest = found[name]["cut_share"], found[name]["lowest"]
         rows.append({
             "name": name, "variant": bool(plans[name]), "settings": plans[name], "prob_money_lasts": now[name], "target": target,
             "cut_share_at_sustainable": cut_share, "lowest_spending_at_sustainable": lowest,
@@ -289,9 +364,12 @@ def _why(r: dict, client: dict, retire: int, last: int, draws: int) -> list[str]
                    f"${r['from_portfolio_at_retirement']:,.0f}: {r['withdrawal_rate_now']:.1%} of the ${r['wealth_at_retirement']:,.0f} it holds then. "
                    f"It can safely pay about {r['sustainable_withdrawal_rate']:.1%}.")
     share = f", {r['spending_change_share']:+.0%}" if r["spending_change_share"] is not None else ""
-    out.append(f"Spending of ${r['sustainable_need_today']:,.0f} a year today ({r['spending_change']:+,.0f}{share}) "
+    change = f"{'-' if r['spending_change'] < 0 else '+'}${abs(r['spending_change']):,.0f}"
+    out.append(f"Spending of ${r['sustainable_need_today']:,.0f} a year today ({change}{share}) "
                f"would last in {r['target']:.0%} of simulated markets"
-               + (f". So would today's spending with about ${r['extra_capital_needed']:,.0f} more invested now." if r["extra_capital_needed"] else "."))
+               + (f". So would today's spending with about ${r['extra_capital_needed']:,.0f} more invested now"
+                  + (f", {r['capital_multiple'] - 1:.0f} times today's portfolio: the plan depends on the spending, not on which investments are held."
+                     if r["capital_multiple"] > 4 else ".") if r["extra_capital_needed"] else "."))
     failing, lasting = r["early_return_when_failing"], r["early_return_when_lasting"]
     if failing is not None and lasting is not None:
         if failing < lasting:

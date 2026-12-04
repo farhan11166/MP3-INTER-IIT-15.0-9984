@@ -34,8 +34,25 @@ def _share_gain(spec: dict) -> float:
 SHORT = {"LOW_COST": "Cheaper copy of", "TRIM": "Trim", "REBALANCE": "Rebalance", "CONVERT": "Roth conversion of"}
 
 
+# A holding with no ticker is named by its asset class code; this is the code in words, for the text an advisor reads.
+CODE_NAMES = {"SP500_INDEX": "S&P 500 index", "DJIA_INDEX": "Dow Jones index", "NASDAQ_INDEX": "Nasdaq Composite index",
+              "RUSSELL2000_INDEX": "Russell 2000 index", "MONEY_MARKET": "money market", "BOND_FUND": "bond fund",
+              "MUTUAL_FUND": "mutual fund", "ETF": "ETF", "REIT": "REIT", "CRYPTO": "crypto",
+              "INDIVIDUAL_STOCK": "stock", "FIXED_ANNUITY": "fixed annuity", "INDEXED_ANNUITY": "indexed annuity"}
+
+
+def plain_name(source: dict) -> str:
+    """A holding's name for a sentence: its ticker, or its asset class in words (never a code such as SP500_INDEX)."""
+    name = source.get("name")
+    if name in CODE_NAMES:
+        return CODE_NAMES[name]
+    if not name or name == source["asset_type"]:
+        return CODE_NAMES.get(source["asset_type"], source["asset_type"].replace("_", " ").lower())
+    return name
+
+
 def _make(kind: str, source: dict, amount: float, asset_type: str, label: str, *, keep_yield: bool) -> dict:
-    shown = source["name"] or source["asset_type"].replace("_", " ").title()
+    shown = plain_name(source)
     return {"key": f"{kind}:{source['id']}", "name": f"{SHORT[kind]} {shown} ({source['id']})", "kind": kind,
             "holding": source["id"], "label": label,
             "amount": amount, "new": _index_fund(source, asset_type, keep_yield=keep_yield)}
@@ -49,8 +66,7 @@ def generate(client: dict, current: list[dict]) -> list[dict]:
     if total <= 0:
         return []
     moves, used = [], set()
-    name = lambda s: (s["name"] if s["name"] and s["name"] != s["asset_type"]  # noqa: E731
-                      else s["asset_type"].replace("_", " ").lower())
+    name = plain_name
     # 1. a cheaper copy of the same holding
     for s in specs:
         cost = s["expense_ratio"] + s["contract_fee"]

@@ -93,7 +93,9 @@ def client_tax_rates(form: dict | None, gain: float = 0.0, ordinary: float = 0.0
                 "note": f"Tax rates are the flat {FLAT_GAIN:.0%} on gains and {FLAT_ORDINARY:.0%} on ordinary income "
                         f"because the federal and state tax data could not be used ({error})."}
     where = f"{state} state tax" if state else "no state tax"
-    note = (f"Tax rates come from the provided tax data for a {status} filer with {income:,.0f} of income and {where}: "
+    filer = {"SINGLE": "a single", "MFJ": "a married (filing jointly)", "MFS": "a married (filing separately)",
+             "HOH": "a head-of-household"}.get(str(status).upper(), f"a {status}")
+    note = (f"Tax rates come from the provided tax data for {filer} filer with ${income:,.0f} of income and {where}: "
             f"{gain_tax / gain_slice:.1%} on capital gains (federal 0/15/20%, plus 3.8% NIIT above its threshold, plus state) "
             f"and {ordinary_tax / ordinary_slice:.1%} on ordinary income (federal brackets plus state)."
             + (f" Assumed: {' and '.join(assumed)} (not on the form)." if assumed else ""))
