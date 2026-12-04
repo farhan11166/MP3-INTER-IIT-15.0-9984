@@ -1,0 +1,2 @@
+Download mutual fund's data from this link: https://drive.google.com/drive/folders/1RkFibaCs5ZnLWlq159zi9_BRJReNkdix?usp=drive_link
+(The script to download it is already in 'funds' folder, if it's not working then you can download it from this)
