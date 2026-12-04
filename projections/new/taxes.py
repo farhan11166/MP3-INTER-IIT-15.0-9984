@@ -1,7 +1,7 @@
 """US federal and state income tax for one year: 2026 rules, indexed by inflation after 2026."""
 from __future__ import annotations
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -189,11 +189,18 @@ class Income:
     state_only: float = 0.0  # taxed by the state only (out-of-state municipal interest)
     penalty_base: float = 0.0  # early distributions hit by the 10% penalty
 
+    # field by field (not a loop over the field names): these run over a million times in one analysis
     def __add__(self, other: "Income") -> "Income":
-        return Income(**{k: getattr(self, k) + getattr(other, k) for k in self.__dataclass_fields__})
+        return Income(self.ordinary + other.ordinary, self.qualified_div + other.qualified_div, self.ltcg + other.ltcg,
+                      self.collectibles + other.collectibles, self.social_security + other.social_security,
+                      self.nii + other.nii, self.state_exempt + other.state_exempt, self.state_only + other.state_only,
+                      self.penalty_base + other.penalty_base)
 
     def __sub__(self, other: "Income") -> "Income":
-        return Income(**{k: getattr(self, k) - getattr(other, k) for k in self.__dataclass_fields__})
+        return Income(self.ordinary - other.ordinary, self.qualified_div - other.qualified_div, self.ltcg - other.ltcg,
+                      self.collectibles - other.collectibles, self.social_security - other.social_security,
+                      self.nii - other.nii, self.state_exempt - other.state_exempt, self.state_only - other.state_only,
+                      self.penalty_base - other.penalty_base)
 
 def commodity_sale_income(gain: float, treatment: str, term: str | None = None) -> Income:
     """Classify positive gain from a verified tax treatment for a single sale."""
@@ -263,7 +270,8 @@ def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
     federal += 0.20 * _overlap(base, base + pref_t, fifteen_top, float("inf"))
     niit = NIIT_RATE * max(0.0, min(inc.nii, agi - NIIT_THRESHOLD[status]))
     penalty = EARLY_PENALTY * max(0.0, inc.penalty_base)
-    state = _state_tax(replace(inc, ordinary=inc.ordinary - offset, ltcg=ltcg, collectibles=coll), ctx, ss)
+    state = _state_tax(Income(inc.ordinary - offset, inc.qualified_div, ltcg, coll, inc.social_security, inc.nii,
+                              inc.state_exempt, inc.state_only, inc.penalty_base), ctx, ss) if ctx.state else 0.0
     return {"federal": federal, "niit": niit, "penalty": penalty, "state": state,
             "total": federal + niit + penalty + state, "loss_carryforward": loss - offset, "taxable_social_security": ss,
             "taxable_ordinary": taxable_ord}

@@ -1,9 +1,13 @@
 """Dated, class-specific SEC risk/return facts. Rates in 'pure' are already decimals."""
+import hashlib
+import os
+import pickle
 import re
 from collections import defaultdict
 from datetime import date
 from functools import lru_cache
 from math import isfinite
+from pathlib import Path
 
 from .filings import tsv
 
@@ -17,8 +21,54 @@ TAGS = {
 }
 
 
+# Reading one share class's facts scans every quarterly SEC file (about a second and a half per class), so the
+# answer is also kept on disk and reused by later runs and restarts. The saved answer is used only while every
+# file it was read from is unchanged (same files, sizes and modification times); otherwise it is read again.
+CACHE_DIR = Path(__file__).resolve().parents[2] / 'market_cache' / 'disclosures'
+CACHE_VERSION = 1
+
+
+@lru_cache(maxsize=4)
+def _archive_stamp(root) -> str:
+    """What the quarterly files under `root` look like now: changes when any is added, removed or rewritten."""
+    parts = []
+    for scn in sorted((root / 'mfrr').glob('*/scn.tsv')):
+        for path in (scn, scn.with_name('sub.tsv'), scn.with_name('num.tsv')):
+            try:
+                info = path.stat()
+                parts.append(f'{path}|{info.st_size}|{info.st_mtime_ns}')
+            except OSError:
+                parts.append(f'{path}|missing')
+    return hashlib.sha256('\n'.join(parts).encode()).hexdigest()
+
+
 @lru_cache(maxsize=128)
 def disclosures(root, series, class_id):
+    try:
+        stamp = _archive_stamp(root)
+        name = hashlib.sha256(f'{CACHE_VERSION}|{root}|{series}|{class_id}'.encode()).hexdigest()[:32]
+        saved = CACHE_DIR / f'{name}.pickle'
+        if saved.is_file():
+            with saved.open('rb') as stream:
+                kept = pickle.load(stream)
+            if kept.get('stamp') == stamp and kept.get('key') == (str(root), series, class_id):
+                return kept['facts']
+    except Exception:   # an unreadable or damaged saved answer is simply read again from the SEC files
+        stamp = saved = None
+    facts = _read_disclosures(root, series, class_id)
+    if saved is not None:
+        try:
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            part = saved.with_name(f'{saved.name}.{os.getpid()}.part')
+            with part.open('wb') as stream:
+                pickle.dump({'stamp': stamp, 'key': (str(root), series, class_id), 'facts': facts}, stream)
+            os.replace(part, saved)   # whole file or nothing: another process never sees half of it
+        except OSError:
+            pass
+    return facts
+
+
+def _read_disclosures(root, series, class_id):
     facts = defaultdict(dict)
     for scn in sorted((root / 'mfrr').glob('*/scn.tsv')):
         ids = {r['adsh'] for r in tsv(scn, 'classid', [class_id]) if r['seriesid'] == series}

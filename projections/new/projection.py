@@ -317,7 +317,8 @@ def day1_items(day1: DayOne) -> None:
 
 # ---------- Year by year ----------
 
-def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: dict, gross: bool) -> dict:
+def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: dict, gross: bool,
+             stop_at_shortfall: bool = False) -> dict:
     """Project one strategy in one scenario from the current age to the last evaluation age (at least 90)."""
     age0, retire = int(client["current_age"]), int(client["retirement_age"])
     end_age = max(90, *client["eval_ages"])
@@ -497,6 +498,8 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
         if shortfall > 0.01:
             cum["shortfall_years"] += 1
             first_short = age if first_short is None else first_short
+            if stop_at_shortfall:   # the caller only asks when the money first ran short: later years cannot change it
+                return {"snapshots": {}, "yearly": [], "first_shortfall_age": first_short, "spending_cuts": None}
         cum["taxes"] += tax  # negative in a year a capital loss saves tax
         if not gross:
             cum["fees_and_charges"] += sum(p.year_start_value * (p.spec["expense_ratio"] + p.spec["advisory_fee"]
@@ -713,13 +716,17 @@ def run_strategy(client: dict, current_portfolio: list[dict], proposal: list[dic
     return _strategy(client, current_portfolio, proposal, scenario, int(client["current_age"]))
 
 
-def spending_outcome(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict) -> dict:
+def spending_outcome(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict,
+                     age_only: bool = False) -> dict:
     """Only whether the spending was paid in one scenario: first_shortfall_age and spending_cuts, the same values
     run_strategy gives. It runs the after-cost projection alone (the before-cost one does not affect them), so a
-    search that asks this thousands of times does half the work."""
+    search that asks this thousands of times does half the work.
+
+    age_only=True: the caller reads first_shortfall_age and nothing else, so the projection stops in the year the
+    money first runs short (that age is fixed from then on); spending_cuts is then None."""
     client = check_client(client)
     positions, day1 = build_portfolio(current_portfolio, proposal, int(client["current_age"]), gross=False)
-    net = simulate(client, positions, day1, scenario, gross=False)
+    net = simulate(client, positions, day1, scenario, gross=False, stop_at_shortfall=age_only)
     return {"first_shortfall_age": net["first_shortfall_age"], "spending_cuts": net["spending_cuts"]}
 
 
