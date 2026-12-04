@@ -192,6 +192,35 @@ The server only listens on your own machine (`127.0.0.1`) and stores nothing. Ev
 
 ---
 
+## 4b. The results file (`results/results.csv` and `results/results.json`)
+
+The submission's results file holds the solution's outputs for every sample persona, in one fixed schema (99 columns,
+the same for every persona and for both file types; a blank means "not available"). It is written by the same
+analyses the dashboard runs:
+
+```bash
+python -m server.results                                   # all sample personas -> results/results.csv and results.json
+python -m server.results my_clients.json --out-dir out     # your own intake file(s): one persona, or a list of them
+```
+
+One row per persona and proposal. A persona with no proposal gets the one the recommender suggests
+(`option_source` = `generated`). The columns, in order:
+
+| Group | Columns |
+|---|---|
+| Who | `persona_id`, `persona_name`, `input_file`, `input_data` (all sample personas are synthetic), `option_id`, `option_name`, `option_source`, `status` (`ok`, `refused`, `no_proposal`, `error`), `note` |
+| Client | `current_age`, `retirement_age`, `filing_status`, `state`, `annual_income_need`, `portfolio_value` |
+| Recommendation (per persona) | `recommendation` (Switch or Keep), `recommended_option`, `is_recommended`, `recommendation_confidence`, `recommendation_headline`, `recommendation_reason` |
+| Verdict on this proposal | `overall_verdict`, `verdict_bear/base/bull`, `prob_ahead_bear/base/bull` (share of simulated markets where the proposal ends ahead after tax), `prob_money_lasts_current_base`, `prob_money_lasts_proposed_base`, `typical_after_tax_gain_base`, `break_even_age_base` |
+| Day-one cost | `day1_exit_and_surrender`, `day1_purchase_fees`, `day1_tax`, `day1_total_cost` |
+| CI vs PI at 60, 70, 80, 90 | `ci_after_tax_wealth_<age>`, `pi_after_tax_wealth_<age>`, `pi_minus_ci_after_tax_<age>`, `ci_money_lasts_<age>`, `pi_money_lasts_<age>` (Base market; blank for an age below the client's age) |
+| Fees and tax to age 90 | `ci_fees_and_charges_to_90`, `pi_fees_and_charges_to_90`, `ci_taxes_to_90`, `pi_taxes_to_90` |
+| History backtest | `backtest_start`, `backtest_end`, `backtest_return_basis`, `backtest_breakeven_years`, `ci/pi_annual_fee_drag_bps`, and for 1, 3, 5 and 10 years `ci/pi_cagr_<n>yr`, `_volatility_`, `_max_drawdown_`, `_ending_value_` (blank when the shared history is shorter than the window) |
+| Disclosure | `disclaimer`: results are evidence, not a guarantee |
+
+Money is in US dollars, rates are decimals, and the tax year is 2026. Regenerate the file after any change to the
+engine: the numbers in it come from the code, not from a saved copy.
+
 ## 5. Run the tests
 
 ```powershell
