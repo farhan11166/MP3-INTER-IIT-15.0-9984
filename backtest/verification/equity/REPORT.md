@@ -32,13 +32,3 @@ The existing [one-year verdicts](outputs/industry_verdicts.csv) and PDF cover th
 2. Filter to `Chips` for the NVDA proxy. The December balance is `$12,965.04`. Open [ticker_mapping.csv](outputs/ticker_mapping.csv) to see `MSFT → 7372 → Softw` and `NVDA → 3674 → Chips` with their CIKs and the matching SIC ranges.
 3. Open [annual_comparison.csv](outputs/annual_comparison.csv) for the publisher's separate annual values. The monthly software path compounds to `21.926546%`; the annual table shows `21.90%` (a difference of `2.6546` basis points). The annual check is contextual because the monthly replay uses the displayed monthly returns as inputs.
 4. Open [summary.json](outputs/summary.json) for the verdict and input hashes. The local replay passed all 637 valuations across 49 industries, with maximum absolute dollar error below `$0.000000000007`. Both ticker mappings and complete proxy paths passed.
-
-## Compare with a fresh publisher file
-
-Download the CSV ZIP under **49 Industry Portfolios** from the [French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html). Pass the download as an additional reference. ZIP and extracted CSV both work.
-
-```powershell
-python backtest/verification/equity/verify_equity.py --reference "C:\Users\Malank\Downloads\49_Industry_Portfolios_CSV.zip"
-```
-
-With `--reference`, `publisher_return_pct` and `source_minus_publisher_pct_points` show the date-by-date source comparison. The downloaded reference used here matched all 5,880 monthly values over 2016–2025. A different publisher vintage can contain revisions. The [source notes](sources/README.md) explain how to find each input.

@@ -4,7 +4,7 @@
 
 ## Universe and scope
 
-The 11 tickers below come from the project's existing sample backtest. Aarush says the completed listed equity universe is in the master document and that the Word tracker has further JSON links. Neither document nor those linked files are in the supplied export. The chat assigns the mutual fund and ETF workflow to Soham and describes the annuity workflow as in progress. The attached equity research files do not contain an individual ticker list or traded prices.
+The 11 tickers below come from the project's existing sample backtest. The project discussion says the completed listed equity universe is in the master document and that the Word tracker has further JSON links. Neither document nor those linked files are in the supplied export. The project discussion identifies separate mutual fund, ETF and annuity workflows, with the annuity workflow still in progress. The attached equity research files do not contain an individual ticker list or traded prices.
 
 | Attachment | Contents |
 |---|---|
@@ -13,7 +13,7 @@ The 11 tickers below come from the project's existing sample backtest. Aarush sa
 | `Siccodes49.txt` | SIC code ranges for classifying companies into 49 industries. All 49 labels match the industry return file. |
 | `chat.txt`, `chat.md` | Chat exports describing the handoff. |
 
-The checks isolate a single $10,000 holding and run the actual engine using offline adjusted closes, with zero added advisory fees, turnover drag or transaction costs. No proxy data is accepted. The fund expense is already reflected in fund performance. The main results use Farhan's engine at `2ade777`. The same script also ran against the local engine at `90d1e77` using the same cache. The generated comparison CSVs match across both revisions.
+The checks isolate a single $10,000 holding and run the actual engine using offline adjusted closes, with zero added advisory fees, turnover drag or transaction costs. No proxy data is accepted. The fund expense is already reflected in fund performance. The main results use the upstream engine at `2ade777`. The same script also ran against the local engine at `90d1e77` using the same cache. The generated comparison CSVs match across both revisions.
 
 ## 2025 annual fund checkpoints
 
@@ -59,4 +59,4 @@ python backtest/verification/asset_audit/run_audit.py
 
 This writes the results under `backtest/verification/asset_audit/results/`, including the engine revision, 22 fund checkpoints with source URLs, the Apple checkpoint, and the three date-level tables. It loads the original engine and market cache from `2ade777`. Supply `--engine-ref` for a different revision or `--cache-dir` for a separately saved data version.
 
-To complete daily reconciliation, obtain matching date-level market closes and distributions for the remaining ETFs, NAV and reinvestment records for the remaining mutual fund, and corporate actions for Apple. Use the Word tracker and the linked ticker-level universe to extend the checks to Aarush's finalized list. Annuities and individual bonds require their own contract or cash-flow inputs. The supplied equity factors and industry portfolios do not provide those inputs.
+To complete daily reconciliation, obtain matching date-level market closes and distributions for the remaining ETFs, NAV and reinvestment records for the remaining mutual fund, and corporate actions for Apple. Use the Word tracker and the linked ticker-level universe to extend the checks to the finalized listed equity universe. Annuities and individual bonds require their own contract or cash-flow inputs. The supplied equity factors and industry portfolios do not provide those inputs.
