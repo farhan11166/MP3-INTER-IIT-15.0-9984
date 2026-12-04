@@ -104,7 +104,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, {"status": "ok"})
         if path == "/api/capabilities":
             return self._json(HTTPStatus.OK, service.capabilities())
-        target = (WEB_DIR / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
+        try:
+            target = (WEB_DIR / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
+        except (ValueError, OSError):   # a path the file system cannot hold (a NUL byte, too long)
+            return self._json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
         if (WEB_DIR.resolve() not in target.parents or not target.is_file()
                 or target.suffix not in CONTENT_TYPES):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "Not found"})

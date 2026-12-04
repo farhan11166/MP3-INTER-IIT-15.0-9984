@@ -87,6 +87,8 @@ def contribution_rules(client: dict | None, age: int) -> dict:
         return {"limit": limit, "roth_allowed": True, "income": None, "status": None, "income_limit": None}
     status = str(client.get("filing_status") or "SINGLE").upper()
     retired = client.get("retirement_age") is not None and age >= int(client["retirement_age"])
+    # a contribution cannot be more than the year's pay; a pension is not pay, so a retired client has none
+    limit = min(limit, 0.0 if retired else max(0.0, float(client.get("earned_income") or 0.0)))
     income = float(client.get("pension") or 0.0) if retired else float(client.get("earned_income") or 0.0)
     income_limit = ROTH_INCOME_LIMIT.get(status, ROTH_INCOME_LIMIT["SINGLE"])
     return {"limit": limit, "roth_allowed": income < income_limit, "income": income, "status": status,
@@ -157,16 +159,26 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
             raise ValueError(f"{s['id']}: a kept holding cannot change account; propose a new holding instead")
         amount = old.value if s["value"] is None else min(float(s["value"]), old.value)
         share = (amount / old.value) if old.value else 1.0   # a policy has no cash value: kept means kept whole
-        positions.append(Position(spec, amount, old.basis * share, old.contract_year, 0, old.premiums_left,
+        # the part that leaves takes its basis by the account's own ordering rule, as a withdrawal later would
+        # (assets.take): gains first out of a non-qualified annuity, contributions first out of a Roth, otherwise pro rata
+        leaving = old.value - amount
+        if old.pool == "CONTRACT" and old.kind != "WHOLE_LIFE":
+            basis_out = max(0.0, leaving - max(0.0, old.value - old.basis))
+        elif old.pool == "ROTH_IRA" or old.kind == "WHOLE_LIFE":
+            basis_out = min(leaving, old.basis)
+        else:
+            basis_out = old.basis * (1 - share)
+        positions.append(Position(spec, amount, old.basis - basis_out, old.contract_year, 0, old.premiums_left,
                                   old.term_left, old.death_benefit * share))
         old.value -= amount
-        old.basis -= old.basis * share
+        old.basis = basis_out
         old.death_benefit -= old.death_benefit * share
         if s["value"] is not None and float(s["value"]) > amount:
             purchases.append((spec, float(s["value"]) - amount))
     # Sell everything that is not kept. Money stays in its pool until a purchase moves it.
     cash = {pool: 0.0 for pool in POOLS}
     basis = {pool: 0.0 for pool in POOLS}
+    life_cash = 0.0   # contract money that came from life insurance: its gain is income, without the annuity penalty
     for p in held.values():
         if p.kind == "TERM_LIFE":
             if p.spec["id"] not in kept:
@@ -188,6 +200,8 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
                                "_cg": max(0.0, taxable.ltcg + taxable.collectibles + taxable.ordinary)})
         cash[pool] += proceeds
         basis[pool] += proceeds if pool == "TAXABLE" else basis_before
+        if p.kind == "WHOLE_LIFE":
+            life_cash += proceeds
     # Pay for the purchases, scaled down per pool if costs left less money than requested.
     wanted = {pool: 0.0 for pool in POOLS}
     for spec, amount in purchases:
@@ -198,12 +212,13 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
             day1.notes.append(f"{pool}: sale proceeds after costs cover {scale[pool]:.1%} of the proposed purchases; "
                               "each purchase is scaled down")
     available = dict(cash)
+    annuity_share = 1.0 - (life_cash / cash["CONTRACT"] if cash["CONTRACT"] > 0 else 0.0)
     for spec, amount in purchases:
         source, dest = spec["funded_from"] or pool_of(spec), pool_of(spec)
         paid = amount * scale[source]
         carried = basis[source] * paid / available[source] if available[source] else 0.0
         cash[source] -= paid
-        new_basis = move(source, dest, paid, carried, age, gross, day1, spec["id"], rules)
+        new_basis = move(source, dest, paid, carried, age, gross, day1, spec["id"], rules, annuity_share)
         fee = 0.0 if gross else min(paid, paid * spec["purchase_fee_pct"] + spec["transaction_fee"])
         day1.purchase_fees += fee
         if not gross:
@@ -216,7 +231,7 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
             continue
         carried = basis[pool] * left / available[pool] if available[pool] else 0.0
         dest = "TAXABLE" if pool == "CONTRACT" else pool
-        new_basis = move(pool, dest, left, carried, age, gross, day1, f"cash_{pool.lower()}")
+        new_basis = move(pool, dest, left, carried, age, gross, day1, f"cash_{pool.lower()}", None, annuity_share)
         spec = normalise({**HOLDING_DEFAULTS, "id": f"cash_{pool.lower()}", "asset_type": "MONEY_MARKET",
                           "account": dest, "value": left, "name": "Unallocated cash"})
         positions.append(new_position(spec, left, left if dest == "TAXABLE" else new_basis))
@@ -224,8 +239,10 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
     return positions, day1
 
 def move(source: str, dest: str, amount: float, basis: float, age: int, gross: bool, day1: DayOne, label: str,
-         rules: dict | None = None) -> float:
-    """Tax for moving money between pools on day 1. Returns the basis in the destination."""
+         rules: dict | None = None, annuity_share: float = 1.0) -> float:
+    """Tax for moving money between pools on day 1. Returns the basis in the destination. `annuity_share` is the part
+    of contract money that came from annuities: only that part of the gain pays the early-withdrawal penalty and
+    counts as investment income (a life policy's surrender gain is plain ordinary income)."""
     if source == dest:
         return basis
     if (source, dest) in CONTRIBUTION_MOVES:
@@ -248,8 +265,9 @@ def move(source: str, dest: str, amount: float, basis: float, age: int, gross: b
         items.ordinary = items.penalty_base = earnings
     elif source == "CONTRACT":
         gain = max(0.0, amount - basis)
-        items.ordinary = items.nii = gain
-        items.penalty_base = gain if early else 0.0
+        items.ordinary = gain
+        items.nii = gain * annuity_share
+        items.penalty_base = gain * annuity_share if early else 0.0
     day1.taxable_items += items
     conversion = (source, dest) == ("TRAD_IRA", "ROTH_IRA")
     day1.items.append({"step": "roth_conversion" if conversion else "move", "holding": label, "name": "",
@@ -272,8 +290,8 @@ def contribute(dest: str, amount: float, age: int, gross: bool, day1: DayOne, la
     if day1.contributed + amount > rules["limit"] + 0.5:
         raise ValueError(f"{label}: ${day1.contributed + amount:,.0f} put into IRAs from the taxable account in one year is "
                          f"over the ${rules['limit']:,.0f} contribution limit at age {age} (traditional and Roth together; "
-                         f"${CONTRIBUTION_LIMIT:,.0f} below 50, ${CONTRIBUTION_LIMIT_50:,.0f} from 50). Reduce the {account} "
-                         "purchase or keep the rest in the taxable account.")
+                         f"${CONTRIBUTION_LIMIT:,.0f} below 50, ${CONTRIBUTION_LIMIT_50:,.0f} from 50, and never more than "
+                         f"the year's earned income). Reduce the {account} purchase or keep the rest in the taxable account.")
     day1.contributed += amount
     if not gross:
         day1.notes.append(f"{label}: ${amount:,.0f} contributed from the taxable account to a {account} "
@@ -322,7 +340,7 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
     """Project one strategy in one scenario from the current age to the last evaluation age (at least 90)."""
     age0, retire = int(client["current_age"]), int(client["retirement_age"])
     end_age = max(90, *client["eval_ages"])
-    inflation = float(scenario.get("inflation", client["inflation"]))
+    inflation = float(client["inflation"] if scenario.get("inflation") is None else scenario["inflation"])
     status, state = client["filing_status"], client["state"]
     rmd_age = 75 if TAX_YEAR - age0 >= 1960 else 73
     first_short = None
@@ -503,13 +521,18 @@ def simulate(client: dict, positions: list[Position], day1: DayOne, scenario: di
         cum["taxes"] += tax  # negative in a year a capital loss saves tax
         if not gross:
             cum["fees_and_charges"] += sum(p.year_start_value * (p.spec["expense_ratio"] + p.spec["advisory_fee"]
-                                                                 + p.spec["contract_fee"]) for p in positions if p.liquid)
+                                                                 + p.spec["contract_fee"]) for p in positions
+                                           if p.liquid and p.kind != "WHOLE_LIFE")   # a policy pays its cost of insurance instead
         tax_drag = total_tax(income, ctx) - total_tax(income - invest, ctx) if ctx else 0.0
         if start_value > 0:
             returns_net.append((net_gain - tax_drag) / start_value)
         if t == 0 and ctx is not None:
             day1.taxes = day_one_taxes(income, day1, ctx)
             day1_items(day1)
+            if age in snapshots:   # today's snapshot was taken before the switch's tax was known: it is owed today
+                owed_today = max(0.0, day1.taxes.get("total", 0.0))
+                snapshots[age]["tax_owed_on_exit"] += owed_today
+                snapshots[age]["after_tax_wealth"] = max(0.0, snapshots[age]["wealth"] - snapshots[age]["tax_owed_on_exit"])
             cum["fees_and_charges"] += day1.total_charges
         for p in positions:
             p.years_held += 1
@@ -550,12 +573,18 @@ def _advisory_fee(positions: list[Position], plan: dict | None, start_value: flo
 
 def _bracket_room(income: Income, ctx: TaxContext, top: float) -> float:
     """Ordinary income that can be added this year before taxable income passes `top`."""
-    amount = max(0.0, top - tax_breakdown(income, ctx)["taxable_ordinary"])
-    for _ in range(5):  # taxable income is floored at 0 (unused deduction) and more income can make more Social
-        got = tax_breakdown(income + Income(ordinary=amount), ctx)["taxable_ordinary"]   # Security taxable: step
-        if abs(got - top) <= 0.5:                                                           # until it lands on the top
+    start = tax_breakdown(income, ctx)["taxable_ordinary"]
+    amount = max(0.0, top - start)
+    before, got_before = 0.0, start
+    # taxable income is floored at 0 (unused deduction) and more income can make more Social Security taxable, so a
+    # dollar added is not a dollar of taxable income: step along the slope seen so far until it lands on the top
+    for _ in range(12):
+        got = tax_breakdown(income + Income(ordinary=amount), ctx)["taxable_ordinary"]
+        if abs(got - top) <= 0.5:
             break
-        amount = max(0.0, amount + (top - got))
+        slope = (got - got_before) / (amount - before) if abs(amount - before) > 1e-9 else 1.0
+        before, got_before = amount, got
+        amount = max(0.0, amount + (top - got) / (slope if slope > 0.05 else 1.0))
     return amount
 
 def _roth_conversions(positions: list[Position], income: Income, ctx: TaxContext, t: int) -> tuple[float, list[Position]]:
@@ -585,7 +614,9 @@ def _roth_conversions(positions: list[Position], income: Income, ctx: TaxContext
         p.basis -= p.basis * share
         p.value -= amount
         twin.value += amount
-        twin.year_start_value += p.year_start_value * share   # the free-withdrawal allowance follows the money
+        moved = p.year_start_value * share   # the free-withdrawal allowance and the year's fees follow the money
+        p.year_start_value -= moved
+        twin.year_start_value += moved
         twin.basis += amount  # converted money comes back tax-free; only earnings taken early are taxed
         income.ordinary += amount
         converted += amount
@@ -599,6 +630,7 @@ def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int
         if not p.liquid or p.value <= 0:
             continue
         gain = max(0.0, p.value - p.basis)
+        owed += p.value * surrender_rate(p)   # an annuity's surrender charge is owed whatever account holds it
         if p.pool == "TAXABLE":
             net = p.value - p.basis  # a holding worth less than its basis is a loss, set against the others' gains
             pending += gain_income(p.spec, p.kind, net)
@@ -606,7 +638,6 @@ def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int
             pending += Income(ordinary=p.value)
         elif p.pool == "CONTRACT":
             pending += Income(ordinary=gain, nii=0.0 if p.kind == "WHOLE_LIFE" else gain)
-            owed += p.value * surrender_rate(p)
     years = max(1, end_age - age)
     per_year = Income(**{k: v / years for k, v in vars(pending).items()})
     index = (1 + inflation) ** (age - age0)
@@ -630,7 +661,9 @@ def _annuity_payment(p: Position, age: int, gross: bool, income: Income) -> floa
     if p.pool == "TRAD_IRA":
         income.ordinary += payment
     elif p.pool != "ROTH_IRA":  # the premium comes back tax-free over the exclusion period
-        excluded = min(payment, p.basis, p.value / (s["exclusion_years"] or max(5, 85 - max(start, age))))
+        if p.excluded_per_year is None:   # fixed at the first payment: the premium paid, over the exclusion period
+            p.excluded_per_year = p.basis / (s["exclusion_years"] or max(5, 85 - max(start, age)))
+        excluded = min(payment, p.basis, p.excluded_per_year)
         p.basis -= excluded
         income.ordinary += payment - excluded
         income.nii += payment - excluded
@@ -671,6 +704,8 @@ def check_client(client: dict) -> dict:
     if out["state"] and out["state"] not in state_tax_table():
         raise ValueError(f"Unknown state code {out['state']!r}")
     out["eval_ages"] = sorted({int(a) for a in out["eval_ages"]})
+    if client.get("eval_ages") is None:   # the default ages: an older client simply has fewer of them left
+        out["eval_ages"] = [a for a in out["eval_ages"] if a >= out["current_age"]] or [max(90, int(out["current_age"]))]
     if not 18 <= out["current_age"] <= 100 or not 18 <= out["retirement_age"] <= 100:
         raise ValueError("current_age and retirement_age must be between 18 and 100")
     if not 0 <= out["inflation"] < 0.5:
@@ -720,7 +755,7 @@ def spending_outcome(client: dict, current_portfolio: list[dict], proposal: list
     age_only=True: the caller reads first_shortfall_age and nothing else, so the projection stops in the year the
     money first runs short (that age is fixed from then on); spending_cuts is then None."""
     client = check_client(client)
-    positions, day1 = build_portfolio(current_portfolio, proposal, int(client["current_age"]), gross=False)
+    positions, day1 = build_portfolio(current_portfolio, proposal, int(client["current_age"]), gross=False, client=client)
     net = simulate(client, positions, day1, scenario, gross=False, stop_at_shortfall=age_only)
     return {"first_shortfall_age": net["first_shortfall_age"], "spending_cuts": net["spending_cuts"]}
 

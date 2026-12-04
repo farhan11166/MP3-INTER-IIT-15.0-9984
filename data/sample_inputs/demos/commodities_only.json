@@ -21,22 +21,30 @@
     "min_liquidity_buffer": 50000,
     "withdrawal_rate_rule": 0.04,
     "inflation_assumption": 0.025,
-    "client_notes": "Synthetic sample. The proposal replaces gold with silver and keeps copper."
+    "client_notes": "Synthetic sample. The proposal replaces a gold fund (GLD) with a silver fund (SLV) and keeps the platinum fund (PPLT)."
   },
   "current_holdings": [
     {
       "commodity": "GOLD",
       "asset_class": "COMMODITY",
-      "cost_basis": 60000,
+      "cost_basis": 45000,
       "holding_id": "metal",
-      "current_market_value": 60000
+      "current_market_value": 60000,
+      "account_tax_wrapper": "TAXABLE",
+      "purchase_date": "2021-03-15",
+      "commodity_tax_treatment": "collectibles",
+      "commodity_product": "GLD"
     },
     {
-      "commodity": "COPPER",
+      "commodity": "PLATINUM",
       "asset_class": "COMMODITY",
-      "cost_basis": 40000,
-      "holding_id": "copper",
-      "current_market_value": 40000
+      "cost_basis": 36000,
+      "holding_id": "platinum",
+      "current_market_value": 40000,
+      "account_tax_wrapper": "TAXABLE",
+      "purchase_date": "2021-03-15",
+      "commodity_tax_treatment": "collectibles",
+      "commodity_product": "PPLT"
     }
   ],
   "proposed_options": [
@@ -48,11 +56,14 @@
           "replaces": "metal",
           "commodity": "SILVER",
           "proposed_value": 60000,
-          "asset_class": "COMMODITY"
+          "asset_class": "COMMODITY",
+          "commodity_product": "SLV",
+          "commodity_tax_treatment": "collectibles",
+          "account_tax_wrapper": "TAXABLE"
         },
         {
-          "replaces": "copper",
-          "commodity": "COPPER",
+          "replaces": "platinum",
+          "commodity": "PLATINUM",
           "proposed_value": 40000,
           "asset_class": "COMMODITY"
         }

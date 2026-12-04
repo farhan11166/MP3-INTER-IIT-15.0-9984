@@ -108,6 +108,7 @@ def advisor_units(payload: dict, names: list[str]) -> list[dict]:
     current = _current(payload)
     units = []
     for k, (name, option) in enumerate(zip(names, payload.get("proposed_options") or [])):
+        first = len(units)
         by_hid, loose = {}, []
         for row in option.get("holdings") or []:
             hid = row.get("replaces")
@@ -133,9 +134,15 @@ def advisor_units(payload: dict, names: list[str]) -> list[dict]:
                           "label": f"From {name}: {what}", "source": name})
         if len(parts) > 1:
             units.extend(parts)
+        for unit in units[first:]:   # the proposal's own advisory fee travels with every piece of it
+            unit["advisory"] = option.get("advisory")
     return units
 
 
 def option_from_units(units: list[dict], name: str, option_id: str) -> dict:
     """One proposed option made of units on different holdings; every other holding is kept as it is."""
-    return {"option_id": option_id, "option_name": name, "holdings": [dict(row) for unit in units for row in unit["rows"]]}
+    out = {"option_id": option_id, "option_name": name, "holdings": [dict(row) for unit in units for row in unit["rows"]]}
+    fees = [unit.get("advisory") for unit in units]
+    if fees and fees[0] is not None and all(fee == fees[0] for fee in fees):
+        out["advisory"] = fees[0]   # pieces of one adviser's proposal are priced at that adviser's fee
+    return out

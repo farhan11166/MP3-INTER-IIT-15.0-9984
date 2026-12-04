@@ -69,6 +69,11 @@ def test_stock_proxy_preserves_ticker_cik_sic_and_uses_snapshot_eligibility(indu
         pytest.skip("Install the ticker source file in data/equity")
     provider = listed_equity.build(DATA_DIR, {"FF49_INDUSTRY": industry})
     request = AssetRequest("LISTED_EQUITY", " msft ", "industry_proxy")
+    own = provider.history(request, START, END)   # the stock's own saved prices come first
+    if (DATA_DIR / "stocks" / "MSFT.csv").exists():
+        assert own.return_basis == "price_return" and own.mapping["history"] == "own_prices"
+        assert own.mapping["ticker"] == "MSFT" and "MSFT" in own.source
+    provider._stocks = DATA_DIR / "no_saved_prices"   # without them: the industry stand-in, as before
     proxy = provider.history(request, START, END)
     assert proxy.request == request
     assert proxy.points == industry.history(AssetRequest("FF49_INDUSTRY", "Softw"), START, END).points

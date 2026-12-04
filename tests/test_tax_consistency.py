@@ -176,3 +176,30 @@ def test_annuity_wrapper_covers_traditional_and_roth_iras():
     data["current_holdings"][1]["annuity_wrapper"] = "nonsense"
     with pytest.raises(ValueError, match="annuity_wrapper must be"):
         intake.convert(data)
+
+
+def test_a_couples_senior_deduction_falls_by_six_percent_of_the_excess_for_each_spouse():
+    """$6,000 each, each reduced by 6% of income over $150,000: a couple's $12,000 is gone at $250,000."""
+    import taxes
+    def tax(income):
+        return taxes.total_tax(taxes.Income(ordinary=income), taxes.TaxContext("MFJ", "", 67, 2026, 1.0))
+    young = lambda income: taxes.total_tax(taxes.Income(ordinary=income), taxes.TaxContext("MFJ", "", 64, 2026, 1.0))  # noqa: E731
+    extra = 2 * taxes.EXTRA_DEDUCTION_65["MFJ"]
+    # at $250,000 and above only the ordinary 65+ addition is left, so the gap to a younger couple is that addition's tax
+    assert tax(300_000) == pytest.approx(young(300_000 - extra), abs=1.0)
+    assert tax(250_000) == pytest.approx(young(250_000 - extra), abs=1.0)
+    assert tax(200_000) == pytest.approx(young(200_000 - extra - 6_000), abs=1.0)   # half of the $12,000 is left
+
+
+def test_todays_snapshot_already_counts_the_tax_the_switch_triggers():
+    """A client checked at their current age: the proposal's after-tax wealth is short by the day-1 tax."""
+    client = {"current_age": 60, "retirement_age": 65, "earned_income": 100_000, "annual_income_need": 40_000,
+              "filing_status": "SINGLE", "state": "", "eval_ages": [60, 70]}
+    current = [{"id": "h1", "asset_type": "ETF", "account": "TAXABLE", "value": 500_000, "cost_basis": 100_000}]
+    proposed = [{"id": "n1", "asset_type": "ETF", "account": "TAXABLE", "value": 500_000, "funded_from": "TAXABLE"}]
+    out = run(client, current, proposed, [{"name": "Base", "rates": {"EQUITY": 0.06}}])["scenarios"][0]["strategies"]
+    day1 = out["PI"]["day1_charges"]["tax_total"]
+    assert day1 > 50_000
+    today = out["PI"]["ages"][60]
+    assert today["after_tax_wealth"] == pytest.approx(today["wealth"] - today["tax_owed_on_exit"])
+    assert today["tax_owed_on_exit"] >= day1 - 1

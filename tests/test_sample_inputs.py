@@ -67,5 +67,5 @@ def test_sample_ticker_proxies_pass_through_portfolio_engine():
     assert [row["strategy_type"] for row in out["results"]] == ["CI", "PI", "RI"]
     assert out["series"][0]["dates"][0] == "2024-12-31"
     assert out["series"][0]["dates"][-1] == "2025-12-31"
-    assert out["series"][0]["values"]["CI"][-1] == pytest.approx(12192.65)
+    assert out["series"][0]["values"]["CI"][-1] == pytest.approx(11473.78)   # MSFT's own month-end closes, price only
     assert all(row["net_wealth_age_90_nominal"] is not None for row in out["results"])  # retirement values for any mix

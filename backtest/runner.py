@@ -318,8 +318,11 @@ def _with_advisory(sleeves: list[Sleeve], fee_now: dict | None, fee_new: dict | 
         return sleeves
     old_rate = equivalent_rate(fee_now, sum(s.current.value for s in sleeves))
     new_rate = equivalent_rate(fee_new, sum(s.proposed.value for s in sleeves))
+    # a kept holding stays as it is but pays the proposal's adviser from day one (the engine replays its current
+    # holding for PI, so the new rate is passed beside it)
     return [replace(s, current=replace(s.current, advisory_fee=s.current.advisory_fee + old_rate),
-                    proposed=replace(s.proposed, advisory_fee=s.proposed.advisory_fee + new_rate)) for s in sleeves]
+                    proposed=replace(s.proposed, advisory_fee=s.proposed.advisory_fee + new_rate),
+                    retained_advisory_fee=s.current.advisory_fee + new_rate) for s in sleeves]
 
 
 def _json_client(item: Record) -> Client:
@@ -350,7 +353,10 @@ def _json_client(item: Record) -> Client:
                 sleeve_id = f"new_{i}"
                 while sleeve_id in current:
                     sleeve_id = "_" + sleeve_id
-                new_sleeves.append(_sleeve(sleeve_id, Holding("OTHER", 0), new, row))
+                bought = _sleeve(sleeve_id, Holding("OTHER", 0), new, row)
+                if _text(row, "funded_from").upper() == "TRAD_IRA" and new.wrapper != "TRAD_IRA":
+                    bought = replace(bought, moved_from_ira=new.value)   # taxed as money leaving the traditional IRA
+                new_sleeves.append(bought)
         sleeves = [changes.get(key, Sleeve(key, holding, holding)) for key, holding in current.items()]
         proposals.append(Proposal(_text(option, "option_id", f"pi{index}"),
                                   _text(option, "option_name", f"Proposal {index}"),

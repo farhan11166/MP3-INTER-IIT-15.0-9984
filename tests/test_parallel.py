@@ -8,6 +8,8 @@ import pytest
 from server import parallel
 
 ROOT = Path(__file__).resolve().parents[1]
+# these tests start worker processes on purpose from a test run that already has other threads (see conftest.py)
+pytestmark = pytest.mark.filterwarnings("ignore:This process .* is multi-threaded:DeprecationWarning")
 
 
 def _square(n):

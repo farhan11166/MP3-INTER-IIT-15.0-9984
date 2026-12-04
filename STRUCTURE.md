@@ -132,7 +132,7 @@ service.project -> asset_projection.project_all_methods   fixed / bootstrap / re
 | `projection.py` | retirement projection | `project_retirement` |
 | `runner.py` | parse input, evaluate, write CSVs | `clients_from_data`, `evaluate_client`, `_holding`, `_result`, `main` |
 | `workflow.py`, `equity_workflow.py`, `commands.py`, `models/` | single-asset history, FF3 model and forecast commands (`python -m backtest ...`) | `historical_replay`, `model_report`, `equity_forecast` |
-| `market_data.py`, `prototype.py` | the earlier price-series loader and a reference script, no longer on the analyze path (only the audit script and `test_backtest` use them) | |
+| `market_data.py` | the earlier price-series loader, no longer on the analyze path (only the audit script and `test_backtest` use them) | |
 | `outputs/` | demo and research outputs | |
 
 ### `core/`  (shared logic)
@@ -372,7 +372,7 @@ Also removed: the stock hook in `market_data.py`, `stock_proxy.industry_prices`,
 `engine._forward_cagr` (the retirement values they fed are no longer computed for these portfolios), the duplicate equity data files in
 `data/` (one copy now, in `data/equity/`), and the T-bill provider's invented future months. `tbill.LONG_RUN_MEAN` now takes effect at run time.
 
-Still open: `resolve` plus `resolve_with` could be one function; `backtest/prototype.py` and the unused
+Still open: `resolve` plus `resolve_with` could be one function; the unused
 `adjusted_prices` / `_default_market` in `market_data.py`; the bootstrap index function exists in both
 `core/asset_projection.py` (`bootstrap_indices`) and the teammate's `sp_projection/simulation.py`
 (`stationary_bootstrap_indices`), kept in step by `test_projection_consistency.py`.

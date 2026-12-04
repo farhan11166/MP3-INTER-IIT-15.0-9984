@@ -22,7 +22,9 @@ def build(data_dir: Path, dependencies: dict) -> PriceIndex:
             if key in monthly:
                 raise ValueError(f"Duplicate Russell 2000 month ending {key}")
             monthly[key] = float(row["Price"].replace(",", ""))
-    unfinished = [key for key in monthly if key >= date.today()]
+    # the source's monthly file always ends with the month it was downloaded in, as of that day: not a month end.
+    # Today's date cannot tell (the file may be older than the calendar), so the file's last month is never used.
+    unfinished = [key for key in monthly if key >= date.today() or key == max(monthly)]
     for key in unfinished:
         monthly.pop(key)
     return PriceIndex("Russell 2000 price index", ("RUSSELL2000", "RUT", "R2000"), "data/" + FILE, monthly)

@@ -148,6 +148,13 @@ def fund_fee_warnings(payload: dict) -> list[str]:
     rows = [(row, "holding") for row in payload.get("current_holdings") or []]
     rows += [(row, "proposal") for option in payload.get("proposed_options") or [] for row in option.get("holdings") or []]
     warnings, seen = [], set()
+    # an advisory fee typed on a holding and one entered for the whole portfolio are both charged
+    plan = payload.get("current_advisory") if isinstance(payload.get("current_advisory"), dict) else {}
+    own = [str(row.get("holding_id") or n) for n, row in enumerate(payload.get("current_holdings") or [], 1)
+           if isinstance(row.get("advisory_fee"), (int, float)) and row["advisory_fee"] > 0]
+    if own and str(plan.get("fee_type") or "none").lower() != "none":
+        warnings.append(f"Advisory fees are entered twice: on holding {', '.join(own)} and for the whole portfolio. Both "
+                        "are charged, so remove one of them unless the client really pays both.")
     for row, side in rows:
         kind, ticker = str(row.get("asset_class") or "").upper(), str(row.get("ticker") or "").strip().upper()
         if kind not in ("MUTUAL_FUND", "ETF") or not ticker:
@@ -281,7 +288,9 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     if any(holding.mode == "industry_proxy" or holding.asset_class == "FF49_INDUSTRY"
            for client in clients for proposal in client.proposals for sleeve in proposal.sleeves
            for holding in (sleeve.current, sleeve.proposed) if holding.value > 0):
-        notes.append("Use the separate FF3 forecast for industry and stock proxy scenarios with explicit long-term assumptions.")
+        notes.append("An individual stock is replayed on its own saved month-end prices (price only: dividends are not "
+                     "included, so its return is understated by its yield). A stock with under three years of saved "
+                     "prices is replayed through its industry instead.")
     if any(str(row.get(f"{side}_price_source", "")).startswith("S&P 500 total return")
            for row in decisions for side in ("current", "proposed")):
         notes.append("The S&P 500 holding is shown as total return (its price index plus the dividend yield, about 2% a "
@@ -325,6 +334,18 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
             row["total_day1_friction"] == 0 for row in results):
         notes.append("All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
                      "were supplied. Real costs will be higher, so do not read this as a cost-free transition.")
+    # a taxable index fund or annuity a proposal sells, with no cost basis: its sale is priced with no taxable gain
+    changed = {str(row.get("replaces")) for option in payload.get("proposed_options") or [] for row in option.get("holdings") or []
+               if row.get("replaces")} if isinstance(payload, dict) else set()
+    no_basis = [str(row.get("holding_id") or n) for n, row in enumerate(payload.get("current_holdings") or [], 1)
+                if isinstance(row, dict) and str(row.get("holding_id") or n) in changed and row.get("cost_basis") in (None, "")
+                and str(row.get("account_tax_wrapper") or "TAXABLE").upper() in ("TAXABLE", "NON_QUALIFIED")
+                and str(row.get("asset_class") or "").upper() not in ("TREASURY", "MONEY_MARKET", "CD", "COMMODITY",
+                                                                     "INDIVIDUAL_STOCK", "MUTUAL_FUND", "ETF", "REIT", "CRYPTO")] \
+        if isinstance(payload, dict) else []
+    if no_basis and any(row["total_day1_friction"] != 0 for row in results):   # the all-$0 note above covers the other case
+        notes.append(f"No cost basis was given for {', '.join(no_basis)}, so any sale of {'it' if len(no_basis) == 1 else 'them'} "
+                     "is priced with no taxable gain. Enter the cost basis to include the tax.")
     notes.extend(fund_fee_warnings(payload))
     notes.append("Historical results are evidence, not a guarantee of future performance.")
     return _clean({
@@ -390,7 +411,7 @@ def project(payload: dict) -> dict:
         raise ValueError("bad_year_probability and early_bad_years must be numbers")
     market = Registry()
     amount = float(number("amount", 0))
-    terms = dict(n_paths=int(number("n_paths", 1000)), inflation=float(inflation),
+    terms = dict(n_paths=max(1, min(5000, int(number("n_paths", 1000)))), inflation=float(inflation),
                  expense_ratio=float(number("expense_ratio", 0.0)), advisory_fee=float(number("advisory_fee", 0.0)),
                  exit_charge=float(number("exit_charge", 0.0)))
     if kind == "COMMODITY":
@@ -528,6 +549,11 @@ def stock_lookup(payload: dict) -> dict:
     out = {"ticker": res.ticker, "status": res.status, "note": res.note, "name": res.name, "sic": res.sic,
            "sic_description": res.sic_description, "industry": res.industry_tag, "industry_name": res.industry_name,
            "confirmed_us_common_stock": refusal is None}
+    try:   # does the history backtest have this stock's own saved prices (data/stocks), or only its industry?
+        own = _lookup_registry().provider("LISTED_EQUITY").own_levels(ticker)
+        out["own_history"] = None if own is None else {"from": min(own), "to": max(own)}
+    except (HistoryUnavailable, ValueError):
+        out["own_history"] = None
     if res.usable and refusal:
         out.update(status=refusal.code, note=str(refusal))
     elif res.usable:
@@ -576,8 +602,9 @@ def _withdrawal_schedule(retirement: dict, holdings: list[dict], elapsed, inflat
     """The nominal amount taken from one portfolio at the end of each projection year (index 0 unused), and a summary.
 
     From the retirement age the client spends `annual_income_need` (today's dollars, raised by inflation). Other
-    retirement income counts as taxable income from the retirement age and Social Security from its start age, both in
-    today's dollars and raised by inflation, as in the funding table (ProjectionResult.retirement_funding). The portfolio
+    retirement income counts as taxable income from the retirement age as a fixed dollar amount (it does not rise with
+    inflation, as in the after-tax comparison) and Social Security from its start age in today's dollars, raised by
+    inflation. The portfolio
     pays what they leave short plus all of that year's income tax: the tax on the pension and Social Security and the
     tax the withdrawal itself triggers. Money is taken from every holding in proportion to its starting value, so the
     withdrawal is a fixed mix: ordinary income for traditional IRA money and an annuity's gain, a capital gain for
@@ -586,7 +613,7 @@ def _withdrawal_schedule(retirement: dict, holdings: list[dict], elapsed, inflat
     from server.tax_rates import _taxes
     taxes = _taxes()
     total = sum(h["amount"] for h in holdings) or 1.0
-    ordinary_share = gain_share = 0.0
+    ordinary_share = gain_share = annuity_gain_share = 0.0
     for h in holdings:
         share = h["amount"] / total
         basis = h.get("cost_basis")
@@ -595,6 +622,7 @@ def _withdrawal_schedule(retirement: dict, holdings: list[dict], elapsed, inflat
             ordinary_share += share
         elif h["account"] == "CONTRACT":
             ordinary_share += share * gain
+            annuity_gain_share += share * gain   # investment income for the 3.8% tax; IRA withdrawals are not
         elif h["account"] == "TAXABLE" and h["page_type"] not in NO_GAIN_TYPES:
             gain_share += share * gain
     status = str(retirement.get("filing_status") or "").upper()
@@ -602,15 +630,15 @@ def _withdrawal_schedule(retirement: dict, holdings: list[dict], elapsed, inflat
     state = str(retirement.get("state_code") or "").upper()
     current_age, retire = int(retirement["current_age"]), int(retirement["retirement_age"])
     need = float(retirement.get("annual_income_need") or 0)
-    pension = float(retirement.get("other_retire_income") or 0)
+    pension_entered = float(retirement.get("other_retire_income") or 0)
     benefit = float(retirement.get("social_security_income") or 0)
     benefit_age = int(retirement.get("social_security_start_age") or 67)
 
-    def tax(age, withdrawn):
+    def tax(age, withdrawn, pension):
         context = taxes.TaxContext(status, state, age, taxes.TAX_YEAR, 1.0)
         income = taxes.Income(ordinary=pension + withdrawn * ordinary_share,
                               social_security=benefit if age >= benefit_age else 0.0,
-                              ltcg=withdrawn * gain_share, nii=withdrawn * (gain_share + ordinary_share))
+                              ltcg=withdrawn * gain_share, nii=withdrawn * (gain_share + annuity_gain_share))
         return taxes.total_tax(income, context)
 
     amounts, taxes_paid = [0.0], []
@@ -620,14 +648,17 @@ def _withdrawal_schedule(retirement: dict, holdings: list[dict], elapsed, inflat
         if age < retire or not need:
             amounts.append(0.0)
             continue
+        # other retirement income is a fixed dollar amount (no cost-of-living rise), as in the after-tax comparison:
+        # in today's dollars it shrinks with inflation; Social Security and the spending need keep pace with it
+        pension = pension_entered / index
         cash_in = pension + (benefit if age >= benefit_age else 0.0)
         withdrawn = 0.0                       # today's dollars; grows until it covers the gap and its own tax
         for _ in range(30):
-            wanted = max(0.0, need + tax(age, withdrawn) - cash_in)
+            wanted = max(0.0, need + tax(age, withdrawn, pension) - cash_in)
             if abs(wanted - withdrawn) < 0.5:
                 break
             withdrawn = wanted
-        taxes_paid.append(tax(age, withdrawn))
+        taxes_paid.append(tax(age, withdrawn, pension))
         amounts.append(withdrawn * index)
     first = next((i for i, a in enumerate(amounts) if a), None)
     summary = {"ordinary_share": ordinary_share, "gain_share": gain_share, "filing_status": status, "state": state or None,
@@ -641,7 +672,7 @@ def compare(payload: dict) -> dict:
 
     Request: {client, current_portfolio, scenarios: [{name, rates: {EQUITY: ...}}], and either
     proposed_portfolio (one option) or proposed_options: [{name, holdings}],
-    n_draws (default 200, at most 500), seed}.
+    n_draws (default 100, at most 500), seed (default 8)}.
 
     Per option: the plain formula (Bear, Base, Bull). Per scenario: a Monte Carlo on paths drawn from real history
     (server/history_mc.py: each asset follows its own return history, the same calendar years for every asset),
@@ -678,8 +709,8 @@ def compare(payload: dict) -> dict:
         if not isinstance(item.get("holdings"), list):
             raise ValueError(f"option {name!r} needs a holdings list")
         options[name] = item["holdings"]
-    draws = int(_number(payload, "n_draws", 200, 1, 500))
-    seed = int(_number(payload, "seed", 7, 0, 2**31))
+    draws = int(_number(payload, "n_draws", 100, 1, 500))   # one default for every analysis, so their figures agree
+    seed = int(_number(payload, "seed", 8, 0, 2**31))
     check_client(client)
     model = history_model(current, options.values(), scenarios)
     carlo, ranking = {}, {}

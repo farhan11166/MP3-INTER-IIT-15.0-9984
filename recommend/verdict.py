@@ -9,6 +9,8 @@ select.py). Two other checks are shown as support and set the confidence; they n
 Confidence: High when no check disagrees, Medium when one does or is unclear, Low when two do."""
 from __future__ import annotations
 
+from . import config as K
+
 SUPPORTS, AGAINST, UNCLEAR, MISSING = "supports", "against", "unclear", "unavailable"
 
 
@@ -33,6 +35,11 @@ def _simulation(comparison: dict | None, switching: bool) -> dict:
     if ahead:
         return {"name": name, "status": AGAINST, "verdict": "Switch",
                 "detail": f"The advisor's proposal {ahead[0]!r} looks ahead in simulations, but not by enough on the score."}
+    leaning = [n for n, v in verdicts.items() if v["verdict"] in ("Leans switch", "Needs cost basis")]
+    if leaning:   # not a clear "keep": the comparison leans the other way, so it does not back the headline
+        return {"name": name, "status": UNCLEAR, "verdict": verdicts[leaning[0]]["verdict"],
+                "detail": f"The advisor's proposal {leaning[0]!r} is ahead of the current portfolio more often than not "
+                          "in simulations, but not clearly enough to recommend it."}
     return {"name": name, "status": SUPPORTS, "verdict": "Keep",
             "detail": "No proposed option is ahead of the current portfolio often enough in simulations."}
 
@@ -189,8 +196,16 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
         fees = m["yearly_fee_rate"]
         day1 = _deterministic(client, current, plan, scenario)["day1"]
         from_advisor = pick["source"] == "advisor"
-        out["headline"] = (f"We suggest: {pick['name']}" if from_advisor
+        # the same decision as the lead verdict (select.recommend): when that says keep, this pick is the best of the
+        # changes tried, offered as an option to look at, not as the recommendation
+        keep = rec.get("verdict") == "Keep"
+        out["headline"] = ((f"Keep the current portfolio; the closest alternative is {pick['name']}" if from_advisor
+                            else "Keep the current portfolio; a few changes are worth a look") if keep
+                           else f"We suggest: {pick['name']}" if from_advisor
                            else "We suggest a few changes to the current portfolio")
+        if keep:
+            out["why"].append("No change beat the current portfolio clearly and consistently enough to recommend it; "
+                              "this is the best of the changes tried.")
         out["suggested_option"] = pick.get("option")
         out["suggested_name"] = pick["name"] if from_advisor else None  # the page's backtest card follows this proposal
         out["warnings"] = warnings_of(plan)
@@ -238,6 +253,11 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
                 f"at age {last} (today's money)." if abs(wealth) >= 100 else "It hardly changes the money left at the end.")
         if abs(m["yearly_fee_rate"] - ci_fees) >= 0.0001:
             text += f" Yearly fees: {m['yearly_fee_rate']:.2%} instead of {ci_fees:.2%}."
+        if (verdict == "Better than keeping" and ci.get("prob_money_lasts") is not None
+                and m["prob_money_lasts"] < ci["prob_money_lasts"] - K.LASTS_TOLERANCE):
+            verdict = "More money on average, but runs out more often"   # the guard the recommendation applies
+            text += (f" The money lasts in {count(m['prob_money_lasts'])} simulated markets, against "
+                     f"{count(ci['prob_money_lasts'])} for the current portfolio.")
         if wealth < -BETTER_SHARE * total and any("cash" in w or "wrapper" in w for w in warnings):
             text += " The main reason is the problem below."
         out["proposals"].append({"name": name, "verdict": verdict, "text": text, "warnings": warnings})

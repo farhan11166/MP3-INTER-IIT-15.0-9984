@@ -75,7 +75,12 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
     entry = ok.get(best)
     steady = entry is not None and entry["batches_better_than_current"] >= K.MIN_BATCH_WINS
     bar = max(K.MIN_MONEY_GAIN, K.MIN_MONEY_GAIN_SHARE * ci["median_after_tax_wealth"])
-    richer = entry is not None and entry["why"]["total"] >= bar   # meaningfully more after-tax money at the last age
+    # meaningfully more after-tax money at the last age: in the middle draw, or on average with the middle draw also
+    # ahead. The average alone is not enough: a few extreme simulated markets carry it, so on its own it changed the
+    # verdict from one random seed to the next.
+    typical = entry.get("typical_gain", entry["why"]["total"]) if entry is not None else 0.0
+    by_middle = entry is not None and typical >= bar
+    richer = by_middle or (entry is not None and entry["why"]["total"] >= bar and typical > 0)
     # a client whose money runs out in every draw has no wealth at the last age to compare: lasting longer counts instead
     longer = (entry is not None and ci["prob_money_lasts"] == 0 and ci["average_failure_age"] is not None
               and entry["average_failure_age"] is not None
@@ -91,7 +96,8 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
     candidates.sort(key=lambda c: (-c["eligible"], -c["score"]))
     reasons = []
     if wins:
-        money = (f"leaves ${entry['why']['total']:,.0f} more after tax at the last age on average (future dollars)" if richer else
+        money = (f"leaves ${typical:,.0f} more after tax at the last age in the middle simulated market (future dollars)" if by_middle else
+                 f"leaves ${entry['why']['total']:,.0f} more after tax at the last age on average (future dollars)" if richer else
                  f"makes the money last {entry['average_failure_age'] - ci['average_failure_age']:.1f} years longer on average "
                  f"(to {entry['average_failure_age']:.0f} instead of {ci['average_failure_age']:.0f}; it runs out in every test either way)")
         reasons += [f"{best} {money}, and has an overall "
@@ -104,10 +110,10 @@ def recommend(client: dict, current: list[dict], advisor: dict[str, list[dict]],
             top = max(advisor, key=lambda n: final["options"][n]["score"])
             reasons.append(f"The best proposal entered ({top}) is rated {final['options'][top]['score']:.0f}.")
     elif entry is not None and not (richer or longer):
-        total = entry["why"]["total"]
+        total = min(typical, entry["why"]["total"])
         left = ("the same amount" if abs(total) < 0.5 else f"{'-' if total < 0 else '+'}${abs(total):,.0f}")
-        reasons.append(f"The best change found ({best}) leaves {left} after tax at the last age on "
-                       f"average, under the ${bar:,.0f} needed to be worth a change (it moves the rating by "
+        reasons.append(f"The best change found ({best}) leaves {left} after tax at the last age in the "
+                       f"middle simulated market or on average, under the ${bar:,.0f} needed to be worth a change (it moves the rating by "
                        f"{_gain(entry, ci):+.1f} out of 100)."
                        + (f" The money runs out in every test either way, at {entry['average_failure_age']:.0f} instead of "
                           f"{ci['average_failure_age']:.0f} on average." if ci["prob_money_lasts"] == 0 and entry["average_failure_age"] else ""))

@@ -431,6 +431,8 @@ def screen_payload(payload: dict) -> tuple[dict, dict[str, str]]:
     from server.tax_rates import _taxes
     _taxes()   # puts projections/new on the path
     from projection import build_portfolio, check_client
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
     options = payload.get("proposed_options") or []
     if not options:
         return payload, {}
@@ -439,6 +441,10 @@ def screen_payload(payload: dict) -> tuple[dict, dict[str, str]]:
     kept, refused = [], {}
     for k, option in enumerate(options, 1):
         name = option.get("option_name") or option.get("option_id") or f"Option {k}"
+        if not (option.get("option_name") or option.get("option_id")):
+            option = {**option, "option_name": name}   # keeps its number when an earlier option is refused
+        if name in refused:
+            name = f"{name} ({k})"
         try:
             _, _, converted = convert({**payload, "proposed_options": [option]})
             for plan in converted.values():

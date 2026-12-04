@@ -111,3 +111,18 @@ def test_the_history_replay_charges_the_fee_as_a_yearly_rate_and_trades_nothing_
     assert all(s.proposed.advisory_fee == pytest.approx(p.proposed.advisory_fee + 7500 / total) for s, p in zip(sleeves, plain))
     assert [s.action for s in sleeves] == [p.action for p in plain]
     assert equivalent_rate(None, 1000) == 0.0
+
+
+def test_a_proposal_that_only_changes_the_adviser_shows_up_in_the_history_backtest():
+    """A kept holding pays the proposal's advisory fee from day one: with no trades, a cheaper adviser still ends ahead."""
+    import json
+    from pathlib import Path
+    from server import service
+    data = json.loads((Path(__file__).resolve().parent.parent / "data/sample_inputs/demos/d301_funded_pre_retiree.json").read_text())
+    for holding in data["current_holdings"]:
+        holding.pop("advisory_fee", None)
+    data["current_advisory"] = {"fee_type": "aum", "aum_rate": 0.02, "billing_frequency": "annual"}
+    data["proposed_options"] = [{"option_id": "pi1", "option_name": "Only the adviser", "holdings": [],
+                                 "advisory": {"fee_type": "none"}}]
+    metrics = service.analyze(data)["series"][0]["window_metrics"]
+    assert metrics["PI"]["ending_value"] > metrics["CI"]["ending_value"] * 1.05

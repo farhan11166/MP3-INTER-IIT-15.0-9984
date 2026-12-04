@@ -189,6 +189,7 @@ def score_portfolios(client: dict, current: list[dict], options: dict[str, list[
         entry["batches_better_than_current"] = sum(a > b for a, b in zip(entry["_batches"], ci_entry["_batches"]))
         entry["batches"] = len(entry["_batches"])
         entry["why"] = {k: statistics.fmean(w[k] for w in why) for k in why[0]}
+        entry["typical_gain"] = statistics.median(track[label]["gap"])   # the middle draw: a few extreme markets do not move it
         entry["why"]["bad_run_total_10th_percentile"] = statistics.quantiles(track[label]["gap"], n=10, method="inclusive")[0]
         out["options"][label] = entry
     for entry in (out["current"], *out["options"].values()):

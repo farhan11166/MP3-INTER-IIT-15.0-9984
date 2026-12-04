@@ -57,9 +57,11 @@ def nyse_sessions(start, end, backend: str = "auto") -> tuple[pd.DatetimeIndex, 
     if backend in ("auto", "exchange_calendars"):
         try:
             import exchange_calendars as xcals
-            cal = xcals.get_calendar("XNYS", start=start - pd.Timedelta(days=7),
-                                     end=end + pd.Timedelta(days=7))
-            s = cal.sessions_in_range(start, end)
+            with warnings.catch_warnings():   # the library itself trips a pandas deprecation notice while building
+                warnings.filterwarnings("ignore", message="Series.values returning an ndarray")   # its calendar
+                cal = xcals.get_calendar("XNYS", start=start - pd.Timedelta(days=7),
+                                         end=end + pd.Timedelta(days=7))
+                s = cal.sessions_in_range(start, end)
             return pd.DatetimeIndex(s.tz_localize(None) if s.tz is not None else s), "exchange_calendars XNYS"
         except ImportError:
             if backend != "auto":

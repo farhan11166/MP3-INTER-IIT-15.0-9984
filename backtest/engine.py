@@ -112,6 +112,8 @@ class Sleeve:
     tx_flat_fee: float = 0.0
     tx_slippage_bps: float = 0.0
     early_penalty_rate: float = 0.0
+    retained_advisory_fee: float | None = None   # a kept holding under the proposal's adviser: its yearly advisory rate
+    moved_from_ira: float = 0.0   # a new holding outside the traditional IRA bought with money taken out of it
 
 
 @dataclass(frozen=True)
@@ -265,7 +267,7 @@ def load_histories(holdings: Sequence[Holding], market: Registry, start: date, e
             except HistoryUnavailable:
                 pass  # no total-return substitute: the check below reports the mismatch
     strict = [series.return_basis for asset, series in found.items()
-              if asset.kind not in (*PRICE_ONLY_ALLOWED, "COMMODITY")]
+              if asset.kind not in (*PRICE_ONLY_ALLOWED, "COMMODITY", "LISTED_EQUITY")]   # a stock's own prices are price only
     if not issues and len(set(strict)) > 1:
         issues.extend({"asset": asset, "code": "different_return_basis",
                        "message": "Portfolio analysis needs a shared return basis. "
@@ -576,9 +578,12 @@ def _friction(sleeve: Sleeve, gain_tax_rate: float, conversion_tax_rate: float,
     # money leaving a traditional IRA is ordinary income in full (a pre-tax balance has no basis), whether it goes to a
     # Roth (a conversion) or to a taxable account (a distribution, which also pays the 10% penalty before 59 1/2)
     ira_out = old.wrapper == "TRAD_IRA" and new.wrapper != "TRAD_IRA" and costs["total_sold"] > 0
-    distribution = ira_out and new.wrapper != "ROTH_IRA"
-    ira_tax = costs["total_sold"] * conversion_tax_rate if (ira_out and (sleeve.action == "ROTH_CONVERSION" or distribution)) else 0.0
-    distribution_penalty = (EARLY_PENALTY * costs["total_sold"]
+    # whatever the row calls the action: the tax follows the accounts the money moves between. A new row funded from
+    # the traditional IRA (sleeve.moved_from_ira) is the same move written on two rows.
+    ira_amount = (costs["total_sold"] if ira_out else 0.0) + (sleeve.moved_from_ira if new.wrapper != "TRAD_IRA" else 0.0)
+    distribution = ira_amount > 0 and new.wrapper != "ROTH_IRA"
+    ira_tax = ira_amount * conversion_tax_rate
+    distribution_penalty = (EARLY_PENALTY * ira_amount
                             if distribution and current_age is not None and current_age < PENALTY_FREE_AGE else 0.0)
     return Friction(
         capital_gains=costs["total_capital_gains_tax"] + commodity_tax,
@@ -777,7 +782,8 @@ def run_backtest(
     if not all(0 <= rate <= 1 for rate in (gain_tax_rate, conversion_tax_rate)):
         raise ValueError("Tax rates must be between 0 and 1")
     current = [s.current for s in sleeves]
-    proposed = [s.current if s.action == RETAIN else s.proposed for s in sleeves]
+    proposed = [(s.current if s.retained_advisory_fee is None else replace(s.current, advisory_fee=s.retained_advisory_fee))
+                if s.action == RETAIN else s.proposed for s in sleeves]
     for holding in current + proposed:
         if not isfinite(holding.value) or holding.value < 0:
             raise ValueError("Holding values must be finite and nonnegative")
@@ -934,6 +940,7 @@ def _run_backtest_window(
             reason = "lifetime_guarantee_lost"
         elif any(h.value and (h.asset.mode == "industry_proxy"
                               or (h.asset_class in ("INDIVIDUAL_STOCK", "LISTED_EQUITY") and h.industry))
+                 and (histories[h.asset].mapping or {}).get("history") != "own_prices"   # replayed on the stock itself
                  for h in (old, new)):
             reason = "industry_proxy_history"
         elif any(h.value and _contains_fund_proxy(histories[h.asset], dates) for h in (old, new)):
@@ -991,7 +998,7 @@ def _run_backtest_window(
                          periods_per_year=periods_per_year,
                          starting_capital=keep.values[0])
     basis = next(iter(histories.values())).return_basis
-    if any(asset.kind == "COMMODITY" for asset in histories) and len({s.return_basis for s in histories.values()}) > 1:
+    if len({s.return_basis for s in histories.values()}) > 1:   # some holdings include dividends and some do not
         basis = "mixed_price_and_total_return"
     return Backtest(dates, portfolios, decisions, periods_per_year, basis, real)
 

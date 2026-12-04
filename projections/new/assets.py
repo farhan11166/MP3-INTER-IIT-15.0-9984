@@ -176,6 +176,7 @@ class Position:
     death_benefit: float = 0.0
     year_start_value: float = 0.0
     withdrawn_this_year: float = 0.0
+    excluded_per_year: float | None = None   # an income annuity's tax-free part of each payment, set at the first one
 
     @property
     def pool(self) -> str:
@@ -248,7 +249,9 @@ def grow(p: Position, rate: float, gross: bool) -> tuple[Income, float, float]:
     p.value = max(0.0, v * (1 + price + yield_ - fees))
     if gross or p.pool != "TAXABLE" or earned <= 0:
         return income, gross_gain, p.value - v
-    p.basis += earned  # reinvested income has already been taxed
+    # reinvested income has already been taxed. The fees came out of it, so only what is left adds to the basis:
+    # otherwise the basis climbs above the value and the fees turn into a deductible capital loss.
+    p.basis += max(0.0, earned - v * fees)
     if p.kind == "MUNICIPAL_BOND":
         income.state_only = 0.0 if s["muni_in_state"] else earned
     elif p.kind == "TREASURY_BOND":

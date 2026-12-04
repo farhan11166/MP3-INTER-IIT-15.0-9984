@@ -48,13 +48,16 @@ def disclosures(root, series, class_id):
         stamp = _archive_stamp(root)
         name = hashlib.sha256(f'{CACHE_VERSION}|{root}|{series}|{class_id}'.encode()).hexdigest()[:32]
         saved = CACHE_DIR / f'{name}.pickle'
-        if saved.is_file():
+    except Exception:
+        stamp = saved = None
+    try:
+        if saved is not None and saved.is_file():
             with saved.open('rb') as stream:
                 kept = pickle.load(stream)
             if kept.get('stamp') == stamp and kept.get('key') == (str(root), series, class_id):
                 return kept['facts']
-    except Exception:   # an unreadable or damaged saved answer is simply read again from the SEC files
-        stamp = saved = None
+    except Exception:   # a damaged saved answer is read again from the SEC files and written afresh below
+        pass
     facts = _read_disclosures(root, series, class_id)
     if saved is not None:
         try:

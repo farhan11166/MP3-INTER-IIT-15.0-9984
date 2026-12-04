@@ -22,7 +22,10 @@ def roth_intake(payload: dict) -> dict:
     from scenarios import monte_carlo_options
     from taxes import FED_BRACKETS, bracket_top
 
-    client, current, _ = intake.convert(payload)
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be a JSON object")
+    # the conversion question is about the current portfolio only: a problem in a proposal does not stop it
+    client, current, _ = intake.convert({**payload, "proposed_options": []})
     settings = payload.get("roth") or {}
     if not isinstance(settings, dict):
         raise ValueError("roth must be an object")
@@ -49,7 +52,7 @@ def roth_intake(payload: dict) -> dict:
     base = next(s for s in scenarios if s.get("name") == "Base")
     det = run_options(client, current, options, scenarios)
     sampler = history_model(current, [], [base]).sampler(base)
-    mc = monte_carlo_options(client, current, options, base, draws, int(settings.get("seed", 7)), sampler=sampler)
+    mc = monte_carlo_options(client, current, options, base, draws, int(settings.get("seed", 8)), sampler=sampler)
 
     ci_block = next(b for b in next(iter(det.values()))["scenarios"] if b["name"] == "Base")
     ci = ci_block["strategies"]["CI"]["ages"][last_age]
@@ -79,6 +82,9 @@ def roth_intake(payload: dict) -> dict:
             "by_scenario": by_scenario,
             "roth_balance": end["roth_balance"], "traditional_balance": end["traditional_balance"],
             "prob_ahead": m["ages"][last_age]["prob_ahead_of_ci"], "prob_money_lasts": m["prob_money_lasts"],
+            "prob_ahead_average": statistics.fmean(
+                [v["prob_ahead_of_ci"] for a, v in m["ages"].items() if int(a) > int(client["current_age"])]
+                or [v["prob_ahead_of_ci"] for v in m["ages"].values()]),
             "median_change": m["ages"][last_age]["pi_minus_ci"]["median"],
             "bad_run_change": m["ages"][last_age]["pi_minus_ci"].get("p10", m["ages"][last_age]["pi_minus_ci"]["median"]),
             "schedule": [{"age": r["age"], "converted": r["roth_converted"], "tax": r["roth_conversion_tax"]} for r in converting[:12]],
@@ -87,7 +93,10 @@ def roth_intake(payload: dict) -> dict:
     eligible = [r for r in rows if r["prob_money_lasts"] >= ci_lasts - 0.02]
     # the winner: the plan with the highest median gain among those that are ahead often enough (a plan with a higher
     # median but ahead in too few simulations does not block one that passes)
-    passing = [r for r in eligible if r["prob_ahead"] >= SWITCH_AT and r["median_change"] > 0]
+    # ...and, like the after-tax comparison's verdict, not behind in most simulations over the ages checked: a plan
+    # that only pulls ahead at the very end is not called a conversion here while the comparison says keep
+    passing = [r for r in eligible if r["prob_ahead"] >= SWITCH_AT and r["median_change"] > 0
+               and r["prob_ahead_average"] > intake.LEAN_AT]
     best = max(passing, key=lambda r: (r["median_change"], r["after_tax_wealth_change"])) if passing else None
     if best is not None:
         verdict, winner = "Convert", best["name"]

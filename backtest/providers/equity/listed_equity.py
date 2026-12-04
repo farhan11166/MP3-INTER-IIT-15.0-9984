@@ -1,4 +1,10 @@
-"""Map listed US common shares to a Fama–French industry portfolio."""
+"""A listed US stock's history: its own saved month-end prices when there are enough of them, otherwise the
+Fama–French industry portfolio its SIC code maps to.
+
+Own prices are data/stocks/<TICKER>.csv (Date,Close; split-adjusted daily closes written by
+`python -m investing_data.download`). They are price only: dividends are not included, so the stock's return is
+understated by its yield, and the series is reported as price_return. A stock with fewer than MIN_OWN_MONTHS complete
+months of prices (a recent listing, or no file) falls back to its industry, a total-return stand-in."""
 
 from __future__ import annotations
 
@@ -14,6 +20,8 @@ from typing import Protocol
 from backtest.contracts import AssetRequest, HistoricalSeries, HistoryUnavailable, Provider, month_end
 from backtest.sources.french import shift_month_end
 
+STOCK_FOLDER = "stocks"
+MIN_OWN_MONTHS = 37   # three years of monthly returns: enough for the 1- and 3-year windows
 TICKER_FILE = "cik_ticker_sic.csv"
 TICKER_FIELDS = ("cik", "name", "ticker", "exchange", "sic", "sicDescription")
 EXCHANGES = {"NYSE", "NASDAQ"}
@@ -79,7 +87,42 @@ def _read_listings(path: Path) -> dict[str, Listing]:
 class ListedEquityProvider:
     def __init__(self, data_dir: Path, industries: IndustryLookup):
         self._data_dir = data_dir / "equity"
+        self._stocks = data_dir / STOCK_FOLDER
         self._industries = industries
+
+    def own_levels(self, identifier: str) -> dict[date, float] | None:
+        """The stock's own month-end closes, or None when it has no saved prices or too few months of them."""
+        from backtest.providers.crypto.coins import _month_ends   # the same Date,Close files and month-end rule
+        ticker = _ticker_key(identifier)
+        if not re.fullmatch(r"[A-Z0-9]+(?:[-.][A-Z0-9]+)*", ticker):
+            return None
+        path = self._stocks / f"{ticker}.csv"
+        if not path.is_file():
+            return None
+        levels = _month_ends(path, path.stat().st_mtime_ns)
+        # the latest unbroken run of months: a hole in the file ends the usable history before it
+        days = sorted(levels)
+        first = len(days) - 1
+        while first > 0 and shift_month_end(days[first], -1) == days[first - 1]:
+            first -= 1
+        run = {day: levels[day] for day in days[first:]}
+        return run if len(run) >= MIN_OWN_MONTHS else None
+
+    def _own_history(self, request: AssetRequest, levels: dict[date, float], start: date, end: date) -> HistoricalSeries:
+        ticker = _ticker_key(request.identifier)
+        first = month_end(start)
+        last = month_end(end) if end == month_end(end) else shift_month_end(end, -1)
+        if first < min(levels) or last > max(levels):
+            raise HistoryUnavailable("partial_coverage", f"{ticker} prices cover {min(levels)} through {max(levels)}.")
+        points = tuple((day, levels[day]) for day in sorted(levels) if first <= day <= last)
+        try:
+            mapping = self.resolve(request)
+        except HistoryUnavailable:   # not in the listing snapshot: the prices still stand on their own
+            mapping = {"ticker": ticker}
+        return HistoricalSeries(request, "monthly", "price_return",
+                                f"{ticker} own month-end closes (investing.com), price only", points,
+                                {**mapping, "history": "own_prices", "observation": "last close of the month",
+                                 "income": "dividends are not included"})
 
     @cached_property
     def _listings(self) -> dict[str, Listing]:
@@ -94,6 +137,9 @@ class ListedEquityProvider:
             return (day for day in levels if shift_month_end(day, -1) in levels)
         if request.mode != "industry_proxy":
             return None
+        own = self.own_levels(request.identifier)
+        if own is not None:
+            return (day for day in own if day <= end and shift_month_end(day, -1) in own)
         mapping = self.resolve(request)
         return self._industries.monthly_return_dates(AssetRequest("FF49_INDUSTRY", mapping["industry"]), end)
 
@@ -177,6 +223,11 @@ class ListedEquityProvider:
         if request.mode != "industry_proxy":
             raise HistoryUnavailable("unsupported_mode", "Select industry_proxy for a historical stock proxy")
 
+        own = self.own_levels(request.identifier)
+        if own is not None:   # the stock itself, not its industry
+            if frequency not in (None, "monthly"):
+                raise HistoryUnavailable("unsupported_frequency", "Stock prices are replayed at month ends.")
+            return self._own_history(request, own, start, end)
         mapping = self.resolve(request)
         industry_request = AssetRequest("FF49_INDUSTRY", mapping["industry"])
         series = self._industries.history(industry_request, start, end, frequency)

@@ -115,7 +115,8 @@ def test_a_mix_of_s_and_p_stock_and_t_bill_gets_the_full_result_including_retire
     stock = {"asset_class": "INDIVIDUAL_STOCK", "ticker": "AAPL", "confirmed_us_common_stock": True}
     out = run([sp, stock, tb])
     assert out["status"] == "ok" and [r["strategy_type"] for r in out["results"]] == ["CI", "PI", "RI"]
-    assert out["series"][0]["return_basis"] == "total_return"
+    # the stock replays its own prices (price only) beside the total-return S&P 500 and T-bill
+    assert out["series"][0]["return_basis"] == "mixed_price_and_total_return"
     ci = out["results"][0]
     assert ci["survival_prob_age_90"] is not None and ci["composite_utility_score"] is not None
     assert all(ci[f"net_wealth_age_{age}_nominal"] is not None for age in (60, 70, 80, 90))

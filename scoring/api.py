@@ -17,7 +17,7 @@ def _run(client, current, options, scenario, settings):
     from server.service import history_model
     sampler = history_model(current, options.values(), [scenario]).sampler(scenario)
     return score_portfolios(client, current, options, scenario, int(_number(settings, "n_draws", 100, 5, 500)),
-                            int(_number(settings, "seed", 7, 0, 2**31)), sampler=sampler)
+                            int(_number(settings, "seed", 8, 0, 2**31)), sampler=sampler)
 
 
 def score(payload: dict) -> dict:

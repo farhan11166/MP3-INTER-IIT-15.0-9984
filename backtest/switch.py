@@ -35,6 +35,7 @@ if _PROJECTION not in sys.path:  # projections/new modules import each other by 
 import numpy as np  # noqa: E402
 
 from assets import Position, grow, scenario_rate  # noqa: E402
+from backtest.advisory import equivalent_rate  # noqa: E402
 from backtest.contracts import AssetRequest, HistoryUnavailable, month_end  # noqa: E402
 from backtest.engine import INDEX_IDENTIFIERS, cagr, max_drawdown  # noqa: E402
 from backtest.providers.funds.provider import FundProvider  # noqa: E402
@@ -97,7 +98,7 @@ def load(data: dict, overrides: dict | None = None, defaults: dict | None = None
     tickers = dict(defaults or {})
 
     def ticker(row):
-        return row.get("ticker") or (INDEX_IDENTIFIERS.get(row.get("asset_class")) if indexes else None)
+        return str(row.get("ticker") or "").strip() or (INDEX_IDENTIFIERS.get(row.get("asset_class")) if indexes else None)
 
     if "current_holdings" in data:  # intake form -> projection input, exactly as /api/compare_intake does
         from server.compare_intake import DEFAULT_SCENARIOS, convert
@@ -169,11 +170,12 @@ class Rates:
     def factors(self, p, start, end, frequency):
         ticker = self.source(p)
         if ticker:
-            fee = (p.spec["advisory_fee"] + (p.spec.get("plan_advisory") or {}).get("aum_rate", 0.0)) / (1 if frequency == "annual" else 12)  # fund expenses are in the NAV
+            fee = (p.spec["advisory_fee"] + _plan_rate(p)) / (1 if frequency == "annual" else 12)  # fund expenses are in the NAV
             kind = p.kind if p.kind in FUNDS else fund_kind(ticker)
             return {d: f * (1 - fee) for d, f in self.fund(ticker, kind, start, end, frequency).items()}
         unit = Position(dict(p.spec), 1.0, 1.0, p.contract_year)
         grow(unit, scenario_rate(p.spec, self.scenario), gross=False)  # the projection's own yearly formula
+        unit.value *= 1 - _plan_rate(p)   # grow() knows the holding's own fees; the portfolio's advisory fee is added here
         return defaultdict(lambda: unit.value if frequency == "annual" else unit.value ** (1 / 12))
 
     def after_tax(self, p, value, income_tax, gain_tax):
@@ -187,12 +189,28 @@ class Rates:
         return value - max(0.0, value - p.basis) * (gain_tax if p.pool == "TAXABLE" else income_tax)
 
 
+def _plan_rate(p) -> float:
+    """The portfolio's advisory fee as a yearly rate on this holding: the AUM rate plus the retainer as a share of the
+    portfolio's value on day one (set by _with_plan_rate), the same rate the common-window backtest charges."""
+    plan = p.spec.get("plan_advisory") or {}
+    return plan.get("replay_rate", plan.get("aum_rate", 0.0))
+
+
+def _with_plan_rate(positions: list) -> list:
+    total = sum(p.value for p in positions if p.liquid)
+    for p in positions:
+        plan = p.spec.get("plan_advisory")
+        if plan:
+            p.spec = {**p.spec, "plan_advisory": {**plan, "replay_rate": equivalent_rate(plan, total)}}
+    return positions
+
+
 def _level_factors(levels: dict, p, frequency):
     """Period growth from observed levels, less the holding's expense ratio and advisory fee."""
     if frequency == "annual":
         levels = {d: v for d, v in levels.items() if (d.month, d.day) == (12, 31)}
     days = sorted(levels)
-    fee = (p.spec["expense_ratio"] + p.spec["advisory_fee"] + (p.spec.get("plan_advisory") or {}).get("aum_rate", 0.0)) / (1 if frequency == "annual" else 12)
+    fee = (p.spec["expense_ratio"] + p.spec["advisory_fee"] + _plan_rate(p)) / (1 if frequency == "annual" else 12)
     return {b: levels[b] / levels[a] * (1 - fee) for a, b in zip(days, days[1:])}
 
 
@@ -274,8 +292,37 @@ class CryptoRates(Rates):
         return latest, which
 
 
-class AllRates(CryptoRates, IndexRates, TBillRates):
-    """Coins, then indexes, then T-bills, then mutual funds and ETFs, then the scenario rate."""
+class StockRates(Rates):
+    """An individual stock with a ticker grows with its own month-end closes (data/stocks/<TICKER>.csv, price only:
+    dividends are not included) when they cover the replay; otherwise at the scenario rate, as before."""
+
+    def stock(self, p, start=None, end=None):
+        ticker = (self.tickers.get(p.spec["id"]) or "").strip().upper() if p.kind == "STOCK" else ""
+        if not ticker:
+            return "", None
+        try:
+            provider = _registry().provider("LISTED_EQUITY")
+            levels = provider.own_levels(ticker)
+        except (HistoryUnavailable, ValueError):
+            return "", None
+        if levels is None or (start is not None and (month_end(start) < min(levels) or end > max(levels))):
+            return "", None
+        return ticker, levels
+
+    def source(self, p):
+        ticker, _ = self.stock(p)
+        return f"{ticker} own month-end closes (price only)" if ticker else super().source(p)
+
+    def factors(self, p, start, end, frequency):
+        ticker, levels = self.stock(p, start, end)
+        if not ticker:
+            return super().factors(p, start, end, frequency)
+        return _level_factors({d: v for d, v in levels.items() if month_end(start) <= d <= end}, p, frequency)
+
+
+class AllRates(StockRates, CryptoRates, IndexRates, TBillRates):
+    """Stocks and coins on their own prices, then indexes, then T-bills, then mutual funds and ETFs, then the
+    scenario rate."""
 
 
 RATES = {"funds": Rates, "tbills": TBillRates, "indexes": IndexRates, "all": AllRates}
@@ -368,6 +415,15 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
         raise ValueError(f"assets must be one of {', '.join(RATES)}")
     if start >= end:
         raise ValueError("start must be before end")
+    # the yearly replay runs from one 31 December to another: a date inside a year is moved to the year end it was
+    # really using (the start's own year end, the last year end on or before the end), and the result says so
+    asked = (start, end)
+    if (start.month, start.day) != (12, 31):
+        start = date(start.year, 12, 31)
+    if (end.month, end.day) != (12, 31):
+        end = date(end.year - 1, 12, 31)
+    if start >= end:
+        raise ValueError("the replay needs at least one whole calendar year between start and end")
     refused = {}
     if "current_holdings" in data:   # a proposal the projection refuses is left out and reported; the others replay
         from server.compare_intake import refused_message, screen_payload
@@ -380,12 +436,15 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
     taxes, age = (income_tax, gain_tax), int(client["current_age"])
     m_start = max(start, MONTHLY_FROM)
     start_note = ""
+    if (start, end) != asked:
+        start_note = (f"The replay runs on whole calendar years, {start} to {end} "
+                      f"(asked for {asked[0]} to {asked[1]}).")
     if isinstance(rates, CryptoRates):  # a coin younger than the window: start where every coin has prices
         first, coin = rates.first_month([*current, *(row for plan in options.values() for row in plan)])
         if first is not None and first > start:
             yearly_start = max(start, date(first.year, 12, 31))
             if yearly_start < end:
-                start_note = (f"{coin} prices begin {first}, so the yearly replay starts {yearly_start} instead of "
+                start_note = (start_note + " " if start_note else "") + (f"{coin} prices begin {first}, so the yearly replay starts {yearly_start} instead of "
                               f"{start}" + (f" and the monthly replay starts {max(m_start, first)}"
                                             if first > m_start else "") + ".")
                 start, m_start = yearly_start, max(m_start, first)
@@ -397,6 +456,7 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
         pi, day1 = build_portfolio(current, plan, age, gross=False, client=client)
         charges = project(client, current, plan, [chosen])["scenarios"][0]["strategies"]["PI"]["day1_charges"]
         pay(pi, charges.get("tax_total", 0.0))
+        _with_plan_rate(ci), _with_plan_rate(pi)
         option = {"name": name, "current": _holdings(ci, rates), "proposed": _holdings(pi, rates),
                   "day1_costs": {"exit_and_surrender": charges["exit_and_surrender"],
                                  "purchase_fees": charges["purchase_fees"], "tax": charges.get("tax_total", 0.0)},

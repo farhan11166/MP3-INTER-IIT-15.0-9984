@@ -252,7 +252,8 @@ def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
     if ctx.age >= 65:
         deduction += EXTRA_DEDUCTION_65[status] * f * people
         if 2025 <= ctx.year <= 2028 and status != "MFS":
-            deduction += max(0.0, SENIOR_DEDUCTION * people - 0.06 * max(0.0, agi - SENIOR_PHASEOUT[status]))
+            # each person's deduction falls by 6% of the income over the threshold (so a couple's falls by 12%)
+            deduction += people * max(0.0, SENIOR_DEDUCTION - 0.06 * max(0.0, agi - SENIOR_PHASEOUT[status]))
     offset = min(loss, CAPITAL_LOSS_LIMIT[status], max(0.0, ordinary - deduction))
     agi -= offset
     # The deduction is used against ordinary income first, then gold gains, then gains taxed at 0/15/20%.
@@ -268,7 +269,11 @@ def tax_breakdown(inc: Income, ctx: TaxContext) -> dict:
     zero_top, fifteen_top = (x * f for x in LTCG_BREAKS[status])
     federal += 0.15 * _overlap(base, base + pref_t, zero_top, fifteen_top)
     federal += 0.20 * _overlap(base, base + pref_t, fifteen_top, float("inf"))
-    niit = NIIT_RATE * max(0.0, min(inc.nii, agi - NIIT_THRESHOLD[status]))
+    # investment income: a net capital loss (this year's or carried) cancels capital gains, and only the amount that
+    # may be deducted from other income cancels dividends and interest; the rest waits for later gains
+    capital = inc.ltcg + inc.collectibles
+    nii = inc.nii - capital - CAPITAL_LOSS_LIMIT[status] if capital < -CAPITAL_LOSS_LIMIT[status] else inc.nii
+    niit = NIIT_RATE * max(0.0, min(nii, agi - NIIT_THRESHOLD[status]))
     penalty = EARLY_PENALTY * max(0.0, inc.penalty_base)
     state = _state_tax(Income(inc.ordinary - offset, inc.qualified_div, ltcg, coll, inc.social_security, inc.nii,
                               inc.state_exempt, inc.state_only, inc.penalty_base), ctx, ss) if ctx.state else 0.0

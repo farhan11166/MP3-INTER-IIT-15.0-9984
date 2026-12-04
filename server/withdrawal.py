@@ -18,7 +18,7 @@ from server import compare_intake as intake
 from server import parallel
 from server.service import history_model
 
-DEFAULT_DRAWS, DEFAULT_TARGET, STEPS = 30, 0.90, 9
+DEFAULT_DRAWS, DEFAULT_TARGET, STEPS = 100, 0.90, 9   # the same draws and seed as the comparison, score and recommendation
 DOUBLINGS = 8   # the search step doubles until the money stops lasting, so the answer is never the search's own cap
 CI_NAME = "Current portfolio (no change)"
 PARALLEL_FROM = 40   # draws from which one plan per worker process pays for itself
@@ -190,7 +190,7 @@ def withdrawal_intake(payload: dict) -> dict:
     if not 5 <= draws <= 300 or not 0.5 <= target <= 1.0:
         raise ValueError("withdrawal.n_draws must be 5..300 and target 0.5..1")
     client = check_client(client)
-    years, rng = _horizon(client), random.Random(int(settings.get("seed", 7)))
+    years, rng = _horizon(client), random.Random(int(settings.get("seed", 8)))
     if years < 1:
         return {"status": "none", "note": f"The client is already {client['current_age']}, the last age of the projection; "
                                           "there are no years left to project, so the spending check does not apply."}

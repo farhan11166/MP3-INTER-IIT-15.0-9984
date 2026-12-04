@@ -50,13 +50,13 @@ def plan_fee(form, where: str = "advisory") -> dict | None:
         raise ValueError(f"{where}: billing_frequency must be one of {', '.join(FREQUENCIES)}")
     periods = FREQUENCIES[frequency]
     if kind == "retainer":
-        fee["retainer"] = _number(form, "retainer_amount", where, 0.0, 1e9) * periods
+        fee["retainer"] = _number(form, "retainer_amount", where, 0.0, 1e9, open_low=False) * periods
         return fee
-    rate = _number(form, "aum_rate", where, 0.0, MAX_AUM_RATE)
+    rate = _number(form, "aum_rate", where, 0.0, MAX_AUM_RATE, open_low=False)
     fee["aum_rate"] = 1 - (1 - rate / periods) ** periods
     if kind == "aum_performance":
         fee["hurdle_rate"] = _number(form, "hurdle_rate", where, 0.0, 1.0, open_low=False)
-        fee["performance_rate"] = _number(form, "performance_fee_rate", where, 0.0, 1.0)
+        fee["performance_rate"] = _number(form, "performance_fee_rate", where, 0.0, 1.0, open_low=False)
     return fee
 
 

@@ -548,14 +548,21 @@ function proposalDocument(run, index) {
   const recommendedSource = suggestedName ? suggestedComparison : comparison;
   const recommendedScenarios = recommendedSource?.plain?.[recommendedName]?.scenarios;
   const option = payload.proposed_options[index] || null;
-  const names = comparison?.options?.length === payload.proposed_options.length ? comparison.options : [];
+  // the comparison leaves out a proposal it refused: line its names up with the proposals that ran
+  const refusedNames = comparison?.refused || {};
+  const ran = payload.proposed_options.filter(item => !((item.option_name || item.option_id) in refusedNames));
+  const names = payload.proposed_options.map(item => (comparison?.options?.length === ran.length && ran.includes(item)
+    ? comparison.options[ran.indexOf(item)] : undefined));
   const name = names[index];
-  const other = names.find((_, position) => position !== index);
+  const other = names.find((optionName, position) => optionName && position !== index);
   const series = (analysis.series || []).find(item => item.option_id === (option?.option_id || ''));
-  const switchOption = switchResult?.options?.length === payload.proposed_options.length
-    ? switchResult.options[index] : undefined;
-  const otherSwitch = switchResult?.options?.length === names.length
-    ? switchResult.options[names.indexOf(other)] : undefined;
+  // the switch replay also leaves out a refused proposal: find each option by the name both analyses give it
+  const byName = wanted => (wanted ? (switchResult?.options || []).find(item => item.name === wanted) : undefined);
+  const switchOption = byName(name) || (switchResult?.options?.length === payload.proposed_options.length
+    ? switchResult.options[index] : undefined);
+  const otherSwitch = byName(other);
+  // the spending the analysis used (a rate rule leaves the dollar box empty) and the plan-level advisory fee
+  const need = payload.client.annual_income_need ?? comparison?.spending?.annual_income_need ?? null;
   // Export the fields the renderer uses. In particular, daily and annual paths from
   // every scenario can exceed the request limit on longer or larger portfolios.
   const reportStrategy = strategy => strategy && ({
@@ -564,8 +571,9 @@ function proposalDocument(run, index) {
   });
   const selectedComparison = comparison?.plain?.[name];
   return {
-    client: payload.client,
+    client: { ...payload.client, annual_income_need: need },
     current_holdings: payload.current_holdings,
+    current_advisory: payload.current_advisory,
     option,
     recommendation: {
       headline: recommendation?.plain?.headline || recommendation?.lead?.headline,
@@ -1045,7 +1053,7 @@ function renderBacktestPanel(panel, analysis, state, more = null) {
   controls.append(dollarsLabel);
   panel.append(controls);
   if (proposal.return_basis === 'mixed_price_and_total_return') {
-    panel.append(textBlock('p', 'result-note', 'This comparison combines commodity benchmark price changes with holdings that include dividends or interest.'));
+    panel.append(textBlock('p', 'result-note', 'This comparison combines holdings measured on price changes alone (indexes, commodities) with holdings that include dividends or interest.'));
   }
   if (unavailable.length) panel.append(textBlock('p', 'result-note', unavailable.join(' ')));
   if (row.real?.note) panel.append(textBlock('p', 'result-note', row.real.note));
@@ -2116,7 +2124,8 @@ function addSuggestedProposal(option, button) {
   option.holdings.forEach(row => addProposed(rowsOf(panel), {
     ...row, replaces: row.replaces || '', asset_class: assetCode(row.asset_class), ticker: row.ticker || '',
     advisory_fee: percentText(row.advisory_fee), expense_ratio: percentText(row.expense_ratio),
-    exit_surrender_pct: percentText(row.exit_surrender_pct)
+    exit_surrender_pct: percentText(row.exit_surrender_pct),
+    roth_conversion_bracket: rothCode(row.roth_conversion_bracket ?? row.roth_conversion)   // the server sends {years, bracket}
   }));
   syncProposed();  // every holding the suggestion leaves alone is kept as it is
   renderTabs();
@@ -2840,6 +2849,7 @@ function renderHistoryTab(panel, ctx) {
     const sentences = series.slice(0, 3).map((row, i) => {
       const window = row.windows?.['10yr']?.window_metrics ? row.windows['10yr'] : row;
       const m = window.window_metrics, dates = window.dates || row.dates;
+      if (!m?.PI) return null;   // no proposal: only the current portfolio was replayed
       const result = results[1 + 2 * i] || {};
       const years = yearsBetween(toMs(dates[0]), toMs(dates[dates.length - 1]));
       const gap = m.PI.ending_value - m.CI.ending_value;
@@ -2858,8 +2868,8 @@ function renderHistoryTab(panel, ctx) {
         text.append('It recovered its ' + roundMoney(cost) + ' switching cost for good by ', el('b', '', monthYear(xs[even.sustained])), ' (' + (years < 0.1 ? 'under a month' : oneDecimal(years) + ' years') + ' in).');
       }
       return text;
-    });
-    if (series.length) body.append(...sentences);
+    }).filter(Boolean);
+    if (sentences.length) body.append(...sentences);
     else body.append(el('p', 'rt-lede', 'Add a proposal to replay the switch on real history.'));
     const tenAvailable = series[0]?.windows?.['10yr']?.dates;
     if (series.length && !tenAvailable) {
@@ -2867,7 +2877,7 @@ function renderHistoryTab(panel, ctx) {
       tabs.warn('History covers ' + oneDecimal(yearsBetween(toMs(dates[0]), toMs(dates.at(-1)))) + ' years (' + dates[0] + ' to ' + dates.at(-1) + ', the period every holding shares); longer periods show “not enough history”.');
     }
     // 2.2: the period table, whole portfolio, after fees, taxes and day-1 costs, all from the same starting amount
-    if (series.length) {
+    if (series.length && series[0].values?.PI) {
       const shown = series.slice(0, 2);
       const tells = { '1yr': 'short-term hit from switching costs', '3yr': 'break-even and downside', '5yr': 'medium-term consistency', '10yr': 'long-term value' };
       const table = el('table', 'result-table rt-table period-table');
@@ -3036,7 +3046,9 @@ function renderFutureTab(panel, ctx, [comparison, rec]) {
   const details = detailsDrawer();
   const model = optionModel(payload, rec && !rec.error ? rec : null, comparison);
   const c = payload.client;
-  const guaranteed = (Number(c.social_security_income) || 0) + (Number(c.other_retire_income) || 0);
+  // what is guaranteed from the first retirement year: Social Security only counts if it has started by then
+  const benefitStarted = (Number(c.social_security_start_age) || 67) <= (Number(c.retirement_age) || 0);
+  const guaranteed = (benefitStarted ? Number(c.social_security_income) || 0 : 0) + (Number(c.other_retire_income) || 0);
   if (!model.mc) {
     body.append(el('p', 'rt-lede', 'The after-tax simulation could not run: ' + (comparison?.error || 'no result') + '.'));
     tabs.warn('The after-tax simulation did not run, so the Future tab shows only the simpler projection in its details.');
@@ -3134,9 +3146,15 @@ function movesOf(payload, option) {
     const value = Number(p.proposed_value) || 0;
     if (!was) { if (value > 0) lines.push('Buy ' + roundMoney(value) + ' of ' + name(p) + '.'); return; }
     const same = was.asset_class === p.asset_class && (was.ticker || '') === (p.ticker || '') && Math.abs((Number(was.current_market_value) || 0) - value) < 1;
-    if (same && !p.roth_conversion_bracket && (p.account_tax_wrapper || '') === (was.account_tax_wrapper || '')) return;
+    const account = (p.account_tax_wrapper || was.account_tax_wrapper || ''), from = was.account_tax_wrapper || '';
+    const exchange = /1035/.test(p.transition_action || '');
+    const bracket = p.roth_conversion_bracket;
+    if (same && !bracket && account === from && !exchange) return;
+    const sameFund = was.asset_class === p.asset_class && (was.ticker || '') === (p.ticker || '');
+    if (value > 0 && exchange) { lines.push('Exchange ' + roundMoney(Number(was.current_market_value)) + ' of ' + name(was) + ' for ' + name(p) + ' (tax-free 1035 exchange).'); return; }
+    if (value > 0 && sameFund && bracket) { lines.push('Convert ' + name(was) + ' to a Roth IRA' + (bracket === 'all' ? ', all of it.' : ', up to the ' + (Number(bracket) > 0 ? Math.round(Number(bracket) * 100) + '%' : bracket) + ' bracket each year.')); return; }
+    if (value > 0 && sameFund && account !== from && from === 'TRAD_IRA' && account === 'ROTH_IRA') { lines.push('Convert ' + roundMoney(value) + ' of ' + name(was) + ' to a Roth IRA now.'); return; }
     if (value <= 0) lines.push('Sell ' + roundMoney(Number(was.current_market_value)) + ' of ' + name(was) + '.');
-    else if (was.asset_class === p.asset_class && (was.ticker || '') === (p.ticker || '') && p.roth_conversion_bracket) lines.push('Convert ' + name(was) + ' to a Roth IRA, up to the ' + p.roth_conversion_bracket + ' bracket each year.');
     else lines.push('Sell ' + roundMoney(Number(was.current_market_value)) + ' of ' + name(was) + ' → buy ' + roundMoney(value) + ' of ' + name(p) + '.');
   });
   return lines;
@@ -3188,7 +3206,7 @@ function renderPlansTab(panel, ctx, [rec, comparison, roth]) {
         const card = el('details', 'plan-card ' + (open ? 'col-rec' : row.kind === 'advisor' ? 'col-pi' : 'col-alt'),
           el('summary', '', el('span', 'col-tag', open ? 'Recommended' : row.kind === 'advisor' ? 'Advisor’s proposal' : 'Suggested'), el('b', '', row.name)));
         card.open = open;
-        const suggestion = (sug?.suggestions || []).find(item => item.name === row.name);
+        const suggestion = (sug?.suggestions || []).find(item => item.title === row.name || item.name === row.name);
         const option = payload.proposed_options.find(o => o.option_name === row.name);
         // an advisor proposal lists its own trades; a generated plan lists the changes the search made
         const moves = option ? movesOf(payload, option) : suggestion ? suggestion.changes : [];
@@ -3240,6 +3258,11 @@ function renderResults(payload, analysis, projections, portfolioRun, comparison,
       render(panel, ctx, values);
       tabs.done(key);
       Charts.redrawAll();
+    }).catch(error => {   // a tab that cannot be drawn says so instead of staying blank
+      if (!panel.isConnected) return;
+      note.remove();
+      panel.append(el('p', 'result-note', 'This tab could not be shown: ' + (error && error.message ? error.message : error) + '.'));
+      tabs.done(key);
     });
   };
   fill('summary', [recommendation, comparison], renderSummaryTab, 'Working out our answer… (the recommendation and the after-tax simulation take about 20 to 40 seconds)');
@@ -3432,6 +3455,7 @@ function syncAdvisory(box) {
     const input = box.querySelector('[name="' + name + '"]');
     input.closest('label').hidden = !shown.includes(name);
     input.required = shown.includes(name) && input.tagName !== 'SELECT';
+    input.disabled = !shown.includes(name);   // a hidden box must not block Run with a value the user cannot see
   });
   box.querySelector('.advisory-note').textContent = ADVISORY_NOTES[kind] || '';
 }
@@ -3445,6 +3469,7 @@ function createAdvisory(proposal) {
   fields.append(type);
   addFields(fields, ADVISORY_FIELDS);
   fields.querySelector('[name="billing_frequency"]').value = 'quarterly';
+  fields.querySelector('[name="aum_rate"]').max = '10';   // the server's ceiling (backtest/advisory.py MAX_AUM_RATE)
   const note = document.createElement('p');
   note.className = 'advisory-note hint';
   box.append(fields, note);
@@ -3709,7 +3734,10 @@ function tickerMessage(result, chosen) {
     const FACTOR = { 'Mkt-RF': 'market', SMB: 'size', HML: 'value', RMW: 'profitability', CMA: 'investment', MOM: 'momentum', UMD: 'momentum' };
     const betas = Object.entries(reg.betas).map(([name, value]) => (FACTOR[name] || name) + ' ' + value.toFixed(2).replace('-', '−')).join(', ');
     const industry = String(result.industry_name || result.industry || '').toLowerCase();
-    return result.ticker + ' is modelled as a ' + industry + ' stock (' + betas + '): projected and tested through that industry.';
+    const own = result.own_history;
+    return result.ticker + ' is modelled as a ' + industry + ' stock (' + betas + ') for the projection. '
+      + (own ? 'The history backtest uses its own prices, ' + String(own.from).slice(0, 4) + ' to ' + String(own.to).slice(0, 4) + ' (dividends not included).'
+        : 'No saved prices for it, so the history backtest uses that industry as a stand-in.');
   }
   const why = {
     not_found: 'not in the ticker list', unknown_ticker: 'not in the ticker list', no_sic: 'no industry code on file',
@@ -4288,7 +4316,7 @@ function readValue(input) {
 
 function collectInputs() {
   const client = {};
-  document.querySelectorAll('#identity input, #identity select, #income input').forEach(input => {
+  document.querySelectorAll('#identity input, #identity select, #income input, #income select').forEach(input => {
     client[input.name] = readValue(input);
   });
   if (client.spending_input === 'rate') client.annual_income_need = null;   // spending comes from the rate
@@ -4585,7 +4613,7 @@ document.getElementById('addPiSlot').append(buildAddSelect('Add a new purchase b
 function personaValid() {
   trimEvalAges();
   applyAgeRules();
-  const fields = Array.from(document.querySelectorAll('#identity input, #identity select, #income input'));
+  const fields = Array.from(document.querySelectorAll('#identity input, #identity select, #income input, #income select'));
   const invalid = fields.find(field => !field.checkValidity());
   if (invalid) {
     invalid.reportValidity();
@@ -4602,7 +4630,7 @@ function showHoldings() {
 
 function snapshot() {
   const client = {};
-  document.querySelectorAll('#identity input, #identity select, #income input').forEach(field => { client[field.name] = field.value; });
+  document.querySelectorAll('#identity input, #identity select, #income input, #income select').forEach(field => { client[field.name] = field.value; });
   const entries = Array.from(holdings.children, section => {
     const entry = {};
     section.querySelectorAll('input, select').forEach(field => { entry[field.name] = field.value; });
@@ -4653,6 +4681,9 @@ function saveDraft() {
 function applyDraft(draft) {
   analysisOptions = draft.options || null;
   form.reset();
+  const savedYears = draft.options && draft.options.backtest_years;   // the backtest period box travels in the options
+  if (document.getElementById('btYears')) document.getElementById('btYears').value = savedYears || '';
+  if (savedYears && document.getElementById('btStep')) document.getElementById('btStep').value = draft.options.rolling_step_months || 12;
   forgetEdits();
   holdings.replaceChildren();
   proposed.replaceChildren();

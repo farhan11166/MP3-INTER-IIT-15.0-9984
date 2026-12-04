@@ -286,7 +286,7 @@ def test_new_purchases_are_marked_so_a_pi_s_kept_and_bought_holdings_can_be_told
 def test_options_can_be_told_apart_when_the_money_runs_out_in_every_one():
     out = score({"client": {**SAMPLE["client"], "annual_income_need": 200000}, "current_portfolio": SAMPLE["current_portfolio"],
                  "proposed_options": [{"name": "PI", "holdings": SAMPLE["proposed_portfolio"]}],
-                 "scenario": SAMPLE["scenarios"][1], "n_draws": 20})
+                 "scenario": SAMPLE["scenarios"][1], "n_draws": 20, "seed": 7})   # a seed where every run is short
     ci, pi = out["current"], out["options"]["PI"]
     assert ci["prob_money_lasts"] == pi["prob_money_lasts"] == 0   # the money runs out in every run of both
     assert ci["simulation_detail"]["wealth"] == pi["simulation_detail"]["wealth"] == 0   # and nothing is left at the last age

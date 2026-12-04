@@ -196,9 +196,10 @@ def test_stock_proxy_tax_inputs_are_explicit_and_proxy_does_not_trigger_approval
     result = run_backtest(*args, current_age=50, retirement_age=60,
                           stock_rates=StockTaxRates(long_term=0.15, effective_niit=0.038))
     assert result.portfolios["PI"].friction.capital_gains == pytest.approx(8_000 * 0.188)
-    assert result.return_basis == "total_return"
+    assert result.return_basis == "price_return"   # both stocks replay their own saved prices (price only)
     assert result.periods_per_year == 12
-    assert result.decisions[0].reason == "industry_proxy_history"
+    assert "own month-end closes" in result.decisions[0].current_source
+    assert result.decisions[0].reason != "industry_proxy_history"
     assert result.portfolios["RI"] == result.portfolios["CI"]
 
 

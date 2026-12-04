@@ -28,10 +28,10 @@ def test_annuities_route_matches_the_annuity_script():
     assert first["name"] == "Move the Nasdaq and small-cap sleeves into the S&P 500"
     assert {h["source"] for h in first["current"]} == {"Nasdaq Composite price index", "Russell 2000 price index",
                                                        "Dow Jones price index"}
-    assert round(first["day1_costs"]["tax"]) == 23578   # the sale stacks on year-0 investment income at the Base rates (historical averages)
+    assert round(first["day1_costs"]["tax"]) == 23588   # the sale stacks on year-0 investment income at the Base rates (historical averages)
     yearly = first["yearly"]
     assert len(yearly["rows"]) == 11 and yearly["rows"][0]["date"] == "2015-12-31"
-    assert round(yearly["rows"][-1]["ci_after_tax"]) == 732098 and round(yearly["rows"][-1]["pi_after_tax"]) == 642750
+    assert round(yearly["rows"][-1]["ci_after_tax"]) == 732098 and round(yearly["rows"][-1]["pi_after_tax"]) == 642723
     assert yearly["summary"]["pi_ahead"] == 0 and yearly["summary"]["periods"] == 10
     assert yearly["summary"]["CI"]["cagr"] == pytest.approx(0.1281, abs=5e-5)
     assert [r["switch_on"] for r in first["later_switch"]][:2] == ["2015-12-31", "2016-12-31"]
