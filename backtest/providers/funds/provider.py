@@ -70,6 +70,44 @@ class FundProvider:
         return {**asdict(item), **ticker_source, 'is_etf': etf, 'flags': flags,
                 'category': 'money_market' if nmfp else category, 'nmfp_accession': nmfp, 'as_of': end.isoformat()}
 
+    @lru_cache(maxsize=512)
+    def held_class(self, symbol, end):
+        """What a fund mostly holds, for a model with one asset class per holding: {class: EQUITY, BOND, CASH or a
+        commodity (GOLD), shares, basis}. None when the archive cannot say: not a registered fund, no holdings report,
+        a leveraged or inverse fund, more than a fifth of the holdings outside stocks, bonds and cash, or mostly cash
+        in a fund that is not a money market fund (the collateral behind futures or swaps).
+
+        A commodity ETF is its commodity (policy.json), a money market fund is cash (its SEC flag), and every other
+        fund is whichever is larger in its latest holdings report: stocks, or bonds plus cash."""
+        symbol = symbol.strip().upper()
+        if not symbol:
+            return None
+        commodity = self.policy['commodity_etfs'].get(symbol)
+        if commodity:
+            metal = commodity['block'].upper()
+            return {'class': metal, 'shares': {metal: 1.0}, 'basis': 'a physically backed commodity fund'}
+        try:
+            try:
+                item = identify(self.root, symbol, end.year)
+            except HistoryUnavailable as error:
+                alias = self.policy.get('ticker_aliases', {}).get(symbol)
+                if error.code != 'fund_not_found' or not alias:
+                    return None
+                item = identify(self.root, alias['class_id'], end.year)
+            flags = census(self.root, item.series, end)
+            if flags.get('IS_MULTI_INVERSE_INDEX'):
+                return None
+            if (flags.get('IS_MONEY_MARKET') or not filings(self.root, item.series)) and money_filing(self.root, item.series, end):
+                return {'class': 'CASH', 'shares': {'CASH': 1.0}, 'name': item.name, 'basis': 'SEC money market fund filings'}
+            shares = self.exposures.mix(item.series, end)
+        except (HistoryUnavailable, OSError, KeyError):
+            return None
+        if not shares or shares.get('OTHER', 0.0) > 0.2 or shares.get('CASH', 0.0) > 0.5:
+            return None
+        steady = shares.get('BOND', 0.0) + shares.get('CASH', 0.0)
+        return {'class': 'BOND' if steady > shares.get('EQUITY', 0.0) else 'EQUITY', 'shares': shares, 'name': item.name,
+                'basis': 'its latest SEC holdings report (N-PORT)'}
+
     def _manual_profile(self, request, symbol, end, error):
         manual = self.policy['fund_overrides'].get(symbol, {})
         if (error.code != 'fund_not_found' or manual.get('kind') != request.kind
@@ -193,6 +231,19 @@ class FundProvider:
                      **({'additional_block_sources':sources} if sources else {})}
 
     def _annual_returns(self, profile):
+        if profile.get("category") == "commodity":
+            # a commodity trust files no prospectus return table: a calendar year is its twelve issuer month-end closes
+            monthly = self.commodity_actuals(profile["ticker"])
+            source = profile["commodity"].get("market_history", "GLD_issuer_history.xlsx")
+            years = {}
+            for year in sorted({day.year for day in monthly}):
+                ends = [month_end(date(year, month, 1)) for month in range(1, 13)]
+                if all(day in monthly for day in ends):
+                    growth = 1.0
+                    for day in ends:
+                        growth *= 1 + monthly[day]
+                    years[date(year, 12, 31)] = (growth - 1, {"method": "issuer_market_close", "source": source})
+            return years
         if "class_id" not in profile:
             return {}
         facts = disclosures(self.root, profile["series"], profile["class_id"])
@@ -213,8 +264,10 @@ class FundProvider:
                                          f"{request.identifier} has no prospectus calendar-year return for {year}.")
             ret, evidence[day] = returns[day]
             points.append((day, points[-1][1] * (1 + ret)))
-        return HistoricalSeries(request, "annual", "total_return", "SEC prospectus calendar-year returns",
-                                tuple(points), {**profile, "valuation_basis": "fund NAV"}, evidence)
+        commodity = profile.get("category") == "commodity"
+        return HistoricalSeries(request, "annual", "total_return",
+                                "Issuer closing prices" if commodity else "SEC prospectus calendar-year returns", tuple(points),
+                                {**profile, "valuation_basis": "market close" if commodity else "fund NAV"}, evidence)
 
     def longest_history(self, request, frequency=None):
         frequency = frequency or "monthly"

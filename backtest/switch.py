@@ -164,7 +164,7 @@ class Rates:
         ticker = self.tickers.get(p.spec["id"])
         if p.kind == REIT and fund_kind(ticker):  # a REIT fund replays its own SEC returns
             return ticker.upper()
-        if p.kind in FUNDS:
+        if p.kind in FUNDS or own_fund(p):
             if not ticker or ticker.upper() in NOT_FUNDS:
                 raise MissingTicker(p.spec["id"], f"{p.spec['id']} ({p.spec.get('name') or p.kind}) needs a fund "
                                                   f"ticker to replay its history")
@@ -175,7 +175,7 @@ class Rates:
         ticker = self.source(p)
         if ticker:
             fee = (p.spec["advisory_fee"] + _plan_rate(p)) / (1 if frequency == "annual" else 12)  # fund expenses are in the NAV
-            kind = p.kind if p.kind in FUNDS else fund_kind(ticker)
+            kind = p.kind if p.kind in FUNDS else own_fund(p) or fund_kind(ticker)
             return {d: f * (1 - fee) for d, f in self.fund(ticker, kind, start, end, frequency).items()}
         unit = Position(dict(p.spec), 1.0, 1.0, p.contract_year)
         grow(unit, scenario_rate(p.spec, self.scenario), gross=False)  # the projection's own yearly formula
@@ -191,6 +191,13 @@ class Rates:
         if p.pool == "ROTH_IRA":
             return value
         return value - max(0.0, value - p.basis) * (gain_tax if p.pool == "TAXABLE" else income_tax)
+
+
+def own_fund(p) -> str | None:
+    """ETF or MUTUAL_FUND when the holding is a fund the projection classes by what it holds (a bond fund, a money
+    market fund, a gold trust: server/compare_intake). Its replay is the fund's own SEC returns, as for any fund, not
+    the T-bill yield or a metal benchmark that its projection type would otherwise pick."""
+    return p.spec.get("fund") if p.spec.get("fund") in FUNDS else None
 
 
 def _plan_rate(p) -> float:
@@ -221,18 +228,21 @@ def _level_factors(levels: dict, p, frequency):
 class TBillRates(Rates):
     """T-bill holdings (TREASURY_BOND, MONEY_MARKET) grow with the 1-year T-bill yield (FRED DGS1)."""
 
+    def tbill(self, p):
+        return p.kind in TBILL_TYPES and not own_fund(p)
+
     def source(self, p):
-        return "T-bill yield (DGS1)" if p.kind in TBILL_TYPES else super().source(p)
+        return "T-bill yield (DGS1)" if self.tbill(p) else super().source(p)
 
     def factors(self, p, start, end, frequency):
-        if p.kind not in TBILL_TYPES:
+        if not self.tbill(p):
             return super().factors(p, start, end, frequency)
         return _level_factors(dict(_tbills().history(AssetRequest("TREASURY", "TBILL"), start, end).points),
                               p, frequency)
 
     def after_tax(self, p, value, income_tax, gain_tax):
         """T-bill interest is ordinary income (federal), not a capital gain."""
-        if p.kind in TBILL_TYPES and p.pool == "TAXABLE":
+        if self.tbill(p) and p.pool == "TAXABLE":
             return value - max(0.0, value - p.basis) * income_tax
         return super().after_tax(p, value, income_tax, gain_tax)
 
@@ -297,7 +307,7 @@ class CryptoRates(Rates):
 
 
 class MetalRates(Rates):
-    """A gold, silver or platinum product grows with its metal's month-end benchmark prices (World Bank Pink Sheet,
+    """A gold, silver or platinum product grows with its metal's monthly average benchmark prices (World Bank Pink Sheet,
     read through backtest/providers/commodities: the history the commodity backtest uses), less the product's own
     expense ratio and advisory fee. A metal pays no income, so the price change is its whole return."""
 
@@ -307,7 +317,7 @@ class MetalRates(Rates):
 
     def source(self, p):
         metal = self.metal(p)
-        return f"{metal.title()} benchmark month-end prices" if metal else super().source(p)
+        return f"{metal.title()} benchmark monthly average prices" if metal else super().source(p)
 
     def factors(self, p, start, end, frequency):
         metal = self.metal(p)
@@ -416,7 +426,7 @@ def tbill_model_check(client, current, scenario, start, end):
     ci, _ = build_portfolio(current, None, int(client["current_age"]), gross=False)
     fixed = {}
     for p in ci:
-        if p.kind in TBILL_TYPES:
+        if p.kind in TBILL_TYPES and not own_fund(p):
             unit = Position(dict(p.spec), 1.0, 1.0)
             grow(unit, scenario_rate(p.spec, scenario), gross=False)
             fixed[p.spec["id"]] = unit.value - 1
@@ -505,7 +515,7 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
         except HistoryUnavailable as error:
             option["monthly"] = {"unavailable": str(error)}
 
-    has_tbills = any(spec.get("asset_type") in TBILL_TYPES for spec in current)
+    has_tbills = any(spec.get("asset_type") in TBILL_TYPES and not spec.get("fund") for spec in current)
     if assets == "tbills" or (assets == "all" and has_tbills):
         out["tbill_model"] = tbill_model_check(client, current, chosen, start, end)
     out["refused"] = refused   # {proposal name: why the projection refused it}; it is not replayed

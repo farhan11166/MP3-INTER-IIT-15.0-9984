@@ -377,12 +377,16 @@ def metrics(
 ) -> Metrics:
     """Measure complete horizons and keep the available-period estimate separately.
 
-    `starting_capital` is the money on hand before the day-1 costs (values[0] is what is left after them). A window
-    that starts on day 1 is measured from it, so its CAGR and drawdown are net of transaction and exit costs."""
+    `starting_capital` is the money on hand before the day-1 costs (values[0] is what is left after them). Every
+    window is measured as if the switch were made at that window's start: its first value is scaled back up by the
+    share the day-1 costs took, so each CAGR and the drawdown are net of tax, transaction and exit costs whether or
+    not the replay happens to begin on the window's first day (the default replay is a year longer than 10 years).
+    `invested_cagr` alone is the growth of the invested money, which the break-even formula needs."""
     if len(dates) != len(values) or not dates:
         raise ValueError("Metrics need a nonempty value for each date")
     capital = values[0] if starting_capital is None else starting_capital
-    net = lambda i: [capital, *values[1:]] if i == 0 else values[i:]  # the day-1 cost falls in windows from day 1
+    kept = values[0] / capital if capital > 0 and values[0] > 0 else 1.0   # the share left after the day-1 costs
+    net = lambda i: [values[i] / kept, *values[i + 1:]]  # i == 0: [capital, ...]
     windows = {
         years: next(i for i, day in enumerate(dates) if day >= years_ago(dates[-1], years))
         for years in HORIZONS
@@ -396,7 +400,7 @@ def metrics(
     returns = [after / before - 1 for before, after in zip(trailing, trailing[1:]) if before > 0]
     volatility = stdev(returns) * sqrt(periods_per_year) if len(returns) >= 2 else 0.0
     start = windows[10]
-    drawdown_path = [capital, *trailing] if start == 0 and capital > values[0] else trailing
+    drawdown_path = [trailing[0] / kept, *trailing] if capital > values[0] else trailing  # the cost is the first fall
     return Metrics(
         annualized, max_drawdown(drawdown_path), volatility,
         sortino_ratio(returns, rf_annual=risk_free_rate, guaranteed=guaranteed, periods_per_year=periods_per_year),
@@ -926,6 +930,8 @@ def _run_backtest_window(
         horizon = break_even_horizon(keep_metrics.invested_cagr, switch_metrics.invested_cagr,
                                      principal, cost.total)
         analytical = 99.0 if horizon is None else min(99.0, round(horizon, 1))
+        if s.action == RETAIN:
+            analytical = 0.0   # nothing is sold or bought, so there is no cost to pay back (also for a $0 row)
         first, sustained = empirical_breakeven(dates, keep_values, switch_values)
         deadline = max(0, planning_age - current_age)  # years left to pay the cost back: to the planning age
         sustained_years = (sustained - dates[0]).days / 365.25 if sustained else None

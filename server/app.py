@@ -75,6 +75,11 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
 POOLED: set[str] = set()
 
 
+def _not_a_number(token: str):
+    """json.loads accepts NaN and Infinity, which no calculation here can use: refuse them as bad input."""
+    raise ValueError(f"{token} is not a valid number in the request")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "LPLTransition/0.1"
 
@@ -128,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request body too large"})
         try:
-            payload = json.loads(self.rfile.read(length) or b"null")
+            payload = json.loads(self.rfile.read(length) or b"null", parse_constant=_not_a_number)
             pooled = path in POOLED and getattr(self.server, "pooled", False)
             result = parallel.run(handler, payload) if pooled else handler(payload)
             if path == "/api/client_proposal":

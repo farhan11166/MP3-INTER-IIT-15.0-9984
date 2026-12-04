@@ -59,6 +59,13 @@ class _Search:
         self.need = float(client["annual_income_need"])
         self.value_today = sum(float(h["value"]) for h in current)
 
+    @staticmethod
+    def _at_scale(cl: dict, scale: float) -> dict:
+        """The client of a scaled copy: an IRA contribution the proposal makes is scaled with every other amount, so
+        the year's limit is scaled too (the copy asks how much capital the plan needs, not whether a larger
+        contribution would be allowed)."""
+        return cl if scale == 1.0 else {**cl, "contribution_scale": scale}
+
     def _sides(self, cl: dict, name: str, opts: dict) -> tuple[dict, list[dict] | None]:
         """The client and the proposal to project for one plan (no proposal: the current portfolio)."""
         if self.plans[name]:
@@ -74,14 +81,14 @@ class _Search:
         """Whether one plan's spending was paid in one scenario, with every dollar amount scaled by `scale`.
         age_only: only first_shortfall_age is read, so the projection may stop at the first short year."""
         held, opts = (self.current, self.options) if scale == 1.0 else _scaled(self.current, self.options, scale)
-        cl, proposal = self._sides(cl, name, opts)
+        cl, proposal = self._sides(self._at_scale(cl, scale), name, opts)
         return _engine().spending_outcome(cl, held, proposal, scenario, age_only=age_only)
 
     def meets(self, cl: dict, name: str, order: list[int], scale: float = 1.0) -> bool:
         """Whether one plan's money lasts in at least `target` of the draws. The same answer as counting every draw:
         it stops as soon as the count can no longer change it, and tries the draws that failed before first."""
         held, opts = (self.current, self.options) if scale == 1.0 else _scaled(self.current, self.options, scale)
-        cl, proposal = self._sides(cl, name, opts)
+        cl, proposal = self._sides(self._at_scale(cl, scale), name, opts)
         outcome = _engine().spending_outcome
         ok = failed = 0
         for i in order:

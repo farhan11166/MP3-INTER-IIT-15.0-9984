@@ -13,6 +13,11 @@ DEVELOPED = set('AU AT BE CA DK FI FR DE GR HK IE IL IT JP NL NZ NO PT SG ES SE 
 EMERGING = set('AR BR CL CN CO CZ EG HU IN ID KR MY MX PE PH PL QA SA ZA TW TH TR AE PK KW'.split())
 
 
+# N-PORT asset categories by what the holding is: a stock, a debt instrument, or cash and its equivalents. Every
+# asset-backed category (ABS-MBS, ABS-O, ...) is a bond; derivatives and the rest are counted as OTHER.
+HELD_AS = {'EC': 'EQUITY', 'EP': 'EQUITY', 'DBT': 'BOND', 'LON': 'BOND', 'SN': 'BOND', 'STIV': 'CASH', 'RA': 'CASH'}
+
+
 def name_key(name):
     return re.sub(r'[^A-Z0-9]', '', re.sub(r'\b(CORPORATION|CORP|INCORPORATED|INC|PLC|LTD|COMPANY|CO)\b',
                                           '', name.upper()))
@@ -122,6 +127,33 @@ class Exposures:
         if not industry and not (self.data/'equity'/'cik_ticker_sic.csv').is_file():
             industry = self.industry_from_submission(ticker, name_key(h['ISSUER_NAME']))
         return {('FF49/' + industry if industry else 'MARKET/US'): 1.0}
+
+    @lru_cache(maxsize=256)
+    def mix(self, series, as_of, chain=()):
+        """{EQUITY, BOND, CASH, OTHER: share} of a series' latest holdings report filed by as_of, by reported percentage
+        of net assets; None with no report. Percentages count in absolute value (a short position is still exposure to
+        its own category), so this answers "what does the fund hold" even where recipe() refuses the fund. A holding
+        that is one other registered fund is looked through: a target-date fund holds stock funds and bond funds."""
+        reports = [f for f in filings(self.root, series) if f.filed <= as_of]
+        if not reports:
+            return None
+        filing = reports[-1]
+        path = snapshot(self.root, filing.report.year)
+        funds = self.fund_names(path) if path else {}
+        held = defaultdict(float)
+        for h in tsv(filing.folder/'FUND_REPORTED_HOLDING.tsv', 'ACCESSION_NUMBER', [filing.accession]):
+            try:
+                weight = abs(float(h['PERCENTAGE']))
+            except ValueError:
+                continue
+            group = 'BOND' if h['ASSET_CAT'].startswith('ABS') else HELD_AS.get(h['ASSET_CAT'], 'OTHER')
+            children = funds.get(name_key(h['ISSUER_NAME']), set()) if group == 'EQUITY' and len(chain) < 2 else set()
+            child = next(iter(children)) if len(children) == 1 else None
+            inner = self.mix(child, as_of, (*chain, series)) if child and child != series and child not in chain else None
+            for key, share in (inner or {group: 1.0}).items():
+                held[key] += weight*share
+        total = sum(held.values())
+        return {key: value/total for key, value in held.items()} if total else None
 
     @lru_cache(maxsize=256)
     def recipe(self, filing, chain, as_of):

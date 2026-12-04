@@ -242,7 +242,9 @@ Two engines compute this cost and can differ by a little:
    yield / 12`). Beside other price-only indexes it stays on price, and the page notes the understatement.
 4. **Three portfolios.** CI as it is; PI after paying the day-one cost; RI with only the approved trades.
 5. **Metrics** (`engine.metrics`): yearly return over 1, 3, 5 and 10 years after fees, volatility, worst fall (maximum
-   drawdown), Sortino ratio, and break-even (years until PI's extra growth has paid back its day-one cost).
+   drawdown), Sortino ratio, and break-even (years until PI's extra growth has paid back its day-one cost). Every
+   window's return is net of the day-one cost: it is measured as if the switch were made at that window's start,
+   whatever the length of the replay (the default replay is 11 years, a year longer than the longest window).
 6. **Approval rule, per trade** (`backtest/engine.py`). A trade is approved only if all three hold:
    - its cost is earned back, and stays earned back, before the planning age (default 90);
    - its worst fall is not larger than the current holding's (the day-one cost counts as a fall);
@@ -275,8 +277,12 @@ A holding with no history grows at the Base rate in both portfolios.
 
 **Question:** from today to age 90, after every cost and tax, which portfolio leaves more, and does the money last?
 
-`server/compare_intake.py` `convert()` turns the intake into this engine's input. For each portfolio and each market
-case the engine runs one loop per year (`projection.py`):
+`server/compare_intake.py` `convert()` turns the intake into this engine's input. A fund entered as "ETF" or "Mutual
+fund" is projected by what it holds, not by that label (`server/fund_class.py`): a bond fund as bonds, a money market
+fund as cash, a gold trust as gold. What it holds comes from its latest SEC holdings report (the larger of stocks, or
+bonds plus cash; a fund of funds is looked through), and the results say which funds were classed this way. The
+history backtest is not affected: it replays each fund's own returns. For each portfolio and each market case the
+engine runs one loop per year (`projection.py`):
 
 1. **Day one:** sell, pay charges and tax, buy. Tax is paid from taxable money first.
 2. **Each year, for each holding:** grow by its rate; add its income (dividends, interest, annuity payout); take off
@@ -562,6 +568,19 @@ State these in the report; an examiner will look for them.
   built-in constants.
 - **The backtest and the forward verdict can disagree.** They answer different questions; the headline follows the
   recommender, and the other two are shown as support.
+- **Funds the archive cannot class.** A balanced fund is projected as the larger of its two sides. A leveraged,
+  inverse or futures-based fund, and any fund when the SEC archive is not installed, is projected as a stock fund.
+- **Clients aged 90 or over.** The projection ends at the last evaluation age, so no further withdrawal is tested
+  for them and "the money lasts" says nothing.
+- **An annuity that is already paying out** is modelled as one still accumulating (a cash value that can be
+  withdrawn), not as an income stream.
+- **Capital losses.** A long-term loss is not set against a short-term gain of the same year; it offsets long-term
+  gains and then $3,000 of income.
+- **A proposal that splits one holding** (sell part of it, buy a new row) is judged row by row by the backtest's
+  approval rule, so its selective version (RI) can come out equal to the current portfolio.
+- **"Sell and rebuy the same holding"** cannot be entered on the page: a proposed row with the same type and ticker
+  as the holding it replaces is that holding kept (with the new fee, if one is entered).
+- **A backtest start date on a day the market was closed** starts the daily S&P 500 replay at the next close.
 
 ---
 

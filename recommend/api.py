@@ -26,6 +26,9 @@ def recommend_intake(payload: dict) -> dict:
     settings = payload.get("recommend") or {}
     scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
     kwargs = {k: int(settings[k]) for k in ("seed", "draws_screen", "draws_final") if k in settings}
+    for key in ("draws_screen", "draws_final"):   # the same ceiling as /api/compare, so one request cannot tie up the server
+        if key in kwargs and not 1 <= kwargs[key] <= 500:
+            raise ValueError(f"recommend.{key} must be between 1 and 500")
     # the same real-history paths as the comparison; generated moves only buy equity and bond index funds
     kwargs["sampler"] = service.history_model(current, list(advisor.values()) + [[{"asset_type": "ETF"}, {"asset_type": "BOND_FUND"}]],
                                               [scenario]).sampler(scenario)

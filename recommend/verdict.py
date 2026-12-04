@@ -68,8 +68,14 @@ def lead_verdict(rec: dict, comparison: dict | None, backtest: dict | None) -> d
     switching = rec["verdict"] == "Switch"
     if switching:
         best = rec["winner_detail"]
+        average, typical = best["why"]["total"], best.get("typical_gain")
+        # the switch rule accepts a gain in the middle simulated market (select.recommend). When a few extreme markets
+        # make the average negative, quoting the average alone would read as "switch, and end up poorer"
+        money = (f"Leaves {average:+,.0f} after tax at the last age on average." if typical is None or average > 0 else
+                 f"Leaves {typical:+,.0f} after tax at the last age in the middle simulated market (the average is "
+                 f"{average:+,.0f}: a few extreme markets pull it down).")
         score = {"name": "Score", "status": SUPPORTS,
-                 "detail": f"Leaves {best['why']['total']:+,.0f} after tax at the last age on average. The money lasts in "
+                 "detail": f"{money} The money lasts in "
                            f"{best['prob_money_lasts']:.0%} of simulations (current: {rec['current']['prob_money_lasts']:.0%}). "
                            f"Scores {best['score']:.1f} against {rec['current']['score']:.1f}."}
         headline = "Switch to: " + rec["winner"]

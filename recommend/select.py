@@ -296,8 +296,9 @@ def suggest(payload: dict, client: dict, current: list[dict], advisor: dict[str,
     for goal in GOALS:
         candidates = [n for n, e in final["options"].items() if not goal["guard"] or _eligible(e, ci)]
         best = max(candidates, key=lambda n: goal["gain"](final["options"][n], ci), default=None)
-        if best is None or goal["gain"](final["options"][best], ci) < goal["min_gain"]:
-            continue  # the current portfolio is already the best found for this goal
+        gain = goal["gain"](final["options"][best], ci) if best is not None else 0.0
+        if best is None or gain < goal["min_gain"] or gain <= 0:
+            continue  # the current portfolio is already the best found for this goal (a tie with it is not a win)
         if best not in by_name:
             us = unique.get(best)
             by_name[best] = {

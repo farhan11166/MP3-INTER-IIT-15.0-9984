@@ -6,7 +6,7 @@ const root = process.argv[2];
 const html = fs.readFileSync(root + '/input_page/index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
 const w = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true }).window;
 w.eval("window.Charts = new Proxy({}, { get: (_, k) => k === 'redrawAll' ? () => {} : () => document.createElement('div') });");
-w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson, trimEvalAges, applyAgeRules, portfolioRequest, breakEvenText, assetName, money, signedMoney, plainDayOneNote, proposalDocument };');
+w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson, trimEvalAges, applyAgeRules, portfolioRequest, breakEvenText, assetName, money, signedMoney, plainDayOneNote, proposalDocument, addSuggestedProposal, handleImport };');
 const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); const doc = w.document;
 const ok = []; const check = (n, c) => { ok.push(c); console.log((c ? 'PASS ' : 'FAIL ') + n); };
 const later = (v, ms) => new Promise(r => setTimeout(() => r(v), ms));
@@ -151,6 +151,30 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
     && refusedDoc.historical.issues[0].message === 'Not compared: Row 2: over the contribution limit' && refusedDoc.historical.issues.length === 2
     && !comparedDoc.comparison.error && comparedDoc.switch_replay.yearly.summary.periods === 10 && comparedDoc.historical.issues.length === 1
     && !comparedDoc.historical.series.unpriced_costs && comparedDoc.alternatives[0].verdict === undefined && comparedDoc.alternatives[1].verdict === 'Keep');
+  // found in the whole-codebase check: what the page keeps, converts and sends
+  const fundRequest = w.__t.portfolioRequest({ client: { current_age: 50, retirement_age: 65 }, proposed_options: [],
+    current_holdings: [{ holding_id: 'h1', asset_class: 'ETF', ticker: 'SHY', current_market_value: 1000 },
+      { holding_id: 'h2', asset_class: 'MONEY_MARKET', ticker: 'X', current_market_value: 1000 }] }, 20, 0.025);
+  check('a fund sends its ticker with the projection request, so a bond or gold fund is modelled by what it holds',
+    fundRequest.portfolios[0].holdings[0].ticker === 'SHY' && fundRequest.portfolios[0].holdings[1].ticker === undefined);
+  const percentNotes = { untyped: 0, unreadable: 0 };
+  check('a rate in a file is a fraction, with a % sign it is a percent, and one that cannot be read is counted',
+    w.__t.importedValue('percent', '0.0075', percentNotes) === '0.75' && w.__t.importedValue('percent', '0.75%', percentNotes) === '0.75'
+    && percentNotes.unreadable === 0 && w.__t.importedValue('percent', 'about one', percentNotes) === '' && percentNotes.unreadable === 1);
+  w.confirm = () => true; w.Element.prototype.scrollIntoView = function () {};   // jsdom has neither; an import asks before replacing the form
+  const readSample = path => { const data = JSON.parse(fs.readFileSync(root + '/data/sample_inputs/' + path, 'utf8')); return Array.isArray(data) ? data[0] : data; };
+  w.__t.handleImport('d301.json', JSON.stringify(readSample('demos/d301_funded_pre_retiree.json')));
+  const kept = w.__t.collectInputs();
+  check('an imported Treasury holding stays a Treasury (the comparison treats it as a bond, not as cash)',
+    kept.current_holdings.map(h => h.asset_class).join() === 'SP500_INDEX,TREASURY,MONEY_MARKET'
+    && kept.proposed_options[1].holdings.some(h => h.asset_class === 'TREASURY'));
+  const brief = readSample('demos/brief_2_3_client.json');
+  w.__t.handleImport('brief.json', JSON.stringify({ ...brief, proposed_options: [] }));
+  w.__t.addSuggestedProposal({ ...brief.proposed_options[0], option_name: 'Added from a suggestion' });
+  const addedAnnuity = w.__t.collectInputs().proposed_options.find(o => o.option_name === 'Added from a suggestion')
+    .holdings.find(h => h.asset_class === 'FIXED_ANNUITY');
+  check('"Add as a proposal" shows every rate the server sent as a percent: an annuity keeps 3.25% and 10% free withdrawal',
+    addedAnnuity.fixed_rate === 0.0325 && addedAnnuity.free_withdrawal_pct === 0.1);
   console.log((ok.filter(Boolean).length) + ' of ' + ok.length + ' checks passed');
   process.exit(ok.every(Boolean) ? 0 : 1);
 })().catch(e => { console.log('ERROR', e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); });

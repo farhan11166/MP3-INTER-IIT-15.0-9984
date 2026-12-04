@@ -332,7 +332,12 @@ def analyze(payload: dict, *, market: Registry | None = None) -> dict:
     if (not unpriced and not any(row["asset_class"] == "COMMODITY" for row in asset_backtests)
             and any(row["strategy_type"] != "CI" for row in results)) and all(
             row["total_day1_friction"] == 0 for row in results):
-        notes.append("All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
+        basis_given = isinstance(payload, dict) and any(
+            isinstance(row, dict) and row.get("cost_basis") not in (None, "") for row in payload.get("current_holdings") or [])
+        notes.append("All day-1 costs are $0: with the cost basis entered, nothing these proposals sell has a taxable "
+                     "gain, and no exit charge or trading fee was entered. Check that none applies before reading this "
+                     "as a cost-free transition." if basis_given else
+                     "All day-1 costs are $0 because no cost basis, account type, exit charge or fee details "
                      "were supplied. Real costs will be higher, so do not read this as a cost-free transition.")
     # a taxable index fund or annuity a proposal sells, with no cost basis: its sale is priced with no taxable gain
     changed = {str(row.get("replaces")) for option in payload.get("proposed_options") or [] for row in option.get("holdings") or []
@@ -372,7 +377,14 @@ _PROJECTION_TYPE = {"SP500_INDEX": "EQUITY_ETF", "ETF": "EQUITY_ETF", "MUTUAL_FU
                     "REIT": "REAL_ESTATE"}  # REITs: the FTSE Nareit history in data/history/REAL_ESTATE.csv
 
 
-def _projection_type(asset_type: str) -> str:
+def _projection_type(asset_type: str, ticker: str | None = None) -> str:
+    """The projection model of a page asset type. A fund entered as ETF or MUTUAL_FUND with a ticker is modelled by
+    what it holds (server/fund_class): a bond fund as BOND_FUND, a money market fund as MONEY_MARKET, a gold trust
+    as GOLD_COMMODITIES; a stock fund, or a fund the SEC archive cannot class, keeps the equity model."""
+    from server import fund_class
+    held = fund_class.held_class({"asset_class": asset_type, "ticker": ticker}) if ticker else None
+    if held:
+        return fund_class.HELD_AS[held["class"]]
     return _PROJECTION_TYPE.get(asset_type.upper(), asset_type)
 
 
@@ -385,7 +397,7 @@ def project(payload: dict) -> dict:
     except ImportError as error:  # numpy missing
         raise RuntimeError("Projection needs numpy: pip install numpy") from error
     asset_type = payload.get("asset_type")
-    kind = _projection_type(asset_type).upper() if isinstance(asset_type, str) else ""
+    kind = _projection_type(asset_type, _choice(payload, "ticker")).upper() if isinstance(asset_type, str) else ""
     if kind != "COMMODITY" and kind not in ASSET_MODELS:
         raise ValueError(f"Unknown asset type: {asset_type!r}")
     number = lambda key, default: payload.get(key, default)
@@ -568,7 +580,7 @@ def _holdings(raw, where: str) -> list[dict]:
     for item in raw:
         if not isinstance(item, dict) or not isinstance(item.get("asset_type"), str):
             raise ValueError(f"{where}: every holding needs an asset_type")
-        entry = {"asset_type": _projection_type(item["asset_type"]), "page_type": item["asset_type"].upper(),
+        entry = {"asset_type": _projection_type(item["asset_type"], _choice(item, "ticker")), "page_type": item["asset_type"].upper(),
                  "amount": _number(item, "amount", 0, 0, 1e13)}
         check_rate_units({"expense_ratio": item.get("expense_ratio"), "advisory_fee": item.get("advisory_fee"),
                           "exit_surrender_pct": item.get("exit_charge")}, f"{where}: ")
@@ -778,6 +790,10 @@ def compare_intake(payload: dict) -> dict:
     for name in options:
         marks = {sc: verdicts[sc][name]["verdict"] for sc in verdicts}
         overall[name] = {"verdict": intake.overall_verdict(marks), "by_scenario": marks}
+    funds = intake.fund_class.note(intake.reclassed_funds(current, *options.values()))
+    if funds:   # in the notes, and on its own so the page can show it under the verdicts
+        out["notes"] = [*out.get("notes", []), funds]
+        out["funds_note"] = funds
     out.update(verdicts=verdicts, overall=overall, options=list(options),
                spending={"annual_income_need": client["annual_income_need"], "rule": intake.spending_rule(payload)},
                refused=refused)   # {proposal name: why the projection refused it}; the others are compared
@@ -859,8 +875,9 @@ def switch_backtest(payload: dict, assets: str = "all") -> dict:
                     "T-bill holdings grow with the 1-year Treasury yield (FRED DGS1); their interest is taxed as "
                     "ordinary income.",
                     "Crypto holdings grow with their coin's month-end closes (data/crypto); a coin pays no income.",
-                    "Gold, silver and platinum products grow with their metal's month-end benchmark prices (World "
-                    "Bank Pink Sheet), less the product's own fees; a metal pays no income.",
+                    "Gold, silver and platinum products grow with their metal's monthly average benchmark prices "
+                    "(World Bank Pink Sheet), less the product's own fees; a metal pays no income. Monthly averages "
+                    "move less than month-end prices, so swings and drawdowns are a little understated.",
                     "Holdings without a history source grow at the projection's scenario rate."]
     if out.get("start_note"):
         out["notes"].insert(0, out["start_note"])

@@ -12,6 +12,7 @@ from datetime import date
 from backtest.units import check_rate_units
 from backtest.advisory import plan_fees
 from backtest.annuity_terms import annuity_account, contract_year, missing_annuity_terms, parse_schedule, refuse_annuitised_sales
+from server import fund_class
 
 # Yearly rates by scenario. EQUITY, BOND, REAL_ESTATE, GOLD and CRYPTO are price changes (income yields are added
 # separately); CASH is the interest rate. The client's own inflation assumption applies.
@@ -116,6 +117,18 @@ def _type(code: str, where: str) -> tuple[str, float]:
     return ASSET_MAP[code]
 
 
+# "ETF" and "Mutual fund" say how a fund is wrapped, not what is in it: SHY is an ETF of Treasuries and GLD an ETF of
+# gold, and neither behaves like stocks. server/fund_class says what a fund holds and which form class that is.
+def reclassed_funds(*portfolios) -> dict[str, str]:
+    """{ticker: what it is projected as} for the converted holdings whose fund was classed by what it holds."""
+    found = {}
+    for spec in (spec for rows in portfolios for spec in rows or [] if spec.get("fund")):
+        held = fund_class.held_class({"asset_class": spec["fund"], "ticker": spec.get("name")})
+        if held:
+            found[held["ticker"]] = held["label"]
+    return found
+
+
 # The terms that make an annuity a particular contract. A proposed annuity row that gives any of them differently from
 # the current contract it replaces is a new contract, not the same one kept (convert: an exchange).
 CONTRACT_TERMS = ("fixed_rate", "annuity_issue_date", "surrender_schedule", "annuity_term_years", "cap_rate", "floor_rate",
@@ -147,8 +160,13 @@ def _fees(row: dict) -> dict:
 def _holding(row: dict, hid: str, value: float, where: str, current: bool = False) -> dict:
     check_rate_units(row, f"{where}: ")
     asset_type, yield_ = _type(row.get("asset_class"), where)
+    held = fund_class.held_class(row)   # an ETF or mutual fund of bonds, cash or a metal; None for a stock fund
+    if held:
+        asset_type, yield_ = ASSET_MAP[fund_class.HELD_AS[held["class"]]]
     spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
             "income_yield": yield_, **_fees(row)}
+    if held:
+        spec["fund"] = row["asset_class"]   # still a fund share class: the replay uses its own returns
     if row.get("asset_class") in NON_QUALIFIED_DIVIDENDS:
         spec["qualified_dividends"] = False
     missing = missing_annuity_terms(row)

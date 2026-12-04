@@ -33,6 +33,10 @@ CLIENT_DEFAULTS = {
     # last GUARDRAIL_LAST_YEARS); it is restored (never above the plan) when the rate drifts the same way below.
     "spending_rule": "fixed",
     "liquidity_buffer": 0.0,  # today's $ of cash kept back in years the stock side did not fall (0 = spend cash first)
+    # Set only by the spending searches (server/withdrawal.py), which ask "what if every dollar amount were k times as
+    # large": the year's IRA contribution limit is scaled with the proposal, so a contribution that is within the limit
+    # as entered is not refused in the scaled copy.
+    "contribution_scale": 1.0,
 }
 GUARDRAIL_BAND, GUARDRAIL_CUT = 0.20, 0.10
 GUARDRAIL_LAST_YEARS = 15   # no cut inside the last 15 years of the projection (Guyton and Klinger's own limit)
@@ -89,6 +93,7 @@ def contribution_rules(client: dict | None, age: int) -> dict:
     retired = client.get("retirement_age") is not None and age >= int(client["retirement_age"])
     # a contribution cannot be more than the year's pay; a pension is not pay, so a retired client has none
     limit = min(limit, 0.0 if retired else max(0.0, float(client.get("earned_income") or 0.0)))
+    limit *= float(client.get("contribution_scale") or 1.0)   # 1 except in a scaled copy (CLIENT_DEFAULTS)
     income = float(client.get("pension") or 0.0) if retired else float(client.get("earned_income") or 0.0)
     income_limit = ROTH_INCOME_LIMIT.get(status, ROTH_INCOME_LIMIT["SINGLE"])
     return {"limit": limit, "roth_allowed": income < income_limit, "income": income, "status": status,
@@ -633,7 +638,7 @@ def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int
         owed += p.value * surrender_rate(p)   # an annuity's surrender charge is owed whatever account holds it
         if p.pool == "TAXABLE":
             net = p.value - p.basis  # a holding worth less than its basis is a loss, set against the others' gains
-            pending += gain_income(p.spec, p.kind, net)
+            pending += gain_income(p.spec, p.kind, net, p.years_held)
         elif p.pool == "TRAD_IRA":
             pending += Income(ordinary=p.value)
         elif p.pool == "CONTRACT":

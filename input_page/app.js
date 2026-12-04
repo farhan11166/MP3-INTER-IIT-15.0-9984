@@ -51,15 +51,15 @@ const ASSET_TYPES = [...SUPPORTED_ASSETS];
 // "other" have no history source, so the backtest cannot run for a client that holds one.
 const REMOVED_ASSETS = [
   ['SP500_INDEX', 'S&P 500 index'], ['DJIA_INDEX', 'Dow Jones index'], ['NASDAQ_INDEX', 'Nasdaq Composite index'],
-  ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['BOND_FUND', 'Bond mutual fund / ETF'],
+  ['RUSSELL2000_INDEX', 'Russell 2000 index'], ['BOND_FUND', 'Bond mutual fund / ETF'], ['TREASURY', 'US Treasuries'],
   ['MUNICIPAL_BOND', 'Municipal bond'], ['CD', 'Certificate of deposit'],
   ['GOLD_COMMODITIES', 'Gold / commodities'], ['VARIABLE_ANNUITY', 'Variable annuity'],
   ['CORPORATE_BOND', 'Corporate bond'], ['OTHER', 'Other']
 ].map(([code, text]) => [code, text + ' (from an imported file)']);
 const KNOWN_ASSETS = [...ASSET_TYPES, ...REMOVED_ASSETS];
-// older sessions and files; a US Treasury / T-bill holding opens as money market / cash (both grow with the T-bill rate)
-const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', TREASURY: 'MONEY_MARKET',
-  REAL_ESTATE: 'REIT' };
+// older sessions and files. A US Treasury holding keeps its own type: the after-tax comparison treats Treasuries as
+// bonds and money market as cash, so turning one into the other would change a file's results on the page.
+const LEGACY_ASSETS = { EQUITY_MUTUAL_FUND: 'MUTUAL_FUND', EQUITY_ETF: 'ETF', TARGET_DATE_FUND: 'MUTUAL_FUND', REAL_ESTATE: 'REIT' };
 const assetCode = code => LEGACY_ASSETS[code] || code;
 const TICKER_KINDS = new Set(['INDIVIDUAL_STOCK', 'MUTUAL_FUND', 'ETF', 'REIT', 'CRYPTO']);
 // Kinds whose ticker box offers a dropdown of the prices saved on this computer (POST /api/stock_search).
@@ -320,9 +320,11 @@ function importedValue(type, raw, notes) {
   if (Array.isArray(raw)) raw = raw.join(', ');
   const text = String(raw).trim();
   if (text === '') return '';
-  if (type === 'percent') {
-    const number = Number(text);
-    return Number.isFinite(number) ? String(Math.round(number * 1e8) / 1e6) : '';
+  if (type === 'percent') {   // a file gives a rate as a fraction (0.0075); written with a % sign it is already a percent
+    const signed = /%$/.test(text);
+    const number = Number(signed ? text.slice(0, -1).trim() : text);
+    if (!Number.isFinite(number) || (signed && text.slice(0, -1).trim() === '')) { if (notes) notes.unreadable += 1; return ''; }
+    return String(signed ? number : Math.round(number * 1e8) / 1e6);
   }
   if (type === 'money') {   // "$1,200" or "1 200" in a file is 1200; anything else is reported, not dropped silently
     const cleaned = text.replace(/[$,\s]/g, '');
@@ -1139,6 +1141,8 @@ function withProjectionInputs(request, holding) {
   }
   if (holding.asset_class === 'FIXED_ANNUITY' && holding.fixed_rate != null) request.assumptions = { median_cagr: holding.fixed_rate };
   if (holding.asset_class === 'CRYPTO' && holding.ticker) request.ticker = holding.ticker;  // the coin's own saved prices
+  // a fund is modelled by what it holds (a bond fund as bonds, a gold trust as gold): the server looks its ticker up
+  if (['MUTUAL_FUND', 'ETF'].includes(holding.asset_class) && holding.ticker) request.ticker = holding.ticker;
   if (holding.asset_class !== 'INDIVIDUAL_STOCK') return request;
   if (holding.ticker) request.ticker = holding.ticker;
   if (holding.industry) request.industry = holding.industry;
@@ -1664,6 +1668,8 @@ function renderComparison(comparison, payload) {
     verdictList.append(row);
   });
   section.append(verdictList);
+  // which funds are projected as bonds, cash or gold because that is what they hold (server/fund_class.py)
+  if (comparison.funds_note) section.append(textBlock('p', 'result-note', comparison.funds_note));
   const scenarios = Object.keys(comparison.ranking);
   const picker = document.createElement('label');
   picker.className = 'cmp-picker';
@@ -2105,10 +2111,12 @@ function addSuggestedProposal(option, button) {
   showProposed();
   const panel = createOption(option.option_name);
   const percentText = value => (value === null || value === undefined ? undefined : String(Math.round(value * 1e8) / 1e6));
+  // the server sends every rate as a fraction; each percent box of the form (fees, and an annuity's rate, cap, floor,
+  // participation, free withdrawal and payout) shows it as a percent
+  const percentNames = proposedFields.filter(field => field[2] === 'percent').map(field => field[0]);
   option.holdings.forEach(row => addProposed(rowsOf(panel), {
-    ...row, replaces: row.replaces || '', asset_class: assetCode(row.asset_class), ticker: row.ticker || '',
-    advisory_fee: percentText(row.advisory_fee), expense_ratio: percentText(row.expense_ratio),
-    exit_surrender_pct: percentText(row.exit_surrender_pct),
+    ...row, ...Object.fromEntries(percentNames.filter(name => name in row).map(name => [name, percentText(row[name])])),
+    replaces: row.replaces || '', asset_class: assetCode(row.asset_class), ticker: row.ticker || '',
     roth_conversion_bracket: rothCode(row.roth_conversion_bracket ?? row.roth_conversion)   // the server sends {years, bracket}
   }));
   syncProposed();  // every holding the suggestion leaves alone is kept as it is

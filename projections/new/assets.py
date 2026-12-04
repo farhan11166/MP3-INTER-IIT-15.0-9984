@@ -49,6 +49,10 @@ HOLDING_DEFAULTS = {
     # how a sale gain is taxed, when the product says so (GAIN_TREATMENTS); None = by asset type: gold is a
     # collectible, everything else a standard capital gain
     "gain_treatment": None,
+    # "ETF" or "MUTUAL_FUND" when the holding is a fund share class projected by what it holds (a bond fund as
+    # BOND_FUND, a money market fund as MONEY_MARKET, a gold trust as GOLD): the history replay still uses the fund's
+    # own returns (backtest/switch.py); the projection itself does not read this
+    "fund": None,
     "maturity_years": 0.0,  # CD: years left to maturity
     "early_withdrawal_months": 0.0,  # CD: penalty = this many months of interest
     "muni_in_state": True,  # municipal bond from the client's state: no state tax on its interest
@@ -81,20 +85,23 @@ MIX_BAND = 0.15   # a side is overweight when its share is more than this far ab
 # futures contract under Section 1256 is taxed 60% long term and 40% short term whatever the holding period.
 GAIN_TREATMENTS = ("collectibles", "standard_capital", "section_1256")
 
-def gain_income(spec: dict, kind: str, gain: float) -> Income:
-    """The tax items of a gain (or, when negative, a capital loss) realised on a taxable holding."""
+def gain_income(spec: dict, kind: str, gain: float, years_held: int = 0) -> Income:
+    """The tax items of a gain (or, when negative, a capital loss) realised on a taxable holding. `short_term_gain`
+    says the holding was bought within the last year: that makes a sale in the first projection year short term
+    (ordinary income). From the second year on it has been held more than a year, so the gain is long term."""
+    short_term = bool(spec["short_term_gain"]) and years_held < 1
     treatment = spec.get("gain_treatment")
     if treatment is None:   # by asset type, as before: gold is a collectible whatever the holding period
         if kind == "GOLD":
             return Income(collectibles=gain, nii=gain)
-        if gain > 0 and spec["short_term_gain"]:
+        if gain > 0 and short_term:
             return Income(ordinary=gain, nii=gain)
         return Income(ltcg=gain, nii=gain)
     if gain <= 0:  # a loss: a collectible's offsets collectible gains first, the others' are capital losses
         return Income(collectibles=gain, nii=gain) if treatment == "collectibles" else Income(ltcg=gain, nii=gain)
     if treatment == "section_1256":
         return Income(ordinary=0.4 * gain, ltcg=0.6 * gain, nii=gain)
-    if spec["short_term_gain"]:
+    if short_term:
         return Income(ordinary=gain, nii=gain)
     return Income(collectibles=gain, nii=gain) if treatment == "collectibles" else Income(ltcg=gain, nii=gain)
 
@@ -291,7 +298,7 @@ def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool
         if p.pool == "TAXABLE":
             gain = amount - charge - basis_out  # the exit charge (a CDSC, redemption fee) lowers the amount realised
             if gain:  # a loss is set against the year's gains, then $3,000 of ordinary income, then carried
-                income = gain_income(s, p.kind, gain)
+                income = gain_income(s, p.kind, gain, p.years_held)
         elif not inside_pool:
             if p.pool == "TRAD_IRA":
                 income.ordinary = amount
