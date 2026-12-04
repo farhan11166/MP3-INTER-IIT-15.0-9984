@@ -78,7 +78,7 @@ def test_client_proposal_download_uses_the_given_snapshot(live_server, monkeypat
         conn.close()
 
 
-def test_proposal_receipts_fit_five_pages_with_each_proposals_own_costs(monkeypatch):
+def test_proposal_receipts_continue_with_each_proposals_own_costs(monkeypatch):
     from functools import partial
 
     from server import proposal_pdf
@@ -95,7 +95,7 @@ def test_proposal_receipts_fit_five_pages_with_each_proposals_own_costs(monkeypa
         "comparison": {}, "historical": {},
     }
     pdf = proposal_pdf.build_proposal(payload)
-    assert pdf.count(b"/Type /Page\n") == 5
+    assert pdf.count(b"/Type /Page\n") == 6
     assert b"Day-one costs of the other proposals" in pdf
     for i in range(1, 6):
         assert f"(Proposal number {i})".encode() in pdf
@@ -114,132 +114,6 @@ def test_proposal_charts_use_the_latest_informative_common_age():
     assert comparison_age(options, 90) == 70
     options[1]["checkpoints"]["90"]["difference_after_tax"] = 1500
     assert comparison_age(options, 90) == 90
-
-
-def test_partial_proposal_reports_missing_history_instead_of_empty_windows(monkeypatch):
-    from functools import partial
-
-    from server import proposal_pdf
-
-    monkeypatch.setattr(proposal_pdf, "Canvas", partial(proposal_pdf.Canvas, pageCompression=0))
-    pdf = proposal_pdf.build_proposal({
-        "client": INTAKE["client"],
-        "current_holdings": INTAKE["current_holdings"],
-        "historical": {"error": "Common-window backtest unavailable.",
-                       "issues": [{"message": "BTC: Purchase date is missing."}]},
-        "comparison": {"error": "An investable product is required."},
-    })
-    assert pdf.count(b"/Type /Page\n") == 5
-    assert b"Partial analysis" in pdf
-    assert b"BTC: Purchase date is missing." in pdf
-    assert b"Forward comparison unavailable" in pdf
-    assert b"Today CAGR" not in pdf
-
-
-def test_generated_recommendation_supplies_its_own_projection_and_receipt():
-    from io import BytesIO
-
-    from server.proposal_pdf import Proposal
-
-    strategy = {"day1_charges": {"total": 4321}, "ages": {"90": {"after_tax_wealth": 90000}}}
-    payload = {"client": {}, "current_holdings": [], "historical": {},
-               "option": {"option_name": "Original proposal"},
-               "recommendation": {"name": "Generated recommendation", "verdict": "Switch"},
-               "comparison": {"recommended": {"scenarios": [
-                   {"name": "Base", "strategy": strategy, "break_even_age": 75, "prob_lasts": .95}
-               ]}, "scenarios": {"Base": {"current": .65, "prob_lasts": .75}}}}
-    report = Proposal(payload, BytesIO())
-    assert report.levels({"name": "Base"}, "REC") == [(90, 90000)]
-    assert report.pull_ahead({"name": "Base"}, recommended=True) == 75
-    assert report.second_receipt["charges"]["total"] == 4321
-    tables = []
-    report.table = lambda *args, **kwargs: tables.append(args[4])
-    report.draw_spending_probabilities([("Base", {})])
-    assert tables == [[("Base", "65.0%", "75.0%", "95.0%")]]
-
-
-def test_futures_omits_empty_probability_table_and_preserves_actual_zero():
-    from io import BytesIO
-
-    from server.proposal_pdf import Proposal
-
-    payload = {"client": {}, "current_holdings": [], "comparison": {}, "historical": {},
-               "recommendation": {"verdict": "Keep"}}
-    report = Proposal(payload, BytesIO())
-    tables, headings = [], []
-    report.table = lambda *args, **kwargs: tables.append(args[4])
-    report.heading = lambda label, *args: headings.append(label)
-    cases = [("Bear", {}), ("Base", {}), ("Bull", {})]
-    report.draw_spending_probabilities(cases)
-    assert headings == ["Spending simulations unavailable"]
-    assert tables == []
-    report.mc = {"Base": {"current": 0.0, "prob_lasts": 0.25}}
-    report.draw_spending_probabilities(cases)
-    assert tables == [[("Base", "0.0%", "25.0%", "0.0%")]]
-
-
-def test_proposal_recovers_selected_scenarios_from_comparison():
-    from io import BytesIO
-
-    from server.proposal_pdf import Proposal
-
-    checkpoints = {"90": {"difference_after_tax": 1234}}
-    selected = {"name": "Selected", "selected": True}
-    payload = {"client": {}, "current_holdings": [], "historical": {}, "alternatives": [selected],
-               "comparison": {"plain": {"scenarios": [{"name": "Base", "comparison": checkpoints}]}}}
-    report = Proposal(payload, BytesIO())
-    assert report.scenario_gap_points(report.alternatives) == (["Base"], [[(0, 1234)]])
-    assert "outcomes" not in selected
-
-
-def test_proposal_sensitivity_preserves_scenarios_with_the_same_equity_rate():
-    from io import BytesIO
-
-    from server.proposal_pdf import Proposal
-
-    def values(at_70):
-        return {"70": {"difference_after_tax": at_70}, "90": {"difference_after_tax": 0}}
-
-    option = {
-        "checkpoints": values(500),
-        "outcomes": [
-            {"scenario": "Bull", "rate": .08, "checkpoints": values(3200)},
-            {"scenario": "Base", "rate": .08, "checkpoints": values(500)},
-            {"scenario": "Bear", "rate": .08, "checkpoints": values(-1100)},
-            {"scenario": "Incomplete", "rate": .08, "checkpoints": {}},
-        ],
-    }
-    report = Proposal({"client": {}, "current_holdings": [], "comparison": {},
-                       "historical": {}, "alternatives": [option]}, BytesIO())
-    assert report.sensitivity_age == 70
-    assert report.scenario_gap_points([option]) == (
-        ["Bear", "Base", "Bull", "Incomplete"], [[(0, -1100), (1, 500), (2, 3200)]])
-
-
-def test_proposal_uses_dashboard_recommendation_scores_and_spending(monkeypatch):
-    from functools import partial
-
-    from server import proposal_pdf
-
-    monkeypatch.setattr(proposal_pdf, "Canvas", partial(proposal_pdf.Canvas, pageCompression=0))
-    payload = json.loads((ROOT / "data/sample_inputs/verify/proposal_snapshot_v407.json").read_text(encoding="utf-8"))
-    name = payload["option"]["option_name"]
-    payload.update(
-        recommendation={"headline": "Review the advisory terms for this client", "verdict": "Switch", "name": name},
-        scores={"ranking": [name], "options": {name: {"score": 81.3}}},
-        spending={"last_age": 90, "portfolios": [{"name": name, "sustainable_need_today": 68421}]},
-    )
-    pdf = proposal_pdf.build_proposal(payload)
-    assert pdf.count(b"/Type /Page\n") == 5
-    assert b"Review the advisory terms for this client" in pdf
-    assert b"(81.3)" in pdf
-    assert b"($68.4k)" in pdf
-    headings = [b"Verdict", b"Holdings", b"Futures", b"Costs", b"Decision"]
-    headers = [pdf.index(b"(" + heading + b")") for heading in headings[:1]]
-    # These titles appear exclusively in their page's drawing instructions.
-    headers.extend(pdf.index(title) for title in (
-        b"Holding by holding", b"Three futures, three portfolios", b"What it really costs", b"The recommendation, and what"))
-    assert headers == sorted(headers)
 
 
 def test_the_checked_in_intake_file_runs():

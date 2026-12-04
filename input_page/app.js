@@ -538,14 +538,7 @@ function updateProposalDownload() {
 }
 
 function proposalDocument(run, index) {
-  const { payload, analysis, comparison, switchResult, recommendation, scores, withdrawal, suggestedComparison } = run;
-  const suggestedName = !recommendation?.plain?.suggested_name
-    ? suggestedComparison?.options?.[0] || recommendation?.plain?.suggested_option?.option_name
-    : undefined;
-  const suggestedByDashboard = recommendation?.plain?.suggested_name || suggestedName;
-  const recommendedName = suggestedByDashboard || recommendation?.lead?.winner;
-  const recommendedSource = suggestedName ? suggestedComparison : comparison;
-  const recommendedScenarios = recommendedSource?.plain?.[recommendedName]?.scenarios;
+  const { payload, analysis, comparison, switchResult } = run;
   const option = payload.proposed_options[index] || null;
   // the comparison leaves out a proposal it refused: line its names up with the proposals that ran
   const refusedNames = comparison?.refused || {};
@@ -562,90 +555,52 @@ function proposalDocument(run, index) {
   const otherSwitch = byName(other);
   // the spending the analysis used (a rate rule leaves the dollar box empty) and the plan-level advisory fee
   const need = payload.client.annual_income_need ?? comparison?.spending?.annual_income_need ?? null;
-  // Export the fields the renderer uses. In particular, daily and annual paths from
-  // every scenario can exceed the request limit on longer or larger portfolios.
-  const reportStrategy = strategy => strategy && ({
-    ages: strategy.ages, first_shortfall_age: strategy.first_shortfall_age,
-    day1_charges: strategy.day1_charges
-  });
-  const selectedComparison = comparison?.plain?.[name];
   return {
     client: { ...payload.client, annual_income_need: need },
     current_holdings: payload.current_holdings,
     current_advisory: payload.current_advisory,
     option,
-    recommendation: {
-      headline: recommendation?.plain?.headline || recommendation?.lead?.headline,
-      name: recommendedName,
-      verdict: suggestedByDashboard ? 'Switch' : recommendation?.lead?.verdict,
-      error: recommendation?.error,
-      warnings: recommendation?.plain?.warnings,
-      reasons: recommendation?.plain?.why,
-      checks: suggestedByDashboard && suggestedByDashboard !== recommendation?.lead?.winner
-        ? undefined : recommendation?.lead?.checks
-    },
-    scores: scores?.error ? undefined : scores,
-    spending: withdrawal?.status === 'ok' ? withdrawal : undefined,
     alternatives: payload.proposed_options.map((item, position) => {
       const optionName = names[position];
       const blocks = comparison?.plain?.[optionName]?.scenarios || [];
       const base = blocks.find(block => block.name === 'Base') || blocks[0];
       const history = analysis.series?.find(row => row.option_id === item.option_id);
       return {
-        name: optionName || item.option_name,
+        name: item.option_name,
         selected: position === index,
         charges: base?.strategies?.PI?.day1_charges || history?.commodity_day1_charges,
         unpriced_costs: history?.unpriced_costs?.PI,
         checkpoints: Object.fromEntries(Object.entries(base?.comparison || {}).map(([age, result]) =>
           [age, { difference_after_tax: result.difference_after_tax }])),
-        outcomes: blocks.map(({ name: scenario, comparison: checkpoints }) => ({
-          scenario, checkpoints
+        outcomes: blocks.map(({ name: scenario, rates, comparison: checkpoints }) => ({
+          scenario, rate: rates?.EQUITY, checkpoints
         })),
         base_verdict: comparison?.verdicts?.[base?.name]?.[optionName],
-        verdict: comparison?.overall?.[optionName]?.verdict,
-        break_even_age: base?.break_even_age,
-        base_after_tax_path: Object.fromEntries(Object.entries(base?.strategies?.PI?.ages || {}).map(
-          ([age, values]) => [age, values.after_tax_wealth]))
+        verdict: comparison?.overall?.[optionName]?.verdict
       };
     }),
     historical: {
       series, notes: analysis.notes, issues: analysis.holdings,
-      holdings: (analysis.asset_backtests || [])
-        .filter(row => row.strategy === 'CI' || row.option_id === option?.option_id)
-        .map(({ sleeve_id, strategy, chart }) => ({ sleeve_id, strategy, chart })),
       error: series ? null : 'Common-window portfolio backtest unavailable.'
     },
-    comparison: selectedComparison ? {
-      plain: { scenarios: selectedComparison.scenarios.map(block => ({
-        name: block.name, rates: block.rates, inflation: block.inflation, comparison: block.comparison,
-        break_even_age: block.break_even_age,
-        strategies: { CI: reportStrategy(block.strategies?.CI), PI: reportStrategy(block.strategies?.PI) }
-      })) },
-      recommended: recommendedScenarios && (suggestedName || recommendedName !== name) ? {
-          name: recommendedName,
-          scenarios: recommendedScenarios.map(({ name: scenario, strategies, break_even_age, comparison: checkpoints }) =>
-            ({ name: scenario, strategy: reportStrategy(strategies?.PI), break_even_age, checkpoints,
-              prob_lasts: recommendedSource.verdicts?.[scenario]?.[recommendedName]?.prob_lasts }))
-        } : undefined,
+    comparison: name ? {
+      plain: comparison.plain[name],
       other: other ? {
         name: other,
         scenarios: comparison.plain[other]?.scenarios.map(({ name: scenario, strategies, break_even_age }) =>
-          ({ name: scenario, strategy: reportStrategy(strategies?.PI), break_even_age,
-            prob_lasts: comparison.verdicts?.[scenario]?.[other]?.prob_lasts })),
+          ({ name: scenario, strategy: strategies.PI, break_even_age,
+            prob_lasts: comparison.verdicts[scenario][other].prob_lasts })),
         replay_summary: otherSwitch?.yearly?.summary
       } : undefined,
       overall: comparison.overall[name],
-      recommended_error: suggestedComparison?.error,
-      scenarios: Object.fromEntries(Object.entries(comparison.monte_carlo || {}).map(([scenario, result]) =>
-        [scenario, { draws: result.draws, current: result.CI?.prob_money_lasts,
-          ...comparison.verdicts?.[scenario]?.[name] }]))
+      scenarios: Object.fromEntries(Object.entries(comparison.monte_carlo).map(([scenario, result]) =>
+        [scenario, { draws: result.draws, settings: result.settings, current: result.CI.prob_money_lasts,
+          ...comparison.verdicts[scenario][name] }]))
     } : { error: comparison?.error || 'No after-tax proposal comparison was returned.' },
     switch_replay: {
       start: switchResult?.start, end: switchResult?.end, notes: switchResult?.notes,
-      yearly: switchOption?.yearly ? {
-        summary: switchOption.yearly.summary, unavailable: switchOption.yearly.unavailable
-      } : undefined,
-      error: switchResult?.error
+      yearly: switchOption?.yearly, later_switch: switchOption?.later_switch,
+      current: switchOption?.current, proposed: switchOption?.proposed, error: switchResult?.error
     }
   };
 }
@@ -694,12 +649,11 @@ async function downloadProposal() {
 
 generateProposalButton.addEventListener('click', downloadProposal);
 
-async function postJson(url, body, signal) {
+async function postJson(url, body) {
   let response;
   try {
-    response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch (error) {   // the request never reached a server (down, blocked, offline)
-    if (signal?.aborted) throw new Error('The separate recommendation comparison did not finish in time.');
     const failed = new Error('Could not reach the backend');
     failed.backend = true;
     throw failed;
@@ -1284,7 +1238,7 @@ function renderPortfolioChart(panel, payload, analysis, run, state, controls) {
       band: index === 0 ? { lo: portfolio.series[basis].p10, hi: portfolio.series[basis].p90 } : undefined, endLabel: true
     }))
   }));
-  const lines = ['Simulated median: each line shows the middle outcome across the same simulated markets. '
+  const lines = ['Each line is the middle outcome across the same simulated markets, so a gap between lines comes from the holdings, not luck. '
     + 'The shaded band covers 8 in 10 outcomes for the current portfolio (base scenario, price only).'
     + (state.log ? ' The vertical axis is logarithmic.' : '')];
   if (run.portfolios.length > colors.length) lines.push('Only the first ' + colors.length + ' portfolios are drawn.');
@@ -2549,22 +2503,10 @@ async function runAnalysis() {
     updateProposalDownload();
     const done = analysis.status === 'incomplete' ? 'Projections are ready; the backtest could not run.' : 'Analysis complete.';
     // the rest (comparison, score, verdict, switch replay) arrives on its own; the proposal PDF needs the comparison and the replay
-    Promise.all([switchRun, comparisonRun, scoreRun, recommendRun, withdrawalRun]).then(
-      async ([result, comparison, scores, recommendation, withdrawal]) => {
+    Promise.all([switchRun, comparisonRun, scoreRun, recommendRun]).then(([result, comparison]) => {
       if (proposalRun !== run) return;
-      const suggested = recommendation?.plain?.suggested_option;
-      if (suggested && !recommendation.plain.suggested_name && !hasCommodity) {
-        setText('proposalStatus', 'Checking the generated recommendation across scenarios…');
-        run.suggestedComparison = await postJson('/api/compare_intake', {
-          ...payload, compare, proposed_options: [suggested]
-        }, AbortSignal.timeout(120000)).catch(error => ({ error: error.message }));
-        if (proposalRun !== run) return;
-      }
       run.switchResult = result;
       run.comparison = comparison;
-      run.scores = scores;
-      run.recommendation = recommendation;
-      run.withdrawal = withdrawal;
       run.ready = true;
       updateProposalDownload();
       setText('status', done);

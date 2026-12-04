@@ -179,7 +179,7 @@ the rest of the app still works.
 2. Add one or more proposed portfolios.
 3. Required fields that are still empty are listed next to **Run analysis** and highlighted in the form. Fill them in.
 4. Click **Run analysis**. Each result card appears as soon as its calculation finishes.
-5. Choose a proposal and click **Generate proposal** to download the five-page PDF from that run.
+5. Choose a proposal and click **Generate proposal** to download the client PDF.
 
 **Options:**
 

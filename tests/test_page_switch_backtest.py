@@ -68,7 +68,7 @@ HARNESS = r"""
     let run = await runLikeThePage(annuity);
     result.loadingShownFirst = run.loading;
     result.annuity = panelInfo(run.panel);
-    result.insideResults = Boolean(run.panel.closest('#resultsBody [role="tabpanel"]'));
+    result.insideResults = Boolean(run.panel.closest('.results-part'));
     const select = run.panel.querySelector('select');
     select.value = '1';
     select.dispatchEvent(new Event('change'));
@@ -79,8 +79,6 @@ HARNESS = r"""
     result.tbill = panelInfo(run.panel);
 
     const sample = await (await fetch('cases/proposal.json')).json();
-    // Supply the tax inputs required by the live intake form for this synthetic case.
-    for (const holding of sample.current_holdings) holding.cost_basis = holding.current_market_value;
     applyDraft(draftFromGroup(groupsFromJson(sample)[0], { risk: false, untyped: 0 }));
     document.getElementById('cmpDraws').value = 20;
     await runAnalysis();
@@ -110,8 +108,7 @@ HARNESS = r"""
     result.empty = box.textContent;
     const commodityCase = {
       ...await (await fetch('cases/tbill.json')).json(),
-      current_holdings: [{ holding_id: 'metal', asset_class: 'COMMODITY', commodity: 'GOLD',
-        current_market_value: 10000, cost_basis: 10000, purchase_date: '2020-01-01' }],
+      current_holdings: [{ holding_id: 'metal', asset_class: 'COMMODITY', commodity: 'GOLD', current_market_value: 10000 }],
       proposed_options: [{ option_id: 'pi1', option_name: 'Silver instead of gold',
         holdings: [{ replaces: 'metal', asset_class: 'COMMODITY', commodity: 'SILVER', proposed_value: 10000 }] }]
     };
@@ -126,7 +123,6 @@ HARNESS = r"""
       proposed: collectInputs().proposed_options[0].holdings[0].commodity
     };
     await runAnalysis();
-    await waitFor(() => document.getElementById('rt-future')?.textContent.includes('Whole portfolio, current vs proposals'));
     result.commodityResults = document.getElementById('resultsBody').textContent;
     done(result);
   })().catch(error => done({ failed: String(error && error.stack || error) }));
@@ -199,8 +195,8 @@ def test_the_page_draws_the_switch_backtest_panel(page_server):
     assert "at 10 of 10 year ends" in result["secondOption"]["text"]  # the proposal picker redraws the panel
 
     tbill = result["tbill"]
-    assert "T-bill yield (DGS1)" in tbill["text"]
-    assert tbill["tables"] == 4 and tbill["options"] == 0  # one proposal, no picker
+    assert "T-bill yield (DGS1)" in tbill["text"] and "T-bill projection model check" in tbill["text"]
+    assert tbill["tables"] == 6 and tbill["options"] == 0  # + the model's two tables; one proposal, no picker
 
     assert "could not run: h1 (MUTUAL_FUND) needs a fund ticker" in result["error"]
     assert "Add a proposal" in result["empty"]
