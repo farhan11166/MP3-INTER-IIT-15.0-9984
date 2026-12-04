@@ -48,6 +48,23 @@ def test_analyze_without_a_proposal_gives_only_the_current_portfolio():
     assert [r["strategy_type"] for r in analyze(payload)["results"]] == ["CI"]
 
 
+def test_results_csv_download_is_a_csv_file(live_server):
+    conn = http.client.HTTPConnection("127.0.0.1", live_server, timeout=120)
+    try:
+        conn.request("POST", "/api/results_csv", json.dumps({**INTAKE, "compare": {"n_draws": 8}}),
+                     {"Content-Type": "application/json"})
+        response = conn.getresponse()
+        body = response.read().decode("utf-8-sig")
+        assert response.status == 200
+        assert response.getheader("Content-Type") == "text/csv; charset=utf-8"
+        assert response.getheader("Content-Disposition") == 'attachment; filename="results.csv"'
+        header, first = body.splitlines()[:2]
+        assert header.startswith("persona_id,persona_name,input_file") and header.endswith(",disclaimer")
+        assert first.startswith("T1,Test,dashboard,entered on the dashboard,pi1,")
+    finally:
+        conn.close()
+
+
 def test_client_proposal_download_uses_the_given_snapshot(live_server, monkeypatch):
     from functools import partial
 

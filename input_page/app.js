@@ -519,6 +519,7 @@ function handleImport(fileName, text) {
 const BACKEND_HINT = 'Could not reach the backend. Start it with "python -m server" and open http://127.0.0.1:8000 in your browser.';
 const resultsSection = document.getElementById('resultsSection');
 const generateProposalButton = document.getElementById('generateProposal');
+const downloadCsvButton = document.getElementById('downloadCsv');
 const proposalOption = document.getElementById('proposalOption');
 let proposalRun = null;
 
@@ -527,11 +528,14 @@ const runSignature = (payload, compare) => JSON.stringify([payload, compare]);
 function updateProposalDownload() {
   if (!proposalRun || resultsSection.hidden) {
     generateProposalButton.disabled = true;
+    downloadCsvButton.disabled = true;
     return;
   }
   const stale = proposalRun.signature !== runSignature(collectInputs(), compareSettings());
   document.getElementById('resultsStale').hidden = !stale;
   generateProposalButton.disabled = stale || !proposalRun.ready || proposalRun.downloading;
+  downloadCsvButton.disabled = stale || !proposalRun.ready || !!proposalRun.csvDownloading;
+  if (stale) setText('csvStatus', '');
   if (stale) setText('proposalStatus', 'Run analysis again before generating a proposal.');
   else if (!proposalRun.ready) setText('proposalStatus', 'Waiting for the comparison and the switch backtest.');
   else if (!proposalRun.downloading) setText('proposalStatus', '');
@@ -656,6 +660,48 @@ async function downloadProposal() {
 }
 
 generateProposalButton.addEventListener('click', downloadProposal);
+
+// The results file for this client: one row per proposal with the columns of results/results.csv (identity, client,
+// recommendation, Bear/Base/Bull verdicts, day-one cost, after-tax wealth at 60/70/80/90, costs to 90, backtest,
+// disclosure). The server builds it from the same analyses as the page (server/results.py), answering from the
+// results of this run where it kept them, so the file matches what is on screen.
+async function downloadResultsCsv() {
+  updateProposalDownload();
+  if (downloadCsvButton.disabled) return;
+  const run = proposalRun;
+  run.csvDownloading = true;
+  downloadCsvButton.disabled = true;
+  setText('csvStatus', 'Preparing the CSV…');
+  try {
+    const response = await fetch('/api/results_csv', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...collectInputs(), compare: compareSettings() })
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => null);
+      throw new Error(problem?.error || 'CSV export failed (' + response.status + ').');
+    }
+    const file = await response.blob();
+    if (proposalRun !== run || run.signature !== runSignature(collectInputs(), compareSettings())) return;
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    const ref = String(run.payload.client.persona_id || '').replace(/[^a-z0-9_-]/gi, '-').slice(0, 60);
+    link.download = 'results' + (ref ? '-' + ref : '') + '.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    setText('csvStatus', 'CSV downloaded.');
+  } catch (error) {
+    if (proposalRun === run) setText('csvStatus', error.message);
+  } finally {
+    run.csvDownloading = false;
+    if (proposalRun === run) updateProposalDownload();
+  }
+}
+
+downloadCsvButton.addEventListener('click', downloadResultsCsv);
 
 async function postJson(url, body) {
   let response;
@@ -2447,6 +2493,7 @@ async function runAnalysis() {
   proposalRun = null;
   updateProposalDownload();
   setText('proposalStatus', '');
+  setText('csvStatus', '');
   setText('status', 'Running analysis…');
   let payload = collectInputs();
   const signature = runSignature(payload, compareSettings());

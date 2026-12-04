@@ -2,6 +2,7 @@
 
     python -m server.results                               # every sample persona -> results/results.csv and .json
     python -m server.results my_clients.json --out-dir out  # your own intake file(s): a persona, or a list of them
+    POST /api/results_csv                                   # the dashboard's "Download CSV": the client on the page
 
 Each row is what the dashboard shows for that proposal, taken from the same analyses it runs: the recommendation
 (recommend/), the after-tax comparison of the current portfolio (CI) and the proposal (PI) at ages 60, 70, 80 and 90 in
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import sys
 from datetime import date
@@ -84,17 +86,20 @@ def _blank(persona: dict, file: str, **extra) -> dict:
     return row
 
 
-def persona_rows(persona: dict, file: str) -> list[dict]:
-    """The rows for one persona (one per proposal)."""
+def persona_rows(persona: dict, file: str, cached: bool = False, recommend=None) -> list[dict]:
+    """The rows for one persona (one per proposal). cached=True answers from the server's cache of the same requests
+    (the dashboard's own run), which the batch file skips so every row is computed afresh. `recommend` replaces the
+    recommender (the server's cached route, so the dashboard's export reuses the answer the page already has)."""
     import copy
 
     from recommend import api as recommend_api
     from server import service
 
-    run = lambda fn, body: getattr(fn, "__wrapped__", fn)(copy.deepcopy(body))   # noqa: E731
+    run = (lambda fn, body: fn(copy.deepcopy(body))) if cached else (   # noqa: E731
+        lambda fn, body: getattr(fn, "__wrapped__", fn)(copy.deepcopy(body)))
     payload = copy.deepcopy(persona)
     try:
-        recommendation = run(recommend_api.recommend_intake, payload)
+        recommendation = run(recommend or recommend_api.recommend_intake, payload)
     except (ValueError, KeyError) as error:
         return [_blank(persona, file, status="error", note=f"recommendation: {error}")]
     lead = recommendation.get("lead") or {}
@@ -207,6 +212,32 @@ def build(paths: list[Path]) -> list[dict]:
             except Exception as error:   # a persona the tool cannot read must not stop the others
                 rows.append(_blank(persona, relative, status="error", note=f"{type(error).__name__}: {error}"))
     return [{key: _round(row.get(key)) for key in COLUMNS} for row in rows]
+
+
+def results_csv(payload: dict) -> bytes:
+    """POST /api/results_csv: the dashboard's client (the intake JSON the page sends, with its compare settings) as
+    the results file, the same columns as results/results.csv, one row per proposal. UTF-8 with a byte-order mark,
+    so Excel opens it with the right characters."""
+    if not isinstance(payload, dict) or not payload.get("current_holdings"):
+        raise ValueError("Send the intake form: client and current_holdings")
+    # The slow part is the recommender (several seconds). The page has just asked the server's cached route for it
+    # with this same body plus "recommend": {}; asking the same route the same way returns that answer at once.
+    # The comparison is cached on its own (service.compare_intake), and the backtest takes well under a second.
+    from server.app import ROUTES
+    cached_route = ROUTES["/api/recommend_intake"]
+    try:
+        rows = persona_rows(payload, "dashboard", cached=True,
+                            recommend=lambda body: cached_route({**body, "recommend": body.get("recommend") or {}}))
+    except (ValueError, KeyError, TypeError):
+        raise
+    except Exception as error:   # the same rule as the batch file: a client the tool cannot read still gets a row
+        rows = [_blank(payload, "dashboard", status="error", note=f"{type(error).__name__}: {error}")]
+    stream = io.StringIO()
+    writer = csv.DictWriter(stream, fieldnames=COLUMNS)
+    writer.writeheader()
+    writer.writerows({key: _round(row.get(key)) for key in COLUMNS} | {"input_data": "entered on the dashboard"}
+                     for row in rows)
+    return stream.getvalue().encode("utf-8-sig")
 
 
 def write(rows: list[dict], out_dir: Path) -> tuple[Path, Path]:

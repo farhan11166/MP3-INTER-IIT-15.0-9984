@@ -20,6 +20,7 @@
        gain_tax, tickers}] -> CI vs PI switch replayed on real history: yearly, later switch, monthly, T-bill model
   POST /api/switch_backtest/funds | /tbills | /annuities   the same, with only that script's history sources
   POST /api/client_proposal  completed dashboard analysis -> proposal PDF
+  POST /api/results_csv  the intake form JSON -> results.csv for that client (server/results.py columns)
 
 Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
 
@@ -38,7 +39,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import parallel, roth, service, warmup, withdrawal
+from . import parallel, results, roth, service, warmup, withdrawal
 from .cache import memoize_by_payload
 from scoring import api as scoring_api
 from recommend import api as recommend_api
@@ -62,6 +63,7 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/stock_search": stock_search.search, "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,
           "/api/client_proposal": service.client_proposal,
+          "/api/results_csv": results.results_csv,
           **{f"/api/switch_backtest/{kind}": (lambda payload, kind=kind: service.switch_backtest(payload, kind))
              for kind in ("funds", "tbills", "annuities")}}
 
@@ -131,6 +133,8 @@ class Handler(BaseHTTPRequestHandler):
             result = parallel.run(handler, payload) if pooled else handler(payload)
             if path == "/api/client_proposal":
                 return self._send(HTTPStatus.OK, result, "application/pdf", "client-proposal.pdf")
+            if path == "/api/results_csv":
+                return self._send(HTTPStatus.OK, result, "text/csv; charset=utf-8", "results.csv")
             return self._json(HTTPStatus.OK, result)
         except (ValueError, KeyError, TypeError) as error:  # bad input (JSONDecodeError is a ValueError)
             return self._json(HTTPStatus.BAD_REQUEST, {"error": str(error) or error.__class__.__name__})

@@ -152,6 +152,8 @@
             <label id="proposalPicker" hidden>Proposal to include <select id="proposalOption"></select></label>
             <button type="button" id="generateProposal" class="btn line" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg>Generate proposal</button>
             <p id="proposalStatus" class="hint" role="status"></p>
+            <button type="button" id="downloadCsv" class="btn line" disabled title="Every result of this analysis in one row per proposal (the results.csv columns)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg>Download CSV</button>
+            <p id="csvStatus" class="hint" role="status"></p>
           </div>
         </div>
         <p class="stale" id="resultsStale" hidden>Inputs changed since this analysis. Run it again to refresh.</p>

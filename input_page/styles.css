@@ -580,7 +580,7 @@ body:has(#run:disabled):has(#resultsSection[hidden]) .run-skeleton { display: bl
 .proposal-download select { margin-top: 6px; height: 40px; font-size: 14px; max-width: 100%; padding: 0 36px 0 12px; background-position: right 12px center; }
 .proposal-download .hint { margin: 0; font-size: 12.5px; color: var(--muted); text-align: right; line-height: 1.4; }
 .proposal-download p:empty { display: none; }
-#generateProposal:disabled { color: var(--faint); border-color: var(--rule); background: var(--sheet-2); cursor: not-allowed; }
+#generateProposal:disabled, #downloadCsv:disabled { color: var(--faint); border-color: var(--rule); background: var(--sheet-2); cursor: not-allowed; }
 .stale { display: inline-flex; align-items: center; gap: 10px; margin-top: 20px; padding: 7px 14px 7px 10px; border-radius: var(--r); font-size: 14px; font-weight: 600; color: var(--ink); background: var(--hl-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
 .stale::before { content: "\21BB"; font-size: 15px; font-weight: 700; }
 .scorecard { margin-top: 30px; }

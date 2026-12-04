@@ -38,3 +38,23 @@ def test_a_persona_the_tool_cannot_read_still_gets_a_row_of_the_same_shape():
     path = Path(__file__)  # unused: build() takes files, so call persona_rows through build's guard
     row = results._blank(broken, str(path), status="error", note="x")
     assert list(row) == results.COLUMNS and row["status"] == "error"
+
+
+@pytest.mark.slow
+def test_the_dashboard_csv_has_the_results_columns_one_row_per_proposal():
+    import io
+
+    persona = json.loads((SAMPLES / "demos" / "d301_funded_pre_retiree.json").read_text(encoding="utf-8"))
+    persona = persona[0] if isinstance(persona, list) else persona
+    body = results.results_csv({**persona, "compare": {"n_draws": 8}})
+    assert body.startswith(b"\xef\xbb\xbf")   # a byte-order mark, so Excel reads it as UTF-8
+    rows = list(csv.DictReader(io.StringIO(body.decode("utf-8-sig"))))
+    assert list(rows[0]) == results.COLUMNS and len(results.COLUMNS) == 99
+    assert len(rows) == len(persona["proposed_options"])
+    assert {row["input_data"] for row in rows} == {"entered on the dashboard"}
+    assert rows[0]["status"] == "ok" and rows[0]["overall_verdict"] and rows[0]["disclaimer"]
+
+
+def test_the_dashboard_csv_needs_the_intake_form():
+    with pytest.raises(ValueError, match="current_holdings"):
+        results.results_csv({"client": {}})
