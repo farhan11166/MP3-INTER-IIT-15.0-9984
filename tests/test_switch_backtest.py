@@ -155,3 +155,20 @@ def test_backtest_wrappers_from_the_page_are_recognised_and_ira_distributions_ar
     ira["proposed_options"][0]["holdings"][0]["account_tax_wrapper"] = "TAXABLE"
     row = pi_row(service.analyze(ira))
     assert row["day1_conversion_income_tax"] > 0 and row["day1_early_penalty_tax"] > 0   # a distribution at 50: tax and penalty
+
+
+def test_metal_products_replay_their_metals_benchmark_prices():
+    """A gold, silver or platinum product follows its metal's month-end benchmark prices in the switch replay, so a
+    client who holds one still gets the replay: the kept platinum on platinum, the silver bought on silver."""
+    demo = json.loads((ROOT / "data" / "sample_inputs" / "demos" / "commodities_only.json").read_text(encoding="utf-8"))
+    out = service.switch_backtest(demo)
+    option = out["options"][0]
+    current = {row["name"]: row["source"] for row in option["current"]}
+    proposed = {row["name"]: row["source"] for row in option["proposed"]}
+    assert current == {"GLD": "Gold benchmark month-end prices", "PPLT": "Platinum benchmark month-end prices"}
+    assert proposed["SLV"] == "Silver benchmark month-end prices"
+    assert proposed["PPLT"] == "Platinum benchmark month-end prices"
+    summary = option["yearly"]["summary"]
+    assert summary["periods"] == 10 and summary["CI"]["value"] > 0 and summary["PI"]["value"] > 0
+    assert summary["CI"]["value"] != summary["PI"]["value"]   # gold and silver did not move alike
+    assert any("month-end benchmark prices" in note for note in out["notes"])

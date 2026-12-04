@@ -78,7 +78,7 @@ def test_client_proposal_download_uses_the_given_snapshot(live_server, monkeypat
         conn.close()
 
 
-def test_proposal_receipts_continue_with_each_proposals_own_costs(monkeypatch):
+def test_proposal_stays_at_five_pages_and_lists_every_other_proposals_cost(monkeypatch):
     from functools import partial
 
     from server import proposal_pdf
@@ -95,12 +95,24 @@ def test_proposal_receipts_continue_with_each_proposals_own_costs(monkeypatch):
         "comparison": {}, "historical": {},
     }
     pdf = proposal_pdf.build_proposal(payload)
-    assert pdf.count(b"/Type /Page\n") == 6
-    assert b"Day-one costs of the other proposals" in pdf
+    # the proposal the report covers has its own receipt; the other four share one box on the same Costs page
+    assert pdf.count(b"/Type /Page\n") == 5
+    assert b"(Other proposals)" in pdf and b"Day-one costs of the other proposals" not in pdf
+    assert b"($1,005)" in pdf   # the covered proposal's own cost line
+    text = pdf.replace(b") Tj (", b"")
     for i in range(1, 6):
         assert f"(Proposal number {i})".encode() in pdf
-        assert f"($1,00{i})".encode() in pdf
         assert f"($2,00{i})".encode() in pdf
+    for i in range(1, 5):
+        assert f"Tax $1,00{i}.".encode() in text
+
+    # two proposals keep a full receipt each; a long list says how many are left for the results page
+    two = proposal_pdf.build_proposal({**payload, "alternatives": alternatives[3:]})
+    assert two.count(b"/Type /Page\n") == 5 and b"(Other proposals)" not in two and b"($1,004)" in two
+    many = [{"name": f"Choice {i}", "selected": i == 1, "charges": {"exit_and_surrender": 10 * i, "total": 10 * i}}
+            for i in range(1, 12)]
+    long_list = proposal_pdf.build_proposal({**payload, "alternatives": many})
+    assert long_list.count(b"/Type /Page\n") == 5 and b"more proposals are on the results page." in long_list
 
 
 def test_proposal_charts_use_the_latest_informative_common_age():

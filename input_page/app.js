@@ -547,7 +547,13 @@ function proposalDocument(run, index) {
     ? comparison.options[ran.indexOf(item)] : undefined));
   const name = names[index];
   const other = names.find((optionName, position) => optionName && position !== index);
-  const series = (analysis.series || []).find(item => item.option_id === (option?.option_id || ''));
+  const found = (analysis.series || []).find(item => item.option_id === (option?.option_id || ''));
+  // a proposal the comparison refused (it breaks an account rule) has no after-tax figures: the report says so in one
+  // line where the figures would be, and gives the reason first under "Limits" on its last page
+  const refusedReason = option ? refusedNames[option.option_name || option.option_id] : undefined;
+  const refusedNote = refusedReason ? 'Not compared: ' + refusedReason : null;
+  const series = found && refusedNote
+    ? { ...found, unpriced_costs: { ...found.unpriced_costs, PI: [refusedNote, ...(found.unpriced_costs?.PI || [])] } } : found;
   // the switch replay also leaves out a refused proposal: find each option by the name both analyses give it
   const byName = wanted => (wanted ? (switchResult?.options || []).find(item => item.name === wanted) : undefined);
   const switchOption = byName(name) || (switchResult?.options?.length === payload.proposed_options.length
@@ -580,7 +586,8 @@ function proposalDocument(run, index) {
       };
     }),
     historical: {
-      series, notes: analysis.notes, issues: analysis.holdings,
+      series, notes: analysis.notes,
+      issues: refusedNote ? [{ message: refusedNote }, ...(analysis.holdings || [])] : analysis.holdings,
       error: series ? null : 'Common-window portfolio backtest unavailable.'
     },
     comparison: name ? {
@@ -596,7 +603,8 @@ function proposalDocument(run, index) {
       scenarios: Object.fromEntries(Object.entries(comparison.monte_carlo).map(([scenario, result]) =>
         [scenario, { draws: result.draws, settings: result.settings, current: result.CI.prob_money_lasts,
           ...comparison.verdicts[scenario][name] }]))
-    } : { error: comparison?.error || 'No after-tax proposal comparison was returned.' },
+    } : { error: refusedNote ? 'This proposal was not compared. The reason is under Limits on the last page.'
+      : comparison?.error || 'No after-tax proposal comparison was returned.' },
     switch_replay: {
       start: switchResult?.start, end: switchResult?.end, notes: switchResult?.notes,
       yearly: switchOption?.yearly, later_switch: switchOption?.later_switch,
@@ -2445,8 +2453,6 @@ async function runAnalysis() {
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   const compare = compareSettings();
-  const holdsCommodity = payload.current_holdings.some(h => h.asset_class === 'COMMODITY' && h.current_market_value > 0)
-    || payload.proposed_options.some(option => option.holdings.some(h => h.asset_class === 'COMMODITY' && h.proposed_value > 0));
   // a commodity row with a precious-metal product and its tax terms is modelled after tax like any holding; one
   // without them keeps the after-tax cards from running, and the note says which row needs what
   const gaps = commodityGaps(payload);
@@ -2483,7 +2489,9 @@ async function runAnalysis() {
     ? postJson('/api/roth_intake', { ...payload, roth: { n_draws: compare.n_draws, seed: compare.seed } }).catch(error => ({ error: error.message }))
     : { status: 'none' };
   const switchRun = payload.proposed_options.length
-    ? (holdsCommodity ? { error: 'The after-tax switch replay has no price history for commodity products yet. See the commodity benchmark backtest above.' }
+    // a gold, silver or platinum product replays its metal's benchmark prices (backtest/switch.py MetalRates); a
+    // commodity row the after-tax model cannot take has no replay, and the note says which row needs what
+    ? (hasCommodity ? { error: 'The after-tax switch replay needs every commodity row to be a gold, silver or platinum product with its tax terms. ' + gaps.join('. ') + '.' }
       : postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message })))
     : { options: [] };
   try {
@@ -2508,6 +2516,16 @@ async function runAnalysis() {
       run.switchResult = result;
       run.comparison = comparison;
       run.ready = true;
+      // a proposal the comparison refused has no figures to report: the list says so, and the report starts on the
+      // first proposal that was compared (the advisor can still pick a refused one; its report gives the reason)
+      const refused = comparison?.refused || {};
+      const wasRefused = option => !!option && (option.option_name || option.option_id) in refused;
+      [...proposalOption.options].forEach((item, index) => {
+        const option = payload.proposed_options[index];
+        if (wasRefused(option)) item.textContent = option.option_name + ' (not compared)';
+      });
+      const compared = payload.proposed_options.findIndex(option => !wasRefused(option));
+      if (compared >= 0 && wasRefused(payload.proposed_options[Number(proposalOption.value)])) proposalOption.value = String(compared);
       updateProposalDownload();
       setText('status', done);
     });

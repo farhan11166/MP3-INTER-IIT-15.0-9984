@@ -150,9 +150,7 @@ class Proposal:
             self.alternatives = [{"name": self.option.get("option_name"), "selected": True,
                                   "charges": self.charges, "checkpoints": self.base.get("comparison"),
                                   "verdict": self.verdict}]
-        self.receipt_count = 2
-        remaining = max(0, len(self.alternatives) - self.receipt_count)
-        self.page_count = 5 + (remaining + 5) // 6
+        self.page_count = 5   # always five pages: extra proposals share one box on the Costs page (other_costs)
         self.page_number = 0
         self.c = Canvas(output, pagesize=letter, invariant=True)
         self.c.setTitle("Client investment transition proposal")
@@ -211,11 +209,11 @@ class Proposal:
         intro = f'<font name="{ITALIC}" color="{accent.hexval().replace("0x", "#")}">{label}</font>'
         self.paragraph(intro + " " + content, M, top + 6, BODY, 12, SERIF, leading=15.75)
 
-    def page(self, section, title=None, *, continuation=False):
+    def page(self, section, title=None):
         self.page_number += 1
         self.rect(0, 0, W, H, PAPER)
         self.text("Transition review", M, 29.25, 10.5, ITALIC)
-        self.text(SECTIONS[section - 1] + (" · continued" if continuation else ""), W / 2, 29.25, 6.7, BOLD, align="center")
+        self.text(SECTIONS[section - 1], W / 2, 29.25, 6.7, BOLD, align="center")
         suffix = f" of {self.page_count}"
         self.text(suffix, 576, 774.75, 6.4, color=MUTED, align="right")
         self.text(str(self.page_number), 576 - pdfmetrics.stringWidth(suffix, BODY_FONT, 6.4), 774.75, 12, ITALIC, align="right")
@@ -756,17 +754,7 @@ class Proposal:
         self.text(f"last to age {self.horizon}" if number(rate) else "Result unavailable",
                   x + pdfmetrics.stringWidth(shown, SERIF, 12) + 2, top + 109.75, 7, color=MUTED)
 
-    def receipt(self, item, index, x, top, width):
-        charges = item.get("charges") or {}
-        costly = any(number(charges.get(key)) and charges[key] for _, key in COSTS)
-        # list only the lines that cost something; a free switch still shows its zero lines
-        listed = lambda key: number(charges.get(key)) and (bool(charges[key]) or not costly)
-        present = [(label, charges[key]) for label, key in COSTS if listed(key)]
-        row_heights = {"tax_capital_gains_tax": 21.5, "tax_roth_conversion_tax": 21.5,
-                       "tax_distribution_tax": 21.5, "tax_early_withdrawal_penalty": 13.5,
-                       "exit_and_surrender": 13.5, "purchase_fees": 13.5}
-        body = max(30, sum(row_heights[key] for _, key in COSTS if listed(key)))
-        height = 92 + body
+    def receipt_paper(self, x, top, width, height):
         c = self.c
         path = c.beginPath()
         path.moveTo(x, H - top)
@@ -779,6 +767,73 @@ class Proposal:
         path.close()
         c.setFillColor(RECEIPT)
         c.drawPath(path, fill=1, stroke=0)
+
+    def other_costs(self, items, x, top, width):
+        """One receipt for every proposal this report does not cover: its day-one total and what that is made of.
+        It takes the second receipt's place when more than two proposals were compared, so the report stays at five
+        pages; the results page has each proposal's full breakdown."""
+        inner, room = width - 19, 125   # as tall as the tallest single receipt beside it, and no taller
+        style = ParagraphStyle("other-cost", fontName=BODY_FONT, fontSize=6.2, leading=7.4, textColor=MUTED)
+        rows, used = [], 0
+        for index, item in items:
+            charges = item.get("charges") or {}
+            tax = sum(charges[key] for _, key in COSTS[:4] if number(charges.get(key)))
+            parts = [f"{label} {money(value)}" for label, value in (
+                ("tax", tax), ("exit charges", charges.get("exit_and_surrender")),
+                ("purchase fees", charges.get("purchase_fees"))) if number(value) and value]
+            if not number(charges.get("total")):
+                detail = "The cost breakdown was not available."
+            else:
+                detail = " · ".join(parts) + "." if parts else "Nothing is paid on day one."
+                detail = detail[:1].upper() + detail[1:]
+            if item.get("unpriced_costs"):
+                detail += " Some costs still need review."
+            note = Paragraph(escape(detail), style)
+            row = 9 + note.wrap(inner - 13.5, H)[1] + 6
+            more = len(items) - len(rows) - 1   # proposals still to list after this one
+            if used + row + (10 if more else 0) > room and rows:
+                break
+            rows.append((index, item, note, row))
+            used += row
+        left = len(items) - len(rows)
+        body = max(30, used + (10 if left else 0))
+        height = 80 + body
+        self.receipt_paper(x, top, width, height)
+        self.title("Other proposals", x + 9.5, top + 20, inner, 15.75)
+        self.paragraph("Day-one cost of each, on its own", x + 9.5, top + 24, inner, 6.3, color=MUTED, leading=7.3)
+        y = top + 47
+        for index, item, note, row in rows:
+            total = money((item.get("charges") or {}).get("total"))
+            total_width = pdfmetrics.stringWidth(total, BOLD, 6.9)
+            name, name_width = clipped(item.get("name"), 66), inner - 13.5 - total_width - 6
+            while len(name) > 1 and pdfmetrics.stringWidth(name, BOLD, 6.9) > name_width:
+                name = name[:-2].rstrip() + "…"
+            self.ordinal(index, x + 9.5, y, 10.5, MUTED)
+            self.text(name, x + 23, y, 6.9, BOLD)
+            self.text(total, x + width - 9.5, y, 6.9, BOLD, align="right")
+            note.drawOn(self.c, x + 23, H - (y + 3) - note.height)
+            y += row
+        if left:
+            self.text(f"{left} more {'proposal is' if left == 1 else 'proposals are'} on the results page.",
+                      x + 9.5, y, 6.2, color=MUTED)
+        y = top + 43 + body
+        self.rule(x + 10, y, x + width - 10, color=INK, dash=(2, 1.5))
+        self.paragraph("Each is taken out of the portfolio on the day of that switch. The results page has every "
+                       "proposal's full breakdown.", x + 9.5, y + 6, inner, 6.4, color=MUTED, leading=8.35)
+        return height
+
+    def receipt(self, item, index, x, top, width):
+        charges = item.get("charges") or {}
+        costly = any(number(charges.get(key)) and charges[key] for _, key in COSTS)
+        # list only the lines that cost something; a free switch still shows its zero lines
+        listed = lambda key: number(charges.get(key)) and (bool(charges[key]) or not costly)
+        present = [(label, charges[key]) for label, key in COSTS if listed(key)]
+        row_heights = {"tax_capital_gains_tax": 21.5, "tax_roth_conversion_tax": 21.5,
+                       "tax_distribution_tax": 21.5, "tax_early_withdrawal_penalty": 13.5,
+                       "exit_and_surrender": 13.5, "purchase_fees": 13.5}
+        body = max(30, sum(row_heights[key] for _, key in COSTS if listed(key)))
+        height = 92 + body
+        self.receipt_paper(x, top, width, height)
         self.title("As proposed" if item.get("selected") else f"Proposal {index}", x + 9.5, top + 20, width - 19, 15.75)
         self.paragraph(safe(item.get("name"), 66), x + 9.5, top + 24, width - 19, 6.3, color=MUTED, leading=7.3)
         if not present:
@@ -808,24 +863,18 @@ class Proposal:
         self.page(3, "What the switch costs, and how both did in the past")
         receipts = list(enumerate(self.alternatives, 1))
         ordered = sorted(receipts, key=lambda pair: not pair[1].get("selected"))
-        for i, (index, item) in enumerate(ordered[:self.receipt_count]):
+        # the proposal this report covers has its own receipt; one other proposal has a second receipt beside it, and
+        # two or more share one box there, so the report is five pages however many proposals were compared
+        for i, (index, item) in enumerate(ordered[:2 if len(ordered) <= 2 else 1]):
             self.receipt(item, index, M + i * 162, 89, 150)
+        if len(ordered) > 2:
+            self.other_costs(ordered[1:], M + 162, 89, 150)
         if not receipts:
             self.paragraph("There is no proposed transaction in this analysis.", M, 115, 298)
         self.cost_notes(M + 324, 97.5, 216)
-        if len(ordered) > self.receipt_count:
-            self.text("The other proposals’ costs are on the next page.", M + 324, 280, 6.6, color=MUTED)
         self.gross_net()
         self.history_summary()
         self.finish()
-        remaining = ordered[self.receipt_count:]
-        for start in range(0, len(remaining), 6):
-            self.page(3, "Day-one costs of the other proposals", continuation=True)
-            self.paragraph("Each box is the day-one cost of choosing that proposal on its own.", M, 88, BODY, 8.4)
-            width = (BODY - 24) / 3
-            for i, (index, item) in enumerate(remaining[start:start + 6]):
-                self.receipt(item, index, M + i % 3 * (width + 12), 128 + i // 3 * 239, width)
-            self.finish()
 
     def cost_notes(self, x, top, width):
         self.heading("Cost of not switching", x, top)

@@ -58,6 +58,8 @@ INDEX_NAMES = {"SP500": "S&P 500 price index", "DJIA": "Dow Jones price index", 
                "RUSSELL2000": "Russell 2000 price index", "NAREIT": "FTSE Nareit REIT total return index"}
 CRYPTO = "CRYPTO"  # the projection type of a crypto holding; its ticker is the coin symbol (BTC, ETH, ...)
 REIT = "REAL_ESTATE"  # the projection type of a REIT holding (server/compare_intake.ASSET_MAP)
+METAL = "GOLD"  # the projection type of every precious-metal product row (server/compare_intake._type)
+METALS = ("GOLD", "SILVER", "PLATINUM")  # the metals with a benchmark price history (backtest/providers/commodities)
 DEFAULT_START, DEFAULT_END = date(2015, 12, 31), date(2025, 12, 31)
 MONTHLY_FROM = date(2019, 12, 31)  # N-PORT monthly returns start in late 2019
 
@@ -98,6 +100,8 @@ def load(data: dict, overrides: dict | None = None, defaults: dict | None = None
     tickers = dict(defaults or {})
 
     def ticker(row):
+        if row.get("asset_class") == "COMMODITY":  # a metal product follows its metal's benchmark price
+            return str(row.get("commodity") or "").strip().upper() or None
         return str(row.get("ticker") or "").strip() or (INDEX_IDENTIFIERS.get(row.get("asset_class")) if indexes else None)
 
     if "current_holdings" in data:  # intake form -> projection input, exactly as /api/compare_intake does
@@ -292,6 +296,27 @@ class CryptoRates(Rates):
         return latest, which
 
 
+class MetalRates(Rates):
+    """A gold, silver or platinum product grows with its metal's month-end benchmark prices (World Bank Pink Sheet,
+    read through backtest/providers/commodities: the history the commodity backtest uses), less the product's own
+    expense ratio and advisory fee. A metal pays no income, so the price change is its whole return."""
+
+    def metal(self, p):
+        code = (self.tickers.get(p.spec["id"]) or "").strip().upper() if p.kind == METAL else ""
+        return code if code in METALS else ""
+
+    def source(self, p):
+        metal = self.metal(p)
+        return f"{metal.title()} benchmark month-end prices" if metal else super().source(p)
+
+    def factors(self, p, start, end, frequency):
+        metal = self.metal(p)
+        if not metal:
+            return super().factors(p, start, end, frequency)
+        series = _registry().history(AssetRequest("COMMODITY", metal), start, end, "monthly")
+        return _level_factors(dict(series.points), p, frequency)
+
+
 class StockRates(Rates):
     """An individual stock with a ticker grows with its own month-end closes (data/stocks/<TICKER>.csv, price only:
     dividends are not included) when they cover the replay; otherwise at the scenario rate, as before."""
@@ -320,8 +345,8 @@ class StockRates(Rates):
         return _level_factors({d: v for d, v in levels.items() if month_end(start) <= d <= end}, p, frequency)
 
 
-class AllRates(StockRates, CryptoRates, IndexRates, TBillRates):
-    """Stocks and coins on their own prices, then indexes, then T-bills, then mutual funds and ETFs, then the
+class AllRates(StockRates, MetalRates, CryptoRates, IndexRates, TBillRates):
+    """Stocks, metals and coins on their own prices, then indexes, then T-bills, then mutual funds and ETFs, then the
     scenario rate."""
 
 

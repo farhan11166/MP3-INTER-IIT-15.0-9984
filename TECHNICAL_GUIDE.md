@@ -469,7 +469,7 @@ so the PDF always matches the page it came from.
 | 4 | Outlook | Bear, Base and Bull value-by-age charts with after-tax wealth at each age; how often the money lasts in 100 simulated markets; from what age the proposal is ahead |
 | 5 | Decision | The recommendation with its reasons; next steps; how the result changes with market growth; method, sources and limits; signature lines |
 
-Extra cost pages are added when more than two proposals were compared.
+The PDF is always five pages: when more than two proposals were compared, the Costs page lists the other proposals' day-one costs in one box.
 
 An example made from a real run is `data/sample_inputs/verify/v407_example_proposal.pdf`.
 

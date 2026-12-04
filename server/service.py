@@ -859,6 +859,8 @@ def switch_backtest(payload: dict, assets: str = "all") -> dict:
                     "T-bill holdings grow with the 1-year Treasury yield (FRED DGS1); their interest is taxed as "
                     "ordinary income.",
                     "Crypto holdings grow with their coin's month-end closes (data/crypto); a coin pays no income.",
+                    "Gold, silver and platinum products grow with their metal's month-end benchmark prices (World "
+                    "Bank Pink Sheet), less the product's own fees; a metal pays no income.",
                     "Holdings without a history source grow at the projection's scenario rate."]
     if out.get("start_note"):
         out["notes"].insert(0, out["start_note"])

@@ -6,7 +6,7 @@ const root = process.argv[2];
 const html = fs.readFileSync(root + '/input_page/index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
 const w = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true }).window;
 w.eval("window.Charts = new Proxy({}, { get: (_, k) => k === 'redrawAll' ? () => {} : () => document.createElement('div') });");
-w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson, trimEvalAges, applyAgeRules, portfolioRequest, breakEvenText, assetName, money, signedMoney, plainDayOneNote };');
+w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson, trimEvalAges, applyAgeRules, portfolioRequest, breakEvenText, assetName, money, signedMoney, plainDayOneNote, proposalDocument };');
 const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); const doc = w.document;
 const ok = []; const check = (n, c) => { ok.push(c); console.log((c ? 'PASS ' : 'FAIL ') + n); };
 const later = (v, ms) => new Promise(r => setTimeout(() => r(v), ms));
@@ -136,6 +136,21 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   set(faRow, 'annuity_wrapper', 'qualified');
   check('a listed REIT need not give an expense ratio; an annuity inside a traditional IRA is not asked its cost basis',
     !reitRow.querySelector('[name=expense_ratio]').required && nonQualified && fa('cost_basis').closest('label').hidden);
+  // the proposal PDF of a proposal the comparison refused: one line where the figures would be, the reason first in the notes
+  const twoOptions = [{ option_id: 'a', option_name: 'Breaks a rule', holdings: [] }, { option_id: 'b', option_name: 'Compared', holdings: [] }];
+  const block = { name: 'Base', comparison: { 90: { difference_after_tax: 5 } }, strategies: { PI: {} } };
+  const refusedRun = { payload: { ...fx.payload, proposed_options: twoOptions },
+    analysis: { series: [{ option_id: 'a', unpriced_costs: { PI: ['an unpriced cost'] } }, { option_id: 'b' }], holdings: [{ message: 'a holding note' }] },
+    comparison: { options: ['Compared'], refused: { 'Breaks a rule': 'Row 2: over the contribution limit' },
+      plain: { Compared: { scenarios: [block] } }, overall: { Compared: { verdict: 'Keep' } },
+      verdicts: { Base: { Compared: { prob_lasts: 0.9 } } }, monte_carlo: { Base: { draws: 100, CI: { prob_money_lasts: 0.9 } } } },
+    switchResult: { options: [{ name: 'Compared', yearly: { summary: { periods: 10 } } }] } };
+  const refusedDoc = w.__t.proposalDocument(refusedRun, 0), comparedDoc = w.__t.proposalDocument(refusedRun, 1);
+  check('a refused proposal\'s report says it was not compared and gives the reason first in its notes; the compared one is untouched',
+    /was not compared/.test(refusedDoc.comparison.error) && refusedDoc.historical.series.unpriced_costs.PI[0] === 'Not compared: Row 2: over the contribution limit'
+    && refusedDoc.historical.issues[0].message === 'Not compared: Row 2: over the contribution limit' && refusedDoc.historical.issues.length === 2
+    && !comparedDoc.comparison.error && comparedDoc.switch_replay.yearly.summary.periods === 10 && comparedDoc.historical.issues.length === 1
+    && !comparedDoc.historical.series.unpriced_costs && comparedDoc.alternatives[0].verdict === undefined && comparedDoc.alternatives[1].verdict === 'Keep');
   console.log((ok.filter(Boolean).length) + ' of ' + ok.length + ' checks passed');
   process.exit(ok.every(Boolean) ? 0 : 1);
 })().catch(e => { console.log('ERROR', e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); });
