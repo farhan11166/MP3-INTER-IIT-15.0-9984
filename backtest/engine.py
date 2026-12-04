@@ -621,11 +621,14 @@ def backtest_holding(holding: Holding, market: Registry, start: date, end: date)
     levels = {holding.asset: dict(series.points)}
     values = [holding.value * growth for growth in _net_growth(holding, levels, dates)]
     performance = window_performance(dates, values, series.periods_per_year)
+    chart = [(day, round(values[i], 2)) for i, day in enumerate(dates)
+             if i in (0, len(dates) - 1) or dates[i + 1].month != day.month]
     real = real_backtest(dates, {"holding": values}, load_monthly_cpi(market.data_dir / CPI_FILE),
                          periods_per_year=series.periods_per_year)
     result = {
         "start": dates[0], "end": dates[-1], "frequency": series.frequency,
         "source": series.source, "return_basis": series.return_basis,
+        "chart": chart,
         "starting_value": holding.value, "ending_value": performance["ending_value"],
         "total_return": performance["total_return"], "annualized_return": performance["cagr"],
         "volatility": performance["volatility"], "max_drawdown": performance["max_drawdown"],
