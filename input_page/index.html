@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light only">
 <meta name="theme-color" content="#FFFFFF">
 <title>LPL · Client intake</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2315171B'/%3E%3Cpath d='M8 11h16M8 16h11' stroke='%23F3F0E8' stroke-width='2.4' stroke-linecap='square'/%3E%3Cpath d='M8 21.5h16' stroke='%23FFE14D' stroke-width='4.2'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2315171B'/%3E%3Cpath d='M8 11h16M8 16h11' stroke='%23F3F0E8' stroke-width='2.4' stroke-linecap='square'/%3E%3Cpath d='M8 21.5h16' stroke='%23B9C9F5' stroke-width='4.2'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/InstrumentSans-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/SchibstedGrotesk-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
@@ -19,7 +19,7 @@
       <span class="brand-word">LPL</span>
     </a>
 
-    <div class="who" title="Client"><span class="who-text"><span id="summaryName">Client not entered</span><span id="summaryId">Add a client reference</span></span></div>
+    <div class="who" title="Client" hidden><span class="who-text"><span id="summaryName">Client not entered</span><span id="summaryId">Add a client reference</span></span></div>
 
     <div class="figures">
       <div class="fig"><span class="fig-k"><i class="sw ci" aria-hidden="true"></i>Current</span><strong id="total">—</strong><span class="fig-n" id="count">0 holdings entered</span></div>
@@ -28,11 +28,11 @@
     </div>
 
     <div class="bar-actions">
-      <button id="import" type="button" class="btn ghost"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Import</span></button>
+      <button id="import" type="button" class="btn ghost" aria-label="Import" title="Import a client file"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Import</span></button>
       <input id="importFile" type="file" accept=".json,.csv,application/json,text/csv" hidden>
-      <button id="export" type="button" class="btn ghost"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Export inputs</span></button>
+      <button id="export" type="button" class="btn ghost" aria-label="Export inputs" title="Export the inputs as a file"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Export inputs</span></button>
       <button id="barRun" type="button" class="btn ink" hidden aria-label="Run analysis"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z"/></svg><span class="btn-t">Run analysis</span></button>
-      <button id="barProposal" type="button" class="btn line" hidden disabled aria-label="Generate proposal"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg><span class="btn-t">Generate proposal</span></button>
+      <button id="barProposal" type="button" class="btn line" hidden disabled aria-label="Generate proposal"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6.5 8h3.5M6.5 10.5h3.5"/></svg><span class="btn-t">Generate proposal</span></button>
     </div>
   </div>
   <div class="bar-progress" aria-hidden="true"><i></i></div>
@@ -42,6 +42,7 @@
   <section class="hero">
     <div class="hero-copy">
       <h1>Current vs. proposed, <em>after every cost.</em></h1>
+      <p class="hero-lede">See what a client keeps if they switch: after fund costs, advisory fees, the tax on what is sold and any surrender charge, tested on real market history.</p>
       <div class="hero-actions">
         <button type="button" class="btn ink big" id="heroStart">Start with client details <span aria-hidden="true">→</span></button>
         <button type="button" class="btn line big" id="heroImport"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10"/></svg>Import a client file</button>
@@ -49,15 +50,17 @@
     </div>
 
     <div class="pv-wrap">
-      <aside class="preview pv-empty pv-nopro" id="preview" aria-label="Transition preview">
-        <div class="pv-head"><span class="pv-title">Transition preview</span><span class="pv-name" id="pvName">Waiting for holdings</span></div>
-        <div class="pv-row"><span class="pv-k"><i class="sw ci" aria-hidden="true"></i>Current</span><strong class="pv-v" id="pvCurV">—</strong><div class="pv-bar" id="pvCur"></div></div>
-        <div class="pv-row pro"><span class="pv-k"><i class="sw pi" aria-hidden="true"></i>Proposed</span><strong class="pv-v" id="pvProV">—</strong><div class="pv-bar" id="pvPro"></div></div>
-        <div class="pv-ghost" aria-hidden="true">
-          <svg viewBox="0 0 240 92"><path class="g-base" d="M8 84h224"/><path class="g-cur" d="M8 70C60 66 98 60 130 52s70-18 102-22"/><path class="g-pro" d="M8 70C58 62 92 46 128 36s72-22 104-30"/><circle class="g-dot" cx="232" cy="6" r="5"/></svg>
+      <aside class="preview pv-empty pv-nopro" id="preview" aria-label="Transition preview" data-ux>
+        <p class="pv-eyebrow"><span>Transition preview</span><span class="pv-count" id="pvCount"></span></p>
+        <p class="pv-title" id="pvName">Waiting for holdings</p>
+        <div class="pv-flow">
+          <div class="pv-tot cur"><span class="pv-k">Current</span><strong class="pv-v" id="pvCurV">—</strong></div>
+          <div class="pv-art" id="pvArt"><div class="pv-tip" id="pvTip" hidden></div></div>
+          <div class="pv-tot pro"><span class="pv-k" id="pvProK">Proposed</span><strong class="pv-v" id="pvProV">—</strong></div>
         </div>
-        <ul class="pv-legend" id="pvLegend"></ul>
-        <p class="pv-foot" id="pvFoot">Import a client or add holdings to see the allocation.</p>
+        <ul class="pv-legend" id="pvLegend" aria-label="Allocation by asset family"></ul>
+        <div class="pv-stats" id="pvStats" hidden></div>
+        <p class="pv-foot" id="pvFoot">Import a client file or add holdings in step 03. This card then shows how the money moves from today’s mix to the proposal.</p>
       </aside>
     </div>
   </section>
@@ -97,7 +100,7 @@
       <div class="side"><b class="n">03</b><h2>Current investments</h2><p>Choose the type of each existing holding from the list, then enter its current amount.</p><div id="addSlot" class="add-slot"></div></div>
       <div class="main">
         <div class="ledger card flush">
-          <div class="ledger-head cur" aria-hidden="true"><span>#</span><span>Investment type</span><span>Ticker</span><span class="r">Amount ($)</span><span>Weight</span><span>ID</span><span></span></div>
+          <div class="ledger-head cur" aria-hidden="true"><span>#</span><span>Investment type</span><span>Ticker</span><span>Account</span><span class="r">Amount ($)</span><span>Weight</span><span>ID</span><span></span></div>
           <div id="holdings"></div>
           <div id="empty">
             <svg class="empty-art" viewBox="0 0 220 120" aria-hidden="true">
@@ -147,15 +150,14 @@
     <section class="block wide" id="resultsSection" hidden>
       <div class="verdict">
         <div class="verdict-top">
-          <div><b class="n">05 · Results</b><p id="resultsHeadline"></p></div>
+          <div><div class="res-title"><b class="n" aria-hidden="true">05</b><h2>Results</h2></div><p class="res-sub">Each proposal against the current portfolio after fees, taxes and switching costs, on real market history and simulated futures.</p><p id="resultsHeadline"></p></div>
           <div class="proposal-download">
             <label id="proposalPicker" hidden>Proposal to include <select id="proposalOption"></select></label>
-            <button type="button" id="generateProposal" class="btn line" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg>Generate proposal</button>
+            <button type="button" id="generateProposal" class="btn line" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 10v3.5h11V10"/></svg>Generate client PDF</button>
             <p id="proposalStatus" class="hint" role="status"></p>
           </div>
         </div>
         <p class="stale" id="resultsStale" hidden>Inputs changed since this analysis. Run it again to refresh.</p>
-        <div class="scorecard" id="scorecard" hidden></div>
       </div>
       <div id="resultsBody"></div>
     </section>
