@@ -6,6 +6,8 @@ replays them on real market history, projects them forward to age 90, and produc
 
 Everything runs locally: a small Python web server and a browser page. No accounts or API keys are needed.
 
+**AI Usage:** Claude Opus 5.5, for code, tests, pdf, research etc.
+
 **Contents**
 
 1. [Quick start](#1-quick-start)
