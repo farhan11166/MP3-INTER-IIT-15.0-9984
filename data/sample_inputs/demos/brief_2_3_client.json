@@ -1,0 +1,268 @@
+{
+  "schema_version": 3,
+  "currency": "USD",
+  "client": {
+    "persona_id": "BRIEF-2.3",
+    "persona_name": "Brief section 2.3 client (fictional)",
+    "current_age": 50,
+    "retirement_age": 60,
+    "eval_ages": [
+      60,
+      70,
+      80,
+      90
+    ],
+    "risk_tolerance": 5,
+    "state_code": "IL",
+    "filing_status": "MFJ",
+    "current_earned_income": 150000,
+    "other_retire_income": 0,
+    "social_security_income": 30000,
+    "social_security_start_age": 67,
+    "annual_income_need": 60000,
+    "inflation_assumption": 0.03,
+    "withdrawal_strategy": "conventional",
+    "spending_rule": "fixed",
+    "cash_reserve": "spend_first",
+    "client_notes": "The brief's section 2.3 client. Age 50, retiring at 60, checked at 60/70/80/90; married filing jointly in Illinois; salary $150,000; needs $60,000 a year in retirement; Social Security $30,000 from 67; inflation 3%; risk tolerance 5 of 10. Assumptions where the brief is silent (Q&A 43-44): the annuity is non-qualified, still growing (not paying out yet), issued March 2019 (contract year 8, a 1.5% surrender charge) with a 10% free withdrawal and an $80,000 cost basis. The S&P 500 fund (0.75% fee, $10,000 cost basis, 1% exit charge) uses VFIAX's price history and the Nasdaq fund (1% fee) uses FNCMX's; the fees are the brief's. Real estate and alternatives ($350,000) are split into a REIT fund $250,000, Treasuries (SHY) $40,000, gold (GLD) $30,000 and bitcoin $30,000. Proposal 1 is the brief's PI (convert the whole IRA on day one); proposal 2 is the same but converts one 22% bracket a year."
+  },
+  "current_advisory": {
+    "fee_type": "none"
+  },
+  "current_holdings": [
+    {
+      "holding_id": "h1",
+      "asset_class": "MUTUAL_FUND",
+      "ticker": "VFIAX",
+      "current_market_value": 50000,
+      "account_tax_wrapper": "TAXABLE",
+      "expense_ratio": 0.0075,
+      "exit_surrender_pct": 0.01,
+      "cost_basis": 10000,
+      "purchase_date": "2014-05-01"
+    },
+    {
+      "holding_id": "h2",
+      "asset_class": "FIXED_ANNUITY",
+      "current_market_value": 100000,
+      "fixed_rate": 0.03,
+      "annuity_issue_date": "2019-03-01",
+      "annuity_wrapper": "non_qualified",
+      "contract_status": "accumulation",
+      "annuity_term_years": 20,
+      "surrender_schedule": "8, 7, 6, 5, 4, 3, 2, 1.5, 1",
+      "free_withdrawal_pct": 0.1,
+      "payout_rate": 0.05,
+      "payout_frequency": "annual",
+      "payout_start_date": "2039-03-01",
+      "cost_basis": 80000
+    },
+    {
+      "holding_id": "h3",
+      "asset_class": "ETF",
+      "ticker": "VTI",
+      "current_market_value": 200000,
+      "account_tax_wrapper": "TRAD_IRA",
+      "expense_ratio": 0.0003,
+      "exit_surrender_pct": 0,
+      "cost_basis": 0,
+      "purchase_date": "2012-09-10"
+    },
+    {
+      "holding_id": "h4",
+      "asset_class": "REIT",
+      "current_market_value": 250000,
+      "account_tax_wrapper": "TAXABLE",
+      "expense_ratio": 0.01,
+      "exit_surrender_pct": 0,
+      "cost_basis": 200000,
+      "purchase_date": "2016-06-15"
+    },
+    {
+      "holding_id": "h5",
+      "asset_class": "ETF",
+      "ticker": "SHY",
+      "current_market_value": 40000,
+      "account_tax_wrapper": "TAXABLE",
+      "expense_ratio": 0.0015,
+      "exit_surrender_pct": 0,
+      "cost_basis": 40000,
+      "purchase_date": "2021-03-01"
+    },
+    {
+      "holding_id": "h6",
+      "asset_class": "ETF",
+      "ticker": "GLD",
+      "current_market_value": 30000,
+      "account_tax_wrapper": "TAXABLE",
+      "expense_ratio": 0.004,
+      "exit_surrender_pct": 0,
+      "cost_basis": 20000,
+      "purchase_date": "2018-01-15"
+    },
+    {
+      "holding_id": "h7",
+      "asset_class": "CRYPTO",
+      "ticker": "BTC",
+      "current_market_value": 30000,
+      "account_tax_wrapper": "TAXABLE",
+      "cost_basis": 15000,
+      "purchase_date": "2020-05-01"
+    }
+  ],
+  "proposed_options": [
+    {
+      "option_id": "pi1",
+      "option_name": "Brief PI: Nasdaq fund, 1035 to a 3.25% annuity, convert the IRA now",
+      "advisory": {
+        "fee_type": "none"
+      },
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "MUTUAL_FUND",
+          "ticker": "FNCMX",
+          "proposed_value": 50000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.01,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "FIXED_ANNUITY",
+          "proposed_value": 100000,
+          "transition_action": "LIQUIDATE_AND_REBUY",
+          "fixed_rate": 0.0325,
+          "annuity_issue_date": "2026-12-04",
+          "annuity_wrapper": "non_qualified",
+          "contract_status": "accumulation",
+          "annuity_term_years": 20,
+          "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+          "free_withdrawal_pct": 0.1,
+          "payout_rate": 0.05,
+          "payout_frequency": "annual",
+          "payout_start_date": "2039-03-01"
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "ETF",
+          "ticker": "VTI",
+          "proposed_value": 200000,
+          "account_tax_wrapper": "ROTH_IRA",
+          "expense_ratio": 0.0003,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h4",
+          "asset_class": "REIT",
+          "proposed_value": 250000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.01,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h5",
+          "asset_class": "ETF",
+          "ticker": "SHY",
+          "proposed_value": 40000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.0015,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h6",
+          "asset_class": "ETF",
+          "ticker": "GLD",
+          "proposed_value": 30000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.004,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h7",
+          "asset_class": "CRYPTO",
+          "ticker": "BTC",
+          "proposed_value": 30000,
+          "account_tax_wrapper": "TAXABLE"
+        }
+      ]
+    },
+    {
+      "option_id": "pi2",
+      "option_name": "Same, but convert the IRA one 22% bracket a year",
+      "advisory": {
+        "fee_type": "none"
+      },
+      "holdings": [
+        {
+          "replaces": "h1",
+          "asset_class": "MUTUAL_FUND",
+          "ticker": "FNCMX",
+          "proposed_value": 50000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.01,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h2",
+          "asset_class": "FIXED_ANNUITY",
+          "proposed_value": 100000,
+          "transition_action": "LIQUIDATE_AND_REBUY",
+          "fixed_rate": 0.0325,
+          "annuity_issue_date": "2026-12-04",
+          "annuity_wrapper": "non_qualified",
+          "contract_status": "accumulation",
+          "annuity_term_years": 20,
+          "surrender_schedule": "7, 6, 5, 4, 3, 2, 1",
+          "free_withdrawal_pct": 0.1,
+          "payout_rate": 0.05,
+          "payout_frequency": "annual",
+          "payout_start_date": "2039-03-01"
+        },
+        {
+          "replaces": "h3",
+          "asset_class": "ETF",
+          "ticker": "VTI",
+          "proposed_value": 200000,
+          "account_tax_wrapper": "TRAD_IRA",
+          "roth_conversion_bracket": "0.22",
+          "expense_ratio": 0.0003,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h4",
+          "asset_class": "REIT",
+          "proposed_value": 250000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.01,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h5",
+          "asset_class": "ETF",
+          "ticker": "SHY",
+          "proposed_value": 40000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.0015,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h6",
+          "asset_class": "ETF",
+          "ticker": "GLD",
+          "proposed_value": 30000,
+          "account_tax_wrapper": "TAXABLE",
+          "expense_ratio": 0.004,
+          "exit_surrender_pct": 0
+        },
+        {
+          "replaces": "h7",
+          "asset_class": "CRYPTO",
+          "ticker": "BTC",
+          "proposed_value": 30000,
+          "account_tax_wrapper": "TAXABLE"
+        }
+      ]
+    }
+  ]
+}

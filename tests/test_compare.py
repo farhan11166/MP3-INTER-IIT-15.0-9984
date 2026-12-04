@@ -280,3 +280,27 @@ def test_a_refused_proposal_does_not_stop_the_others():
     with pytest.raises(ValueError, match="No proposal could be compared"):
         service.compare_intake({**_ira_case(options=[_into("Too much", "TRAD_IRA", 12000)]), "compare": {"n_draws": 8}})
 
+
+def test_an_annuity_with_new_contract_terms_is_an_exchange_not_the_same_contract_kept():
+    """The brief's 1035 swap entered on the page: the proposed annuity row has no ticker and no transition_action, only
+    new terms (3.25%, issued today, a new surrender schedule). It must be a new contract bought with the old one's
+    money (surrender charge, no tax), not the old contract kept with its old rate."""
+    from server.compare_intake import convert
+    data = json.loads((SAMPLES / "demos" / "brief_2_3_client.json").read_text())
+    for option in data["proposed_options"]:
+        for row in option["holdings"]:
+            row.pop("transition_action", None)       # the page's form does not carry it
+    _, _, options = convert(data)
+    plan = next(iter(options.values()))
+    assert not any(h.get("keep") == "h2" for h in plan)
+    assert any(h.get("asset_type") == "FIXED_ANNUITY" and h.get("expected_return") == 0.0325 for h in plan)
+    out = service.compare_intake({**data, "compare": {"n_draws": 8}})
+    base = next(b for b in out["plain"][out["options"][0]]["scenarios"] if b["name"] == "Base")
+    charges = base["strategies"]["PI"]["day1_charges"]
+    assert round(charges["exit_and_surrender"]) == 500 + 1350          # the fund's 1% CDSC + 1.5% x $100,000 x 0.9
+    assert round(charges["tax_capital_gains_tax"]) == 7880              # the worked example's figure
+    assert charges["tax_distribution_tax"] == 0                         # a 1035 exchange is not a taxable surrender
+    # an annuity row with the current contract's own terms is still that contract, kept
+    same = json.loads((SAMPLES / "demos" / "d302_retired_with_annuity.json").read_text())
+    assert any(h.get("keep") == "h2" for h in next(iter(convert(same)[2].values())))
+

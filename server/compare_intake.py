@@ -79,6 +79,26 @@ def _type(code: str, where: str) -> tuple[str, float]:
     return ASSET_MAP[code]
 
 
+# The terms that make an annuity a particular contract. A proposed annuity row that gives any of them differently from
+# the current contract it replaces is a new contract, not the same one kept (convert: an exchange).
+CONTRACT_TERMS = ("fixed_rate", "annuity_issue_date", "surrender_schedule", "annuity_term_years", "cap_rate", "floor_rate",
+                  "participation_rate", "annuity_index", "free_withdrawal_pct")
+
+
+def _new_contract(row: dict, current: dict) -> bool:
+    """True when `row` proposes a different annuity contract from `current` (both annuities, some term differs)."""
+    if row.get("asset_class") not in ("FIXED_ANNUITY", "INDEXED_ANNUITY"):
+        return False
+    def same(a, b):
+        if a in (None, "") or b in (None, ""):
+            return True   # a term the row leaves out is the current contract's
+        try:
+            return abs(float(a) - float(b)) < 1e-9
+        except (TypeError, ValueError):
+            return str(a).replace(" ", "").lower() == str(b).replace(" ", "").lower()
+    return any(not same(row.get(term), current.get(term)) for term in CONTRACT_TERMS)
+
+
 def _fees(row: dict) -> dict:
     out = {}
     for form, engine in (("expense_ratio", "expense_ratio"), ("advisory_fee", "advisory_fee")):
@@ -320,10 +340,13 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
                 # a row that names the holding it replaces and says nothing about the account stays in that account
                 # (otherwise an IRA holding would read as a sale into a taxable account: a full distribution)
                 row = {**row, "account_tax_wrapper": by_id[old]["account_tax_wrapper"]}
-            # the same holding only if the class AND the ticker match: AAPL -> NVDA is a sale and a purchase
+            # the same holding only if the class AND the ticker match: AAPL -> NVDA is a sale and a purchase. An
+            # annuity has no ticker, so one whose contract terms differ is a new contract: the old one is surrendered
+            # and the new one bought inside the contract account (a 1035 exchange: no tax, the surrender charge applies)
             same = (old in by_id and row.get("asset_class") == by_id[old].get("asset_class")
                     and _ticker(row) == _ticker(by_id[old])
-                    and str(row.get("transition_action") or "").upper() != "LIQUIDATE_AND_REBUY")
+                    and str(row.get("transition_action") or "").upper() != "LIQUIDATE_AND_REBUY"
+                    and not _new_contract(row, by_id[old]))
             if old in by_id:
                 listed.add(old)
             if same and value > 0:
