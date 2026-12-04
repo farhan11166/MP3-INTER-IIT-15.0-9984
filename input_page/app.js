@@ -107,6 +107,7 @@ const selectChoices = {
 // The payout rate is a separate thing: what the contract pays out per payout once it is annuitised.
 // Cost basis (and a stock's purchase date, for short or long term) price the tax on a sale. Current holdings only.
 const FUND_FIELDS = ['expense_ratio', 'exit_surrender_pct', 'cost_basis', 'purchase_date'];
+const ETF_FIELDS = ['expense_ratio', 'cost_basis', 'purchase_date'];   // an ETF is sold on the exchange: it has no CDSC
 const STOCK_FIELDS = ['cost_basis', 'purchase_date'];
 // the account type is the holding's own field (account_tax_wrapper, shown for every asset but annuities), so it is not a term here
 const COMMODITY_SALE_TERMS = ['commodity_tax_treatment', 'commodity_exit_fee'];
@@ -118,7 +119,7 @@ const FIA_FIELDS = ['annuity_index', 'cap_rate', 'floor_rate', 'participation_ra
 const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON, 'cost_basis'];
 // A REIT takes the fund terms: a REIT fund has an expense ratio and maybe a CDSC; for a listed REIT leave them blank.
 // A coin is taxed like a stock on a sale (short or long term), so it takes the stock's cost basis and purchase date.
-const CONTRACT_KINDS = { SP500_INDEX: ['cost_basis'], DJIA_INDEX: ['cost_basis'], NASDAQ_INDEX: ['cost_basis'], RUSSELL2000_INDEX: ['cost_basis'], MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS,
+const CONTRACT_KINDS = { SP500_INDEX: ['cost_basis'], DJIA_INDEX: ['cost_basis'], NASDAQ_INDEX: ['cost_basis'], RUSSELL2000_INDEX: ['cost_basis'], MUTUAL_FUND: FUND_FIELDS, ETF: ETF_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS,
   COMMODITY: [...STOCK_FIELDS, 'commodity_product', ...COMMODITY_SALE_TERMS] };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
 // Cost basis and purchase date are required wherever they are asked (current holdings only); the commodity sale terms stay optional.
@@ -2815,6 +2816,26 @@ postJson('/api/industries', {}).then(data => {
   });
 }).catch(() => { /* backend not running: the industry list stays empty until the page is reloaded */ });
 
+// The account a row's money sits in for tax: its own account type, or an annuity's wrapper. '' is taxable.
+function shelter(get) {
+  const kind = get('asset_class').value;
+  if (kind === 'FIXED_ANNUITY' || kind === 'INDEXED_ANNUITY') {
+    return { qualified: 'TRAD_IRA', qualified_roth: 'ROTH_IRA' }[get('annuity_wrapper').value] || '';
+  }
+  const account = get('account_tax_wrapper').value;
+  return account === 'TRAD_IRA' || account === 'ROTH_IRA' ? account : '';
+}
+
+// Terms that change nothing in that account, so they are not asked for there (projections/new/assets.py take()):
+// a sale inside an IRA or Roth is not taxed, so the purchase date (short or long term) and a commodity's tax
+// treatment never apply; a traditional IRA is taxed in full when the money leaves, so its cost basis is never read.
+// A Roth keeps the cost basis: money taken out before 59 1/2 is taxed on what is above it.
+function noEffect(name, account) {
+  if (!account) return false;
+  if (name === 'purchase_date' || name === 'commodity_tax_treatment') return true;
+  return name === 'cost_basis' && account === 'TRAD_IRA';
+}
+
 // The terms are required while the holding is kept or bought; a proposed row that sells it (amount 0) needs none.
 // The payout needs a rate or an amount, so each stops being required once the other is typed.
 function syncContractRequired(fields) {
@@ -2826,9 +2847,13 @@ function syncContractRequired(fields) {
   get('commodity').required = kind === 'COMMODITY' && kept;
   get('ticker').required = kind === 'CRYPTO' && kept;  // a coin is replayed and projected from its own prices
   const proposedRow = Boolean(amount);  // a proposed row hides the holding-only terms, so they cannot be required there
+  const account = shelter(get);
   CONTRACT_FIELDS.forEach(name => {
     get(name).required = shown.includes(name) && kept && !OPTIONAL_TERMS.has(name)
-      && !(proposedRow && HOLDING_ONLY_TERMS.has(name));
+      && !(proposedRow && HOLDING_ONLY_TERMS.has(name))
+      && !noEffect(name, account)
+      && !(name === 'cost_basis' && account === 'ROTH_IRA')    // only an early Roth withdrawal uses it: optional
+      && !(name === 'expense_ratio' && kind === 'REIT');       // a listed REIT has none; a REIT fund gives its own
   });
   if (shown.includes('payout_rate')) {
     const hasAmount = get('payout_amount').value.trim() !== '';
@@ -2859,9 +2884,11 @@ function syncTicker(fields) {
     box('roth_conversion_bracket').hidden = hidePlan;
     if (hidePlan) get('roth_conversion_bracket').value = '';
   }
+  const account = shelter(get);
   CONTRACT_FIELDS.forEach(name => {
-    box(name).hidden = !annuity.includes(name) || (proposedRow && HOLDING_ONLY_TERMS.has(name));
-    if (!annuity.includes(name)) get(name).value = '';
+    const unused = !annuity.includes(name) || noEffect(name, account);
+    box(name).hidden = unused || (proposedRow && HOLDING_ONLY_TERMS.has(name));
+    if (unused) get(name).value = '';
   });
   syncContractRequired(fields);
   // industry and company size depend on what the ticker lookup says
@@ -2992,6 +3019,7 @@ function wireTicker(fields) {
   const amount = fields.querySelector('[name="proposed_value"]');
   if (amount) amount.addEventListener('input', () => syncContractRequired(fields));
   fields.querySelector('[name="payout_amount"]').addEventListener('input', () => syncContractRequired(fields));
+  fields.querySelector('[name="annuity_wrapper"]').addEventListener('change', () => syncTicker(fields));
   fields.querySelector('[name="asset_class"]').addEventListener('change', () => syncTicker(fields));
   fields.querySelector('[name="ticker"]').addEventListener('change', () => { syncTicker(fields); changed(); });
   fields.querySelector('[name="industry"]').addEventListener('change', () => syncTicker(fields));

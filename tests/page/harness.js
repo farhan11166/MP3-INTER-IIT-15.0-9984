@@ -120,6 +120,22 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   check('no cost to earn back is said in words, not as 0.0 yrs', w.__t.breakEvenText(0, 0) === 'Not needed (no cost)' && w.__t.breakEvenText(500, 0) === '0.0 yrs' && w.__t.breakEvenText(500, 99) === 'Not within horizon');
   check('asset codes and a few cents below zero are not shown raw', w.__t.assetName('SP500_INDEX') === 'S&P 500 index' && w.__t.money(-0.2) === '$0' && w.__t.signedMoney(-0.2) === '$0' && w.__t.signedMoney(12) === '+$12');
   check('day-one notes are in plain words', /from the annuity is not reinvested/.test(w.__t.plainDayOneNote('$191,000 of CONTRACT money is not allocated by the PI and is held as cash')) && /nothing sold there pays for it/.test(w.__t.plainDayOneNote('TAXABLE: sale proceeds after costs cover 0.0% of the proposed purchases; each purchase is scaled down')));
+  // boxes that change nothing in an account are not asked for there
+  w.__t.addHolding('ETF');
+  const basisRow = [...doc.querySelectorAll('#holdings .holding')].pop(), fld = n => basisRow.querySelector('[name=' + n + ']');
+  const state = n => (fld(n).closest('label').hidden ? 'hidden' : fld(n).required ? 'required' : 'optional');
+  const taxable = [state('cost_basis'), state('purchase_date'), state('exit_surrender_pct')].join();
+  set(basisRow, 'account_tax_wrapper', 'TRAD_IRA'); const ira = [state('cost_basis'), state('purchase_date')].join();
+  set(basisRow, 'account_tax_wrapper', 'ROTH_IRA'); const rothState = [state('cost_basis'), state('purchase_date')].join();
+  set(basisRow, 'account_tax_wrapper', 'TAXABLE');
+  check('taxable ETF needs cost basis and purchase date and has no CDSC box; a traditional IRA asks neither; a Roth keeps an optional cost basis',
+    taxable === 'required,required,hidden' && ira === 'hidden,hidden' && rothState === 'optional,hidden' && state('cost_basis') === 'required');
+  w.__t.addHolding('REIT'); const reitRow = [...doc.querySelectorAll('#holdings .holding')].pop();
+  w.__t.addHolding('FIXED_ANNUITY'); const faRow = [...doc.querySelectorAll('#holdings .holding')].pop(), fa = n => faRow.querySelector('[name=' + n + ']');
+  const nonQualified = !fa('cost_basis').closest('label').hidden && fa('cost_basis').required;
+  set(faRow, 'annuity_wrapper', 'qualified');
+  check('a listed REIT need not give an expense ratio; an annuity inside a traditional IRA is not asked its cost basis',
+    !reitRow.querySelector('[name=expense_ratio]').required && nonQualified && fa('cost_basis').closest('label').hidden);
   console.log((ok.filter(Boolean).length) + ' of ' + ok.length + ' checks passed');
   process.exit(ok.every(Boolean) ? 0 : 1);
 })().catch(e => { console.log('ERROR', e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); });

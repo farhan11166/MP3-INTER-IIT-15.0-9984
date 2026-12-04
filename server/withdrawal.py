@@ -70,11 +70,12 @@ class _Search:
         cl, proposal = self._sides(cl, name, self.options)
         return _engine().run_strategy(cl, self.current, proposal, scenario)
 
-    def paid(self, cl: dict, scenario: dict, name: str, scale: float = 1.0) -> dict:
-        """Whether one plan's spending was paid in one scenario, with every dollar amount scaled by `scale`."""
+    def paid(self, cl: dict, scenario: dict, name: str, scale: float = 1.0, age_only: bool = False) -> dict:
+        """Whether one plan's spending was paid in one scenario, with every dollar amount scaled by `scale`.
+        age_only: only first_shortfall_age is read, so the projection may stop at the first short year."""
         held, opts = (self.current, self.options) if scale == 1.0 else _scaled(self.current, self.options, scale)
         cl, proposal = self._sides(cl, name, opts)
-        return _engine().spending_outcome(cl, held, proposal, scenario)
+        return _engine().spending_outcome(cl, held, proposal, scenario, age_only=age_only)
 
     def meets(self, cl: dict, name: str, order: list[int], scale: float = 1.0) -> bool:
         """Whether one plan's money lasts in at least `target` of the draws. The same answer as counting every draw:
@@ -84,7 +85,7 @@ class _Search:
         outcome = _engine().spending_outcome
         ok = failed = 0
         for i in order:
-            if outcome(cl, held, proposal, self.paths[i])["first_shortfall_age"] is None:
+            if outcome(cl, held, proposal, self.paths[i], age_only=True)["first_shortfall_age"] is None:
                 ok += 1
                 if ok >= self.needed:
                     return True
@@ -142,7 +143,7 @@ class _Search:
 
     def ages(self, name: str) -> list:
         """The age one plan's money ran out in each draw at today's spending (None: it lasted)."""
-        return [self.paid(self.client, scenario, name)["first_shortfall_age"] for scenario in self.paths]
+        return [self.paid(self.client, scenario, name, age_only=True)["first_shortfall_age"] for scenario in self.paths]
 
     def search(self, name: str, ages: list, part: str) -> dict:
         """One of a plan's two searches, given its `ages`: "spending" is the spending that lasts and, under

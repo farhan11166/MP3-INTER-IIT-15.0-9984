@@ -38,7 +38,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import parallel, roth, service, withdrawal
+from . import parallel, roth, service, warmup, withdrawal
+from .cache import memoize_by_payload
 from scoring import api as scoring_api
 from recommend import api as recommend_api
 from . import stock_search
@@ -52,10 +53,12 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/history": service.history, "/api/model": service.model, "/api/forecast": service.forecast,
           "/api/project_portfolios": service.project_portfolios, "/api/compare": service.compare,
           "/api/compare_intake": service.compare_intake,
-          "/api/score": scoring_api.score, "/api/score_intake": scoring_api.score_intake,
-          "/api/recommend_intake": recommend_api.recommend_intake,
-          "/api/roth_intake": roth.roth_intake,
-          "/api/withdrawal_intake": withdrawal.withdrawal_intake,
+          # the four slow simulation routes below give the same answer for the same request (fixed seed), so a repeat
+          # run of unchanged inputs is answered from the last one (server/cache.py), as the comparison already is
+          "/api/score": scoring_api.score, "/api/score_intake": memoize_by_payload()(scoring_api.score_intake),
+          "/api/recommend_intake": memoize_by_payload()(recommend_api.recommend_intake),
+          "/api/roth_intake": memoize_by_payload()(roth.roth_intake),
+          "/api/withdrawal_intake": memoize_by_payload()(withdrawal.withdrawal_intake),
           "/api/stock_search": stock_search.search, "/api/stock_lookup": service.stock_lookup, "/api/industries": service.industries,
           "/api/switch_backtest": service.switch_backtest,
           "/api/client_proposal": service.client_proposal,
@@ -151,9 +154,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--workers", type=int, help="Worker processes for the slow analyses (default: one per core but one; 0: none)")
+    parser.add_argument("--no-preload", action="store_true", help="Do not load market and tax data before listening (it is then read by the first analysis)")
     args = parser.parse_args(argv)
     if args.workers is not None:
         os.environ["LPL_WORKERS"] = str(max(0, args.workers))
+    if not args.no_preload:   # before the workers start, so they begin with the data already loaded
+        print("Loading market history and tax tables…", flush=True)
+        print(f"  ready in {warmup.preload():.1f}s", flush=True)
     started = parallel.start()   # before the server listens: the workers are created while there is one thread
     for name in ("SIGTERM", "SIGHUP"):   # a kill or a closed terminal stops the workers too, as Ctrl+C does
         if hasattr(signal, name):
