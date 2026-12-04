@@ -1004,11 +1004,26 @@
   // Header "Run analysis": shown once proposals are open; it presses app.js's own Run button.
   const barRun = $('barRun');
   if (barRun) barRun.addEventListener('click', () => { const run = $('run'); if (run && !run.disabled) run.click(); });
+  // Header "Generate proposal": shown once there are results, beside Run analysis; it presses the results' own
+  // Generate proposal button (app.js), so it is enabled exactly when that one is and says why when it is not.
+  const barProposal = $('barProposal');
+  if (barProposal) barProposal.addEventListener('click', () => {
+    const generate = $('generateProposal');
+    if (generate && !generate.disabled) generate.click();
+  });
   function headerRun() {
-    if (!barRun) return;
-    const run = $('run');
-    barRun.hidden = proposedSection.hidden;
-    barRun.disabled = Boolean(run && run.disabled);
+    if (barRun) {
+      const run = $('run');
+      barRun.hidden = proposedSection.hidden;
+      barRun.disabled = Boolean(run && run.disabled);
+    }
+    if (barProposal) {
+      const generate = $('generateProposal');
+      barProposal.hidden = !generate || resultsSection.hidden;
+      barProposal.disabled = !generate || generate.disabled;
+      const status = ($('proposalStatus')?.textContent || '').trim();
+      barProposal.title = barProposal.disabled ? (status || 'Available once the analysis has finished') : 'Download the client proposal PDF';
+    }
   }
   const heroImport = $('heroImport');
   if (heroImport) heroImport.addEventListener('click', () => $('import').click());
