@@ -14,9 +14,7 @@
  *   yFormat   (v) => axis label (compact);  valueFormat (v) => tooltip / table value (exact)
  *   yZero     include 0 in the y range;  baseline0  draw 0 as the baseline rule
  *   yScale    'linear' (default) or 'log' (positive values only; equal steps mean equal growth)
- *   points    [{ series, i, text, label? }] emphasised markers (e.g. break-even); label is drawn beside the marker
- *   xBands    [{ from, to, label }] lightly shaded x ranges (e.g. crash periods), clipped to the data
- *   xMarks    [{ x, label }] dashed vertical rules (e.g. "withdrawals start" at retirement)
+ *   points    [{ series, i, text }] emphasised markers (e.g. break-even)
  *   height, label (accessible name), tableStep (rows in the table view = every Nth point)
  *
  * Marks follow the dataviz spec: 2px lines, 8px end dots with a 2px surface ring, 10% area wash,
@@ -222,27 +220,6 @@
       xTicks.forEach(tick => {
         svgEl('text', { x: sx(tick.x), y: bottom + 18, class: 'chart-tick', 'text-anchor': 'middle' }, svg).textContent = tick.text;
       });
-      // Band labels sit on one line while they fit; one that would run into the label before it drops to a second
-      // line, and if that is taken too it is left to the band's tooltip.
-      const bandRows = [-Infinity, -Infinity];
-      (spec.xBands || []).forEach(band => {
-        const from = Math.max(band.from, x0), to = Math.min(band.to, x1);
-        if (!(to > from)) return;
-        const shade = svgEl('rect', { x: sx(from), y: top, width: Math.max(2, sx(to) - sx(from)), height: bottom - top, class: 'chart-shade' }, svg);
-        if (band.label) {
-          svgEl('title', {}, shade).textContent = band.label;
-          const x = sx(from) + 4, w = band.label.length * 6.2;
-          const row = bandRows.findIndex(end => x > end + 6);
-          if (row < 0) return;
-          bandRows[row] = x + w;
-          svgEl('text', { x, y: top + 11 + row * 14, class: 'chart-shade-label' }, svg).textContent = band.label;
-        }
-      });
-      (spec.xMarks || []).forEach(mark => {
-        if (mark.x < x0 || mark.x > x1) return;
-        svgEl('line', { x1: sx(mark.x), x2: sx(mark.x), y1: top, y2: bottom, class: 'chart-mark' }, svg);
-        if (mark.label) svgEl('text', { x: sx(mark.x) + 5, y: top + 11, class: 'chart-mark-label' }, svg).textContent = mark.label;
-      });
 
       visible.forEach(item => {
         const path = values => values.map((v, i) => (i ? 'L' : 'M') + sx(xs[i]).toFixed(1) + ' ' + sy(v).toFixed(1)).join('');
@@ -265,37 +242,21 @@
       (spec.points || []).forEach(point => {
         const item = visible.find(candidate => candidate.id === point.series);
         if (!item) return;
-        const cx = sx(xs[point.i]), cy = sy(item.values[point.i]);
-        const marker = svgEl('circle', { cx, cy, r: 5, class: 'chart-dot', style: 'fill:' + item.color }, svg);
+        const marker = svgEl('circle', { cx: sx(xs[point.i]), cy: sy(item.values[point.i]), r: 5, class: 'chart-dot', style: 'fill:' + item.color }, svg);
         svgEl('title', {}, marker).textContent = point.text;
-        if (point.label) {
-          const toLeft = cx > (left + right) / 2;   // keep the label inside the plot
-          svgEl('text', { x: toLeft ? cx - 9 : cx + 9, y: cy - 9, class: 'chart-point-label', 'text-anchor': toLeft ? 'end' : 'start' }, svg).textContent = point.label;
-        }
       });
 
       // End labels, only where they do not collide; otherwise the legend and tooltip carry the name.
-      // A long name wraps onto a second line (by words) before anything is cut; only a third line's worth ends in "…".
-      let lastBottom = -Infinity;
-      const maxChars = Math.max(6, Math.floor((END_LABEL_ROOM - 14) / 6));  // about 6px a character at 11px
-      const wrapName = full => {
-        const lines = [''];
-        full.split(/\s+/).forEach(word => {
-          const line = lines[lines.length - 1];
-          if (!line || (line + ' ' + word).length <= maxChars) lines[lines.length - 1] = line ? line + ' ' + word : word;
-          else lines.push(word);
-        });
-        if (lines.length > 2) { lines.length = 2; lines[1] = lines[1].slice(0, maxChars - 1).trimEnd() + '…'; }
-        return lines.map(line => (line.length > maxChars ? line.slice(0, maxChars - 1) + '…' : line));
-      };
+      let lastY = -Infinity;
       labelled.map(item => ({ item, y: sy(item.values[xs.length - 1]) })).sort((a, b) => a.y - b.y).forEach(({ item, y }) => {
+        if (!room || y - lastY < 14) return;
+        lastY = y;
         const full = item.shortName || item.name;
-        const lines = wrapName(full);
-        if (!room || y - 9 < lastBottom) return;
-        lastBottom = y + 4 + (lines.length - 1) * 13;
+        const maxChars = Math.max(6, Math.floor((END_LABEL_ROOM - 14) / 6));  // about 6px a character at 11px
+        const text = full.length > maxChars ? full.slice(0, maxChars - 1) + '…' : full;
         const label = svgEl('text', { x: right + 10, y: y + 4, class: 'chart-end-label' }, svg);
-        lines.forEach((line, i) => { svgEl('tspan', { x: right + 10, dy: i ? 13 : 0 }, label).textContent = line; });
-        if (lines.join(' ') !== full) svgEl('title', {}, label).textContent = full;
+        label.textContent = text;
+        if (text !== full) svgEl('title', {}, label).textContent = full;
       });
 
       const guide = svgEl('line', { y1: top, y2: bottom, class: 'chart-guide' }, svg);
