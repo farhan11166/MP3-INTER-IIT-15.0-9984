@@ -68,9 +68,29 @@ ASSUMPTIONS = [
     "Income annuities and term life have no cash value; they add income / death benefit only.",
     "Death benefits are reported separately and never added to wealth.",
 ]
-# Moves between pools allowed on day 1; anything else into an IRA is a contribution, which is not modelled.
+# Moves between pools allowed on day 1. Taxable money into an IRA is a contribution, allowed within the IRS limits
+# below (CONTRIBUTION_MOVES); anything else into an IRA (an annuity's money, Roth back to traditional) is refused.
 ALLOWED_MOVES = {("TRAD_IRA", "ROTH_IRA"), ("TRAD_IRA", "TAXABLE"), ("TRAD_IRA", "CONTRACT"), ("ROTH_IRA", "TAXABLE"),
                  ("ROTH_IRA", "CONTRACT"), ("CONTRACT", "TAXABLE"), ("TAXABLE", "CONTRACT")}
+CONTRIBUTION_MOVES = {("TAXABLE", "TRAD_IRA"), ("TAXABLE", "ROTH_IRA")}
+# IRA contribution rules for one tax year (all of day 1 is one year): the total put into traditional and Roth IRAs
+# together, by age; and no Roth contribution at or above this gross income, by filing status (head of household
+# follows the single limit, as the IRS does).
+CONTRIBUTION_LIMIT, CONTRIBUTION_LIMIT_50 = 7500.0, 8600.0
+ROTH_INCOME_LIMIT = {"SINGLE": 168000.0, "HOH": 168000.0, "MFJ": 252000.0, "MFS": 10000.0}
+
+
+def contribution_rules(client: dict | None, age: int) -> dict:
+    """The day-1 contribution limit and whether a Roth contribution is allowed, for this client."""
+    limit = CONTRIBUTION_LIMIT_50 if age >= 50 else CONTRIBUTION_LIMIT
+    if client is None:   # no income to test: only the dollar limit applies
+        return {"limit": limit, "roth_allowed": True, "income": None, "status": None, "income_limit": None}
+    status = str(client.get("filing_status") or "SINGLE").upper()
+    retired = client.get("retirement_age") is not None and age >= int(client["retirement_age"])
+    income = float(client.get("pension") or 0.0) if retired else float(client.get("earned_income") or 0.0)
+    income_limit = ROTH_INCOME_LIMIT.get(status, ROTH_INCOME_LIMIT["SINGLE"])
+    return {"limit": limit, "roth_allowed": income < income_limit, "income": income, "status": status,
+            "income_limit": income_limit}
 
 # ---------- Day 1: moving from CI to PI ----------
 
@@ -83,14 +103,18 @@ class DayOne:
     taxes: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
     items: list = field(default_factory=list)  # one line per sale, purchase and account move (see day1_items)
+    contributed: float = 0.0   # taxable money put into IRAs on day 1 (one tax year, see contribution_rules)
 
     @property
     def total_charges(self) -> float:
         return self.exit_and_surrender + self.purchase_fees
 
-def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, gross: bool) -> tuple[list[Position], DayOne]:
-    """Positions after day 1. proposed=None keeps the current portfolio unchanged."""
+def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, gross: bool,
+                    client: dict | None = None) -> tuple[list[Position], DayOne]:
+    """Positions after day 1. proposed=None keeps the current portfolio unchanged. `client` (its filing status and
+    income) sets whether a Roth contribution is allowed; without it only the dollar limit is checked."""
     day1 = DayOne()
+    rules = contribution_rules(client, age)
     specs = [normalise(h) for h in current]
     ids = [s["id"] for s in specs]
     if len(set(ids)) != len(ids):
@@ -179,7 +203,7 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
         paid = amount * scale[source]
         carried = basis[source] * paid / available[source] if available[source] else 0.0
         cash[source] -= paid
-        new_basis = move(source, dest, paid, carried, age, gross, day1, spec["id"])
+        new_basis = move(source, dest, paid, carried, age, gross, day1, spec["id"], rules)
         fee = 0.0 if gross else min(paid, paid * spec["purchase_fee_pct"] + spec["transaction_fee"])
         day1.purchase_fees += fee
         if not gross:
@@ -199,10 +223,13 @@ def build_portfolio(current: list[dict], proposed: list[dict] | None, age: int, 
         day1.notes.append(f"${left:,.0f} of {pool} money is not allocated by the PI and is held as cash")
     return positions, day1
 
-def move(source: str, dest: str, amount: float, basis: float, age: int, gross: bool, day1: DayOne, label: str) -> float:
+def move(source: str, dest: str, amount: float, basis: float, age: int, gross: bool, day1: DayOne, label: str,
+         rules: dict | None = None) -> float:
     """Tax for moving money between pools on day 1. Returns the basis in the destination."""
     if source == dest:
         return basis
+    if (source, dest) in CONTRIBUTION_MOVES:
+        return contribute(dest, amount, age, gross, day1, label, rules or contribution_rules(None, age))
     if (source, dest) not in ALLOWED_MOVES:
         raise ValueError(f"{label}: moving money from {source} to {dest} is a contribution (IRS limits apply), "
                          "which this projection does not model")
@@ -228,6 +255,29 @@ def move(source: str, dest: str, amount: float, basis: float, age: int, gross: b
     day1.items.append({"step": "roth_conversion" if conversion else "move", "holding": label, "name": "",
                        "account": f"{source} -> {dest}", "amount": amount, "charge": 0.0, "gain": items.ordinary,
                        "_conv": amount if conversion else 0.0, "_dist": 0.0 if conversion else items.ordinary})
+    return amount
+
+def contribute(dest: str, amount: float, age: int, gross: bool, day1: DayOne, label: str, rules: dict) -> float:
+    """Taxable money put into a traditional or Roth IRA: an IRA contribution. Refused (ValueError) above the year's
+    limit for the client's age (traditional and Roth together), or into a Roth at or above the income limit. The
+    money was already taxed when the taxable holding was sold, so moving it adds no tax; no deduction is modelled
+    for a traditional contribution. Returns the basis in the IRA (a Roth contribution can come back out tax-free)."""
+    if amount <= 0:
+        return 0.0
+    account = "Roth IRA" if dest == "ROTH_IRA" else "traditional IRA"
+    if dest == "ROTH_IRA" and not rules["roth_allowed"]:
+        raise ValueError(f"{label}: a Roth IRA contribution of ${amount:,.0f} is not allowed: gross income of "
+                         f"${rules['income']:,.0f} is at or above the ${rules['income_limit']:,.0f} limit for "
+                         f"{rules['status']} filers. Use a traditional IRA or keep the money in the taxable account.")
+    if day1.contributed + amount > rules["limit"] + 0.5:
+        raise ValueError(f"{label}: ${day1.contributed + amount:,.0f} put into IRAs from the taxable account in one year is "
+                         f"over the ${rules['limit']:,.0f} contribution limit at age {age} (traditional and Roth together; "
+                         f"${CONTRIBUTION_LIMIT:,.0f} below 50, ${CONTRIBUTION_LIMIT_50:,.0f} from 50). Reduce the {account} "
+                         "purchase or keep the rest in the taxable account.")
+    day1.contributed += amount
+    if not gross:
+        day1.notes.append(f"{label}: ${amount:,.0f} contributed from the taxable account to a {account} "
+                          f"(limit ${rules['limit']:,.0f} this year)")
     return amount
 
 def day_one_taxes(income: Income, day1: DayOne, ctx: TaxContext) -> dict:
@@ -642,8 +692,8 @@ def check_client(client: dict) -> dict:
 
 def _strategy(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict, age: int) -> dict:
     """One strategy (CI when `proposal` is None, otherwise a PI) in one scenario, net and gross."""
-    net_positions, day1 = build_portfolio(current_portfolio, proposal, age, gross=False)
-    gross_positions, _ = build_portfolio(current_portfolio, proposal, age, gross=True)
+    net_positions, day1 = build_portfolio(current_portfolio, proposal, age, gross=False, client=client)
+    gross_positions, _ = build_portfolio(current_portfolio, proposal, age, gross=True, client=client)
     net = simulate(client, net_positions, day1, scenario, gross=False)
     gross = simulate(client, gross_positions, DayOne(), scenario, gross=True)
     ages = {a: {**snap, "gross_wealth": gross["snapshots"][a]["wealth"],

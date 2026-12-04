@@ -20,6 +20,8 @@ def recommend_intake(payload: dict) -> dict:
       backtest          the history backtest (/api/analyze) of the winner against the current portfolio, or
                         {"unavailable": reason} when history for it cannot be built"""
     from server import compare_intake as intake, service
+    # a proposal the projection refuses is left out (and reported); the others, and the search, still run
+    payload, refused = intake.screen_payload(payload)
     client, current, advisor = intake.convert(payload)
     settings = payload.get("recommend") or {}
     scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
@@ -81,4 +83,7 @@ def recommend_intake(payload: dict) -> dict:
         out["plain"] = {"error": str(error)}
     for item in (out["suggestions"] or {}).get("suggestions", []) if isinstance(out["suggestions"], dict) else []:
         item.pop("_plan", None)  # engine detail, not for the page
+    out["refused"] = refused   # {proposal name: why the projection refused it}; it took no part in the above
+    if refused and isinstance(out.get("plain"), dict) and "warnings" in out["plain"]:
+        out["plain"]["warnings"] = [f"{name} was not compared: {why}" for name, why in refused.items()] + out["plain"]["warnings"]
     return out

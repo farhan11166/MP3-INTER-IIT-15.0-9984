@@ -229,7 +229,8 @@ The steps:
 | `ROTH_IRA` → `TAXABLE` / `CONTRACT` | earnings above basis taxed and penalised before age 60 |
 | `CONTRACT` → `TAXABLE` | surrender: the gain is ordinary income, plus 10% penalty before age 60 |
 | `TAXABLE` → `CONTRACT` | buying an annuity: no tax |
-| anything else into an IRA | **error**: that is a contribution with IRS limits, which is not modelled |
+| `TAXABLE` → `TRAD_IRA` / `ROTH_IRA` | IRA contribution, no tax: at most $7,500 a year below age 50, $8,600 from 50 (traditional and Roth together; all of day 1 is one year). No Roth contribution at gross income of $168,000 or more (single, head of household), $252,000 (married filing jointly), $10,000 (married filing separately). Over a limit the option is **refused** with the reason |
+| anything else into an IRA | **refused** (an annuity's money or Roth money into a traditional IRA) |
 
 5. **Leftover money** that the PI doesn't allocate is held as money-market cash in its own pool. Leftover
    contract money is surrendered to taxable cash.

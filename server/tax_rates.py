@@ -118,10 +118,11 @@ def switch_sales(data: dict) -> dict[str, dict]:
         from server import compare_intake as intake
         _taxes()
         from projection import build_portfolio
+        data, _ = intake.screen_payload(data)
         client, current, options = intake.convert(data)
         out = {}
         for raw, plan in zip(data.get("proposed_options") or [], options.values()):
-            _, day1 = build_portfolio(current, plan, client["current_age"], gross=False)
+            _, day1 = build_portfolio(current, plan, client["current_age"], gross=False, client=client)
             items = day1.taxable_items
             out[raw.get("option_id") or ""] = {"gain": max(0.0, items.ltcg + items.collectibles),
                                               "ordinary": max(0.0, items.ordinary)}

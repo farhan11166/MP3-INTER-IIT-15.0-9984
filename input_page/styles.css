@@ -1038,6 +1038,10 @@ input.needs-value::placeholder { color: var(--warn); font-weight: 600; }
 .plain-card p { font-size: 15px; line-height: 1.5; color: var(--ink); max-width: 80ch; margin: 6px 0; }
 .plain-sub { margin: 18px 0 4px; font-size: 16px; font-weight: 700; color: var(--ink); }
 .plain-alert { color: #8a6100; }
+/* proposals the after-tax projection refused and left out of a card (app.js refusedNote) */
+.refused-note { margin: 0 0 14px; padding: 10px 14px; border-left: 4px solid #8a6100; background: var(--warn-soft, #fdf6e3); border-radius: 6px; font-size: 14px; line-height: 1.5; }
+.refused-note p { margin: 0 0 4px; font-weight: 600; }
+.refused-note ul { margin: 0; padding-left: 18px; }
 .plain-verdict { font-weight: 600; }
 .plain-warnings li { color: #8a6100; }
 .plain-card .btn { margin: 4px 0 8px; }

@@ -44,6 +44,12 @@ def score(payload: dict) -> dict:
 def score_intake(payload: dict) -> dict:
     """The intake form's JSON (what /api/compare_intake takes); scored in the Base scenario."""
     from server import compare_intake as intake
+    payload, refused = intake.screen_payload(payload)   # a proposal the projection refuses does not stop the others
+    if refused and not payload.get("proposed_options"):
+        raise ValueError(intake.refused_message(refused))
     client, current, options = intake.convert(payload)
     scenario = next(s for s in intake.DEFAULT_SCENARIOS if s.get("name") == "Base")
-    return _run(client, current, options, scenario, payload.get("compare") or {})
+    out = _run(client, current, options, scenario, payload.get("compare") or {})
+    if refused and isinstance(out, dict):
+        out["refused"] = refused
+    return out

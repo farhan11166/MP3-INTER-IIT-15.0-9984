@@ -151,7 +151,7 @@ def _fee_cost(client: dict, current: list[dict], plan: list[dict] | None) -> dic
     evaluation age."""
     from backtest.advisory import equivalent_rate
     from projection import build_portfolio
-    positions, day1 = build_portfolio(current, plan, client["current_age"], gross=False)
+    positions, day1 = build_portfolio(current, plan, client["current_age"], gross=False, client=client)
     total = sum(p.value for p in positions) or 1.0
     rate = sum(p.value * (p.spec.get("expense_ratio", 0.0) + p.spec.get("advisory_fee", 0.0)
                           + p.spec.get("contract_fee", 0.0)) for p in positions) / total

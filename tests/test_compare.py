@@ -220,3 +220,63 @@ def test_a_blank_spending_need_falls_back_to_80_percent_of_salary():
         convert(data)
     data["client"]["withdrawal_rate_rule"] = rate or 0.04
     assert convert(data)[0]["annual_income_need"] > 0
+
+
+def _ira_case(income=246000, status="MFJ", age=53, options=()):
+    """A taxable VTI holding and a traditional IRA; each option moves part of the VTI into an IRA."""
+    return {"client": {"current_age": age, "retirement_age": 65, "annual_income_need": 90000, "filing_status": status,
+                       "state_code": "VA", "current_earned_income": income, "eval_ages": [65, 70, 80, 90]},
+            "current_holdings": [
+                {"holding_id": "h1", "asset_class": "ETF", "ticker": "VTI", "current_market_value": 20000, "cost_basis": 15000},
+                {"holding_id": "h2", "asset_class": "ETF", "ticker": "VOO", "current_market_value": 30000,
+                 "account_tax_wrapper": "TRAD_IRA"}],
+            "proposed_options": list(options)}
+
+
+def _into(name, account, amount):
+    return {"option_name": name, "holdings": [
+        {"replaces": "h1", "asset_class": "ETF", "ticker": "VTI", "proposed_value": amount, "account_tax_wrapper": account},
+        {"replaces": "h1", "asset_class": "ETF", "ticker": "SCHD", "proposed_value": 20000 - amount},
+        {"replaces": "h2", "asset_class": "ETF", "ticker": "VOO", "proposed_value": 30000, "account_tax_wrapper": "TRAD_IRA"}]}
+
+
+def test_taxable_money_into_an_ira_is_a_contribution_within_the_yearly_limit():
+    from server.compare_intake import screen_payload
+    refused = lambda data: screen_payload(data)[1]   # noqa: E731
+    # $7,500 a year below 50, $8,600 from 50, traditional and Roth together
+    assert refused(_ira_case(age=53, options=[_into("A", "TRAD_IRA", 8600)])) == {}
+    assert "over the $8,600 contribution limit" in refused(_ira_case(age=53, options=[_into("A", "TRAD_IRA", 8601)]))["A"]
+    assert refused(_ira_case(age=45, options=[_into("A", "TRAD_IRA", 7500)])) == {}
+    assert "over the $7,500 contribution limit" in refused(_ira_case(age=45, options=[_into("A", "TRAD_IRA", 7501)]))["A"]
+    both = {"option_name": "A", "holdings": [
+        {"replaces": "h1", "asset_class": "ETF", "ticker": "VTI", "proposed_value": 5000, "account_tax_wrapper": "TRAD_IRA"},
+        {"replaces": None, "asset_class": "ETF", "ticker": "VOO", "proposed_value": 5000, "account_tax_wrapper": "ROTH_IRA",
+         "funded_from": "TAXABLE"},
+        {"replaces": None, "asset_class": "ETF", "ticker": "SCHD", "proposed_value": 10000},
+        {"replaces": "h2", "asset_class": "ETF", "ticker": "VOO", "proposed_value": 30000, "account_tax_wrapper": "TRAD_IRA"}]}
+    assert "$10,000 put into IRAs" in refused(_ira_case(options=[both]))["A"]       # the two accounts share the limit
+    assert refused(_ira_case(options=[_into("A", "TRAD_IRA", 8600)]))  == {}
+
+
+def test_no_roth_contribution_at_or_above_the_income_limit():
+    from server.compare_intake import screen_payload
+    refused = lambda **kw: screen_payload(_ira_case(options=[_into("A", "ROTH_IRA", 5000)], **kw))[1]   # noqa: E731
+    assert refused(income=251999, status="MFJ") == {}
+    assert "$252,000 limit for MFJ" in refused(income=252000, status="MFJ")["A"]
+    assert refused(income=167999, status="SINGLE") == {}
+    assert "$168,000 limit for SINGLE" in refused(income=168000, status="SINGLE")["A"]
+    assert "$168,000 limit for HOH" in refused(income=170000, status="HOH")["A"]      # head of household: the single limit
+    assert refused(income=9999, status="MFS") == {}
+    assert "$10,000 limit for MFS" in refused(income=10000, status="MFS")["A"]
+    assert screen_payload(_ira_case(income=300000, options=[_into("A", "TRAD_IRA", 5000)]))[1] == {}   # traditional: no income limit
+
+
+def test_a_refused_proposal_does_not_stop_the_others():
+    data = _ira_case(options=[_into("Good", "TRAD_IRA", 5000), _into("Too much", "TRAD_IRA", 12000),
+                              _into("Taxable only", "TAXABLE", 5000)])
+    out = service.compare_intake({**data, "compare": {"n_draws": 8}})
+    assert out["options"] == ["Good", "Taxable only"]
+    assert list(out["refused"]) == ["Too much"] and out["refused"]["Too much"].startswith("Row 1: $12,000 put into IRAs")
+    with pytest.raises(ValueError, match="No proposal could be compared"):
+        service.compare_intake({**_ira_case(options=[_into("Too much", "TRAD_IRA", 12000)]), "compare": {"n_draws": 8}})
+

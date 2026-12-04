@@ -347,6 +347,47 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
     return client, current, options
 
 
+def screen_payload(payload: dict) -> tuple[dict, dict[str, str]]:
+    """Check every proposed option on its own, so that one the projection refuses does not stop the others.
+
+    Each option is converted and its day 1 built (projections/new/projection.py build_portfolio: the sales, the
+    purchases, the account moves and the IRA contribution rules) by itself. Returns the payload with only the options
+    that pass, in their order, and {option name: why it was refused}. The client and current holdings are checked
+    too: a problem there is not an option's and still raises."""
+    from server.tax_rates import _taxes
+    _taxes()   # puts projections/new on the path
+    from projection import build_portfolio, check_client
+    options = payload.get("proposed_options") or []
+    if not options:
+        return payload, {}
+    client, current, _ = convert({**payload, "proposed_options": []})
+    age = int(client["current_age"])
+    kept, refused = [], {}
+    for k, option in enumerate(options, 1):
+        name = option.get("option_name") or option.get("option_id") or f"Option {k}"
+        try:
+            _, _, converted = convert({**payload, "proposed_options": [option]})
+            for plan in converted.values():
+                build_portfolio(current, plan, age, gross=False, client=check_client(dict(client)))
+        except ValueError as error:
+            # the engine names a proposed row "<first 12 letters of the option>-new<row>": say "Row <row>" instead
+            label = next(iter(convert_names({**payload, "proposed_options": [option]})), name)
+            refused[name] = re.sub(rf"^{re.escape(label[:12])}-new(\d+): ", r"Row \1: ", str(error))
+            continue
+        kept.append(option)
+    return {**payload, "proposed_options": kept}, refused
+
+
+def convert_names(payload: dict) -> list[str]:
+    """The names convert() gives the proposed options (the option name, else its id, else Option k)."""
+    return [o.get("option_name") or o.get("option_id") or f"Option {k}" for k, o in enumerate(payload.get("proposed_options") or [], 1)]
+
+
+def refused_message(refused: dict[str, str]) -> str:
+    """One sentence per refused option, for an answer that has nothing left to compare."""
+    return "No proposal could be compared. " + " ".join(f"{name}: {why}" for name, why in refused.items())
+
+
 def verdict(result: dict, day1_notes: list[str], current_age: int | None = None, sold: dict[str, set] | None = None) -> dict:
     """One verdict per option and scenario from a monte_carlo_options result.
 

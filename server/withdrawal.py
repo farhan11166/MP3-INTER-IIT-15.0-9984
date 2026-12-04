@@ -42,6 +42,7 @@ def withdrawal_intake(payload: dict) -> dict:
     from projection import check_client, run_options
     from scenarios import _horizon, _one_draw
 
+    payload, refused = intake.screen_payload(payload)   # a refused proposal is left out; the others still run
     client, current, options = intake.convert(payload)
     settings = payload.get("withdrawal") or {}
     if not isinstance(settings, dict):
@@ -196,7 +197,7 @@ def withdrawal_intake(payload: dict) -> dict:
         rows[-1]["why"] = _why(rows[-1], client, retire, last, draws)
     best = max((r for r in rows if not r["variant"]), key=lambda r: (r["prob_money_lasts"], r["sustainable_need_today"]))
     ci = rows[0]
-    return {"status": "ok", "draws": draws, "target": target, "retirement_age": retire, "last_age": last,
+    return {"status": "ok", "refused": refused, "draws": draws, "target": target, "retirement_age": retire, "last_age": last,
             "portfolios": rows, "best": best["name"],
             "spending_rule": intake.spending_rule(payload),
             "settings": {k: client[k] for k in ("withdrawal_strategy", "withdrawal_bracket", "spending_rule", "liquidity_buffer")},

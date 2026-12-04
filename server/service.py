@@ -719,6 +719,9 @@ def compare_intake(payload: dict) -> dict:
     Extra optional fields: compare {n_draws, seed, scenarios}. Returns the verdict per option and scenario, the ranking (plain CI included)
     and the three projections of /api/compare."""
     from server import compare_intake as intake
+    payload, refused = intake.screen_payload(payload)   # a proposal the projection refuses does not stop the others
+    if refused and not payload.get("proposed_options"):
+        raise ValueError(intake.refused_message(refused))
     client, current, options = intake.convert(payload)
     settings = payload.get("compare") or {}
     if not isinstance(settings, dict):
@@ -745,7 +748,8 @@ def compare_intake(payload: dict) -> dict:
         marks = {sc: verdicts[sc][name]["verdict"] for sc in verdicts}
         overall[name] = {"verdict": intake.overall_verdict(marks), "by_scenario": marks}
     out.update(verdicts=verdicts, overall=overall, options=list(options),
-               spending={"annual_income_need": client["annual_income_need"], "rule": intake.spending_rule(payload)})
+               spending={"annual_income_need": client["annual_income_need"], "rule": intake.spending_rule(payload)},
+               refused=refused)   # {proposal name: why the projection refused it}; the others are compared
     return out
 
 

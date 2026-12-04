@@ -121,7 +121,8 @@ const FA_FIELDS = ['fixed_rate', ...ANNUITY_COMMON, 'cost_basis'];
 const CONTRACT_KINDS = { SP500_INDEX: ['cost_basis'], DJIA_INDEX: ['cost_basis'], NASDAQ_INDEX: ['cost_basis'], RUSSELL2000_INDEX: ['cost_basis'], MUTUAL_FUND: FUND_FIELDS, ETF: FUND_FIELDS, REIT: FUND_FIELDS, INDIVIDUAL_STOCK: STOCK_FIELDS, CRYPTO: STOCK_FIELDS, INDEXED_ANNUITY: FIA_FIELDS, FIXED_ANNUITY: FA_FIELDS,
   COMMODITY: [...STOCK_FIELDS, 'commodity_product', ...COMMODITY_SALE_TERMS] };
 const CONTRACT_FIELDS = [...new Set(Object.values(CONTRACT_KINDS).flat())];
-const OPTIONAL_TERMS = new Set(['payout_amount', ...HOLDING_ONLY_TERMS, 'commodity_product', 'exit_surrender_pct']);
+// Cost basis and purchase date are required wherever they are asked (current holdings only); the commodity sale terms stay optional.
+const OPTIONAL_TERMS = new Set(['payout_amount', ...COMMODITY_SALE_TERMS, 'commodity_product', 'exit_surrender_pct']);
 const contractFields = [
   ['expense_ratio', 'Expense ratio (% a year)', 'percent', false, 'any'],
   ['exit_surrender_pct', 'CDSC: one-time charge when sold (%)', 'percent', false, 'any'],
@@ -1451,6 +1452,20 @@ function renderScenarioChart(comparison, payload, scenario) {
   return wrap;
 }
 
+// Proposals the after-tax projection refused (server/compare_intake.py screen_payload: an IRA contribution over the
+// limit, a Roth contribution above the income limit, ...). They are left out of this card; the others still run.
+function refusedNote(result) {
+  const refused = result && result.refused;
+  if (!refused || !Object.keys(refused).length) return null;
+  const box = document.createElement('div');
+  box.className = 'refused-note';
+  box.append(textBlock('p', 'plain-alert', Object.keys(refused).length === 1 ? 'One proposal was left out:' : 'These proposals were left out:'));
+  const list = document.createElement('ul');
+  Object.entries(refused).forEach(([name, why]) => list.append(textBlock('li', '', name + ': ' + why)));
+  box.append(list);
+  return box;
+}
+
 function renderComparison(comparison, payload) {
   // the simulation runs to the oldest evaluation age, and at least to 90 (projections/new/scenarios.py)
   const endAge = Math.max(90, ...((payload && payload.client.eval_ages) || []));
@@ -1461,6 +1476,8 @@ function renderComparison(comparison, payload) {
     section.append(textBlock('p', 'result-note', 'The after-tax comparison could not run: ' + (comparison ? comparison.error : 'no result')));
     return section;
   }
+  const leftOut = refusedNote(comparison);
+  if (leftOut) section.append(leftOut);
   const verdictList = document.createElement('div');
   verdictList.className = 'verdict-list';
   comparison.options.forEach(name => {
@@ -1626,6 +1643,8 @@ function renderScores(scores) {
     section.append(textBlock('p', 'result-note', 'The score could not run: ' + scores.error));
     return section;
   }
+  const leftOut = refusedNote(scores);
+  if (leftOut) section.append(leftOut);
   const rows = [['Current portfolio (no change)', scores.current, null], ...Object.entries(scores.options).map(([name, o]) => [name, o, o])];
   const byName = Object.fromEntries(rows.map(([name, o]) => [name, o]));
   section.append(textBlock('p', 'result-intro', 'One number per portfolio, to rank the options: half from how good each holding is, half from the simulation above. '
@@ -1703,6 +1722,8 @@ function renderWithdrawal(out) {
     section.append(textBlock('p', 'result-note', 'The spending check could not run: ' + out.error));
     return section;
   }
+  const leftOut = refusedNote(out);
+  if (leftOut) section.append(leftOut);
   const pct1 = value => (value === null || value === undefined ? '—' : (value * 100).toFixed(1) + '%');
   if (out.suggestion) section.append(textBlock('p', 'withdrawal-suggestion', out.suggestion));
   section.append(textBlock('p', 'result-note', SPENDING_RULE[out.spending_rule] || SPENDING_RULE.entered));
@@ -1983,6 +2004,8 @@ function renderRecommendation(rec) {
     section.append(textBlock('p', 'result-note', 'The recommendation could not run: ' + rec.error));
     return section;
   }
+  const leftOut = refusedNote(rec);
+  if (leftOut) section.append(leftOut);
   const switching = rec.verdict === 'Switch';
   section.append(textBlock('p', 'result-note', 'The recommendation behind the verdict at the top of the results.'));
   if (rec.suggested_option) {
@@ -2125,6 +2148,8 @@ function renderSwitchBacktest(panel, result, state) {
     block.append(textBlock('p', 'result-note', 'The switch backtest could not run: ' + result.error));
     return;
   }
+  const leftOut = refusedNote(result);
+  if (leftOut) block.append(leftOut);
   if (!result.options.length) {
     block.append(textBlock('p', 'result-note', 'Add a proposal to replay the switch.'));
     return;
@@ -2714,7 +2739,11 @@ function syncContractRequired(fields) {
   const kept = !amount || Number(amount.value || 0) > 0;
   get('commodity').required = kind === 'COMMODITY' && kept;
   get('ticker').required = kind === 'CRYPTO' && kept;  // a coin is replayed and projected from its own prices
-  CONTRACT_FIELDS.forEach(name => { get(name).required = shown.includes(name) && kept && !OPTIONAL_TERMS.has(name); });
+  const proposedRow = Boolean(amount);  // a proposed row hides the holding-only terms, so they cannot be required there
+  CONTRACT_FIELDS.forEach(name => {
+    get(name).required = shown.includes(name) && kept && !OPTIONAL_TERMS.has(name)
+      && !(proposedRow && HOLDING_ONLY_TERMS.has(name));
+  });
   if (shown.includes('payout_rate')) {
     const hasAmount = get('payout_amount').value.trim() !== '';
     get('payout_rate').required = kept && !hasAmount;

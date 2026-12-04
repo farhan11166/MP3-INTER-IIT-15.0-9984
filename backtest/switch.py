@@ -368,6 +368,12 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
         raise ValueError(f"assets must be one of {', '.join(RATES)}")
     if start >= end:
         raise ValueError("start must be before end")
+    refused = {}
+    if "current_holdings" in data:   # a proposal the projection refuses is left out and reported; the others replay
+        from server.compare_intake import refused_message, screen_payload
+        data, refused = screen_payload(data)
+        if refused and not data.get("proposed_options"):
+            raise ValueError(refused_message(refused))
     client, current, options, scenarios, ids = load(data, tickers, default_tickers, indexes=assets in ("all", "indexes"))
     chosen = next((s for s in scenarios if s.get("name") == scenario), scenarios[0])
     rates = RATES[assets](fund_provider(Path(sec_data)), ids, chosen)
@@ -388,7 +394,7 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
 
     for name, plan in options.items():
         ci, _ = build_portfolio(current, None, age, gross=False)
-        pi, day1 = build_portfolio(current, plan, age, gross=False)
+        pi, day1 = build_portfolio(current, plan, age, gross=False, client=client)
         charges = project(client, current, plan, [chosen])["scenarios"][0]["strategies"]["PI"]["day1_charges"]
         pay(pi, charges.get("tax_total", 0.0))
         option = {"name": name, "current": _holdings(ci, rates), "proposed": _holdings(pi, rates),
@@ -417,6 +423,7 @@ def run_switch(data: dict, *, assets: str = "all", start: date = DEFAULT_START, 
     has_tbills = any(spec.get("asset_type") in TBILL_TYPES for spec in current)
     if assets == "tbills" or (assets == "all" and has_tbills):
         out["tbill_model"] = tbill_model_check(client, current, chosen, start, end)
+    out["refused"] = refused   # {proposal name: why the projection refused it}; it is not replayed
     return out
 
 

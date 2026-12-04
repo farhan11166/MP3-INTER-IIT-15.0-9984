@@ -172,7 +172,7 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
 
     def warnings_of(plan) -> list[str]:
         """Plain warnings, the ones that move money (cash left over, a wrong account) first."""
-        _, day1 = build_portfolio(current, plan, age0, gross=False)
+        _, day1 = build_portfolio(current, plan, age0, gross=False, client=client)
         notes = [n for n in dict.fromkeys(_plain_note(n) for n in day1.notes) if n]
         return sorted(notes, key=lambda n: 0 if ("cash" in n or "wrapper" in n) else 1)
 
