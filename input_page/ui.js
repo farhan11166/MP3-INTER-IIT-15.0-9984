@@ -484,7 +484,7 @@
       if (!head || !head.classList.contains('ledger-head')) {
         head = el('div', 'ledger-head pro');
         head.setAttribute('aria-hidden', 'true');
-        ['From current holding', 'Proposed type', 'Ticker', 'Account', 'Amount ($)', ''].forEach((text, index) => head.append(el('span', index === 4 ? 'r' : '', text)));
+        ['Proposed type', 'Ticker', 'Account', 'Amount ($)', 'From current holding', ''].forEach((text, index) => head.append(el('span', index === 3 ? 'r' : index === 4 ? 'from' : '', text)));
         rows.before(head);
       }
       let strip = rows.nextElementSibling;      // the proposal's summary closes its ledger, after the rows it sums

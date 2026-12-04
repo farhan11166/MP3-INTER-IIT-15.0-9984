@@ -2509,3 +2509,27 @@ html, body { overflow-x: clip; }
   .terms-meta { display: inline; margin-left: auto; min-width: 0; }
   .terms-chip, .terms-box[data-state] .terms-chip { min-width: 0; }
 }
+
+/* --- proposal ledger order: what you propose first (type, ticker, account, amount), and the holding it came from
+ *     last, as a side note behind a hairline in the row's change colour. Desktop only; phone cards keep it as their title. --- */
+@media (min-width: 861px) {
+  :root { --pro-cols: minmax(0, 1.5fr) minmax(0, .72fr) minmax(0, 1.15fr) minmax(0, .95fr) minmax(0, 1.35fr) 84px; }
+  #proposed .pi-rows .holding h3 { grid-column: 5; grid-row: 1; align-self: stretch; padding: 2px 0 2px 14px; box-shadow: inset 1px 0 0 var(--d-line, var(--rule-2)); }
+  #proposed .pi-rows .holding[data-diff="new"] h3 { box-shadow: inset 1px 0 0 var(--hl-4); }
+  #proposed .pi-rows .holding .field:has([name=asset_class]) { grid-column: 1; grid-row: 1; }
+  #proposed .pi-rows .holding input[name=ticker], #proposed .pi-rows .holding .field:has([name=commodity]) { grid-column: 2; grid-row: 1; }
+  #proposed .pi-rows .holding .field:has([name=account_tax_wrapper]) { grid-column: 3; grid-row: 1; }
+  #proposed .pi-rows .holding .field:has([name=proposed_value]) { grid-column: 4; grid-row: 1; }
+  #proposed .pi-rows .holding .ticker-note { grid-column: 1 / 5; }
+  #proposed .pi-rows .holding .field:has([name=industry]) { grid-column: 1 / 2; grid-row: 3; }
+  #proposed .pi-rows .holding .field:has([name=stock_size]) { grid-column: 2 / 4; grid-row: 3; }
+  #proposed .pi-rows .holding .field:has([name=roth_conversion_bracket]) { grid-column: 3 / 5; grid-row: 3; }
+  #proposed .pi-rows .holding .terms-box { grid-column: 1 / 5; }
+  #proposed .pi-rows .holding .remove { grid-column: 6; grid-row: 1; }
+  .ledger-head.pro span.from { padding-left: 15px; }
+  .ledger-head.pro span:first-child { padding-left: 16px; }
+}
+@media (min-width: 861px) and (max-width: 1080px) {
+  :root { --pro-cols: minmax(0, 1.8fr) minmax(0, .7fr) minmax(0, 1.15fr) minmax(0, .9fr) minmax(0, 1fr) 40px; }
+  .ledger-head.pro span:first-child { padding-left: 14px; }
+}
