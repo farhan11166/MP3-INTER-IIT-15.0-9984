@@ -172,8 +172,14 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
 
     def warnings_of(plan) -> list[str]:
         """Plain warnings, the ones that move money (cash left over, a wrong account) first."""
-        _, day1 = build_portfolio(current, plan, age0, gross=False, client=client)
-        notes = [n for n in dict.fromkeys(_plain_note(n) for n in day1.notes) if n]
+        import re
+        _, day1 = build_portfolio(current, plan, age0, gross=False)
+        sold = {item.get("holding") for item in day1.items if item.get("step") == "sell"}
+
+        def applies(note: str) -> bool:   # a missing cost basis only matters for a holding this plan sells
+            missing = re.match(r"(\w+): no cost basis given", note)
+            return missing is None or missing.group(1) in sold
+        notes = [n for n in dict.fromkeys(_plain_note(n) for n in day1.notes if applies(n)) if n]
         return sorted(notes, key=lambda n: 0 if ("cash" in n or "wrapper" in n) else 1)
 
     pick = next((s for s in (suggestions or {}).get("suggestions", []) if "most_money" in s["goals"]), None)
@@ -210,7 +216,8 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
                           for c in pick["changes"]] if not from_advisor else [f"Use {pick['name']} as entered."]
     else:
         out["headline"] = "We suggest keeping the current portfolio"
-        out["why"].append(f"No change we tested, including the proposals entered, ends with clearly more money after fees, "
+        tested = ("including the proposal entered" if len(advisor) == 1 else "including the proposals entered") if advisor else ""
+        out["why"].append(f"No change we tested{', ' + tested + ',' if tested else ''} ends with clearly more money after fees, "
                           f"switching costs and taxes{f' across {runs}' if draws else ''}.")
         if ci.get("prob_money_lasts") is not None and ci["prob_money_lasts"] < SAFE_SHARE:
             out["why"].append(f"The money lasts to {last} in {count(ci['prob_money_lasts'])} simulated markets. The bigger risk "
@@ -297,9 +304,15 @@ def plain_summary(client: dict, current: list[dict], advisor: dict[str, list[dic
     for s in (suggestions or {}).get("suggestions", []):
         if s.get("source") == "suggested" and s is not pick:
             m = s["metrics"]
-            result = (f"{_dollars(today(m['wealth_vs_current']))} {'more' if m['wealth_vs_current'] >= 0 else 'less'} "
-                      f"after tax at {last}, fees {m['yearly_fee_rate']:.2%} a year.")
-            lines.setdefault(result, []).append(s["title"].replace("Best for: ", "").lower())
+            gain = today(m["wealth_vs_current"])
+            money = ("about the same" if abs(gain) < 50 else f"{_dollars(gain)} {'more' if gain >= 0 else 'less'}")
+            # what the option is: its first change, and how many more there are
+            what = s["changes"][0].split(" (")[0] if s.get("changes") else s["name"]
+            more = len(s.get("changes") or []) - 1
+            what += f", and {more} more change{'s' if more > 1 else ''}" if more > 0 else ""
+            result = f"{what}. That leaves {money} after tax at {last}, with fees of {m['yearly_fee_rate']:.2%} a year."
+            goals = [g.strip() for g in s["title"].replace("Best for: ", "").lower().split(",")]
+            lines.setdefault(result, []).extend(goals)
     out["alternatives"] = [f"If {' or '.join(goals)} matters most: {result}" for result, goals in lines.items()]
     out.setdefault("warnings", [])
     return out

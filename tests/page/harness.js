@@ -6,7 +6,7 @@ const root = process.argv[2];
 const html = fs.readFileSync(root + '/input_page/index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
 const w = new JSDOM(html, { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true }).window;
 w.eval("window.Charts = new Proxy({}, { get: (_, k) => k === 'redrawAll' ? () => {} : () => document.createElement('div') });");
-w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson };');
+w.eval(fs.readFileSync(root + '/input_page/app.js', 'utf8') + '\n;window.__t = { renderResults, renderComparison, addHolding, renderWithdrawal, addProposed, renderRoth, renderRecommendation, adoptSuggestion, panels, collectInputs, parseCsv, groupsFromCsv, draftFromGroup, createOption, accountCode, importedValue, showProposed, selectChoices, groupsFromJson, trimEvalAges, applyAgeRules, portfolioRequest, breakEvenText, assetName, money, signedMoney, plainDayOneNote };');
 const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); const doc = w.document;
 const ok = []; const check = (n, c) => { ok.push(c); console.log((c ? 'PASS ' : 'FAIL ') + n); };
 const later = (v, ms) => new Promise(r => setTimeout(() => r(v), ms));
@@ -110,6 +110,16 @@ const h2 = () => [...doc.querySelectorAll('#resultsBody h2')].map(h => h.textCon
   check('a proposal has its own fee block, "same as current" by default, and sends its own choice', [...panelBox.querySelector('[name=fee_type]').options][0].value === '' && !!feeOption && feeOption.advisory.fee_type === 'none');
   const feeDraft = w.__t.draftFromGroup(w.__t.groupsFromJson({ client: {}, current_advisory: { fee_type: 'aum', aum_rate: 0.0125, billing_frequency: 'semi_annual' }, current_holdings: [], proposed_options: [{ option_id: 'pi1', advisory: { fee_type: 'retainer', retainer_amount: 900, billing_frequency: 'annual' }, holdings: [] }] })[0], notes);
   check('a client file brings its advisory fees back as field values', feeDraft.advisory.fee_type === 'aum' && feeDraft.advisory.aum_rate === '1.25' && feeDraft.advisory.billing_frequency === 'semi_annual' && feeDraft.proposals[0].advisory.retainer_amount === '900');
+  // a client who is already retired: accepted by the form, evaluation ages before today dropped, cross-check retires today
+  const ageField = name => doc.querySelector('#clientForm [name=' + name + ']') || doc.querySelector('[name=' + name + ']');
+  ageField('current_age').value = '67'; ageField('retirement_age').value = '65'; ageField('eval_ages').value = '60, 65, 70, 80, 90';
+  const droppedAges = w.__t.trimEvalAges(); w.__t.applyAgeRules();
+  check('a retired client is accepted, and evaluation ages before today are dropped', ageField('retirement_age').validity.valid && droppedAges.join() === '60,65' && ageField('eval_ages').value === '70, 80, 90');
+  const retiredRequest = w.__t.portfolioRequest({ client: { current_age: 67, retirement_age: 65 }, current_holdings: [], proposed_options: [] }, 23, 0.025);
+  check('the cross-check projection takes a retired client as retiring today', retiredRequest.retirement.retirement_age === 67);
+  check('no cost to earn back is said in words, not as 0.0 yrs', w.__t.breakEvenText(0, 0) === 'Not needed (no cost)' && w.__t.breakEvenText(500, 0) === '0.0 yrs' && w.__t.breakEvenText(500, 99) === 'Not within horizon');
+  check('asset codes and a few cents below zero are not shown raw', w.__t.assetName('SP500_INDEX') === 'S&P 500 index' && w.__t.money(-0.2) === '$0' && w.__t.signedMoney(-0.2) === '$0' && w.__t.signedMoney(12) === '+$12');
+  check('day-one notes are in plain words', /from the annuity is not reinvested/.test(w.__t.plainDayOneNote('$191,000 of CONTRACT money is not allocated by the PI and is held as cash')) && /nothing sold there pays for it/.test(w.__t.plainDayOneNote('TAXABLE: sale proceeds after costs cover 0.0% of the proposed purchases; each purchase is scaled down')));
   console.log((ok.filter(Boolean).length) + ' of ' + ok.length + ' checks passed');
   process.exit(ok.every(Boolean) ? 0 : 1);
 })().catch(e => { console.log('ERROR', e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); });

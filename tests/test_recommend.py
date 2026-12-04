@@ -206,7 +206,7 @@ def test_keep_when_the_change_scores_higher_but_leaves_less_money(monkeypatch):
     monkeypatch.setattr(select.M, "generate", lambda client, current: [])
     monkeypatch.setattr(select, "_score", lambda *a, **k: {"current": ci, "options": {"X": entry}, "draws": 5})
     out = select.recommend({}, [], {"X": []}, {})
-    assert out["verdict"] == "Keep" and "under the 10,000 needed" in out["reasons"][0]   # +10 points, but less money
+    assert out["verdict"] == "Keep" and "under the $10,000 needed" in out["reasons"][0]   # +10 points, but less money
     entry["why"]["total"] = 5000.0                                                        # more, but under 1% of $1M
     assert select.recommend({}, [], {"X": []}, {})["verdict"] == "Keep"
     entry["why"]["total"] = 15000.0

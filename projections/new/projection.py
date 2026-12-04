@@ -706,6 +706,23 @@ def _strategy(client: dict, current_portfolio: list[dict], proposal: list[dict] 
             "spending_cuts": net["spending_cuts"]}
 
 
+def run_strategy(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict) -> dict:
+    """One strategy alone in one scenario (the current portfolio when `proposal` is None): what run_options gives for
+    it, without projecting the other side."""
+    client = check_client(client)
+    return _strategy(client, current_portfolio, proposal, scenario, int(client["current_age"]))
+
+
+def spending_outcome(client: dict, current_portfolio: list[dict], proposal: list[dict] | None, scenario: dict) -> dict:
+    """Only whether the spending was paid in one scenario: first_shortfall_age and spending_cuts, the same values
+    run_strategy gives. It runs the after-cost projection alone (the before-cost one does not affect them), so a
+    search that asks this thousands of times does half the work."""
+    client = check_client(client)
+    positions, day1 = build_portfolio(current_portfolio, proposal, int(client["current_age"]), gross=False)
+    net = simulate(client, positions, day1, scenario, gross=False)
+    return {"first_shortfall_age": net["first_shortfall_age"], "spending_cuts": net["spending_cuts"]}
+
+
 def _scenario_block(client: dict, scenario: dict, n: int, ci: dict, pi: dict) -> dict:
     block = {"name": scenario.get("name") or f"scenario_{n}", "inflation": scenario.get("inflation", client["inflation"]),
              "rates": scenario.get("rates", {}), "strategies": {"CI": ci, "PI": pi}}

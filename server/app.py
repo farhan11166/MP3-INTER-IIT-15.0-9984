@@ -22,18 +22,23 @@
   POST /api/client_proposal  completed dashboard analysis -> proposal PDF
 
 Binds to 127.0.0.1 by default. Nothing is stored; every request is computed afresh.
+
+The slow analyses run in worker processes (server/parallel.py), one core each, so the page's requests do not wait for
+each other. --workers 0 (or LPL_WORKERS=0) runs everything in the server's own process instead.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import signal
 import sys
 import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import roth, service, withdrawal
+from . import parallel, roth, service, withdrawal
 from scoring import api as scoring_api
 from recommend import api as recommend_api
 from . import stock_search
@@ -56,6 +61,13 @@ ROUTES = {"/api/analyze": service.analyze, "/api/project": service.project,
           "/api/client_proposal": service.client_proposal,
           **{f"/api/switch_backtest/{kind}": (lambda payload, kind=kind: service.switch_backtest(payload, kind))
              for kind in ("funds", "tbills", "annuities")}}
+
+
+# Routes run whole in a worker process when the server has workers. None by default: the simulation routes
+# (comparison, score, recommendation, Roth, spending) already spread their simulated markets or plans over the workers
+# from the server's process (server/parallel.py, server/withdrawal.py), and the backtests spend their time loading
+# price history, which stays loaded in the server's process and would be loaded again in every worker.
+POOLED: set[str] = set()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -109,7 +121,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request body too large"})
         try:
             payload = json.loads(self.rfile.read(length) or b"null")
-            result = handler(payload)
+            pooled = path in POOLED and getattr(self.server, "pooled", False)
+            result = parallel.run(handler, payload) if pooled else handler(payload)
             if path == "/api/client_proposal":
                 return self._send(HTTPStatus.OK, result, "application/pdf", "client-proposal.pdf")
             return self._json(HTTPStatus.OK, result)
@@ -125,6 +138,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Internal error; see the server log"})
 
 
+def _interrupt(*_):
+    raise KeyboardInterrupt
+
+
 def make_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
     return ThreadingHTTPServer((host, port), Handler)
 
@@ -133,13 +150,29 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--workers", type=int, help="Worker processes for the slow analyses (default: one per core but one; 0: none)")
     args = parser.parse_args(argv)
+    if args.workers is not None:
+        os.environ["LPL_WORKERS"] = str(max(0, args.workers))
+    started = parallel.start()   # before the server listens: the workers are created while there is one thread
+    for name in ("SIGTERM", "SIGHUP"):   # a kill or a closed terminal stops the workers too, as Ctrl+C does
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), _interrupt)
     server = make_server(args.host, args.port)
-    print(f"Serving http://{args.host}:{server.server_address[1]}  (Ctrl+C to stop)")
+    server.pooled = started > 0
+    print(f"Serving http://{args.host}:{server.server_address[1]}  (Ctrl+C to stop; "
+          + (f"{started} worker processes" if started else "no worker processes") + ")")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped")
     finally:
         server.server_close()
+        parallel.stop()
+    if started:
+        # A worker stopped while it was sending an answer leaves half a message behind, and the interpreter's normal
+        # exit would wait for the rest of it for ever. Everything is closed by now, so leave directly.
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
     return 0

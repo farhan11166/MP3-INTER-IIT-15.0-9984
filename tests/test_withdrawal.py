@@ -76,7 +76,7 @@ def test_why_sentences_do_not_claim_sequence_risk_the_runs_do_not_show():
            "extra_capital_needed": None, "fees_paid_base": 1000, "taxes_paid_base": 2000, "retires_in_projection": True,
            "early_return_when_failing": 0.09, "early_return_when_lasting": 0.03}
     text = " ".join(_why(row, {}, 65, 90, 6))
-    assert "Not a sequence-risk story" in text and "Sequence risk:" not in text and "-10,000)" in text
+    assert "Not a sequence-risk story" in text and "Sequence risk:" not in text and "-$10,000)" in text
     text = " ".join(_why({**row, "early_return_when_failing": 0.01}, {}, 65, 90, 6))
     assert "Sequence risk:" in text
     text = " ".join(_why({**row, "early_return_when_lasting": None}, {}, 65, 90, 6))

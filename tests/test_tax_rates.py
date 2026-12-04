@@ -47,7 +47,7 @@ def test_rates_follow_filing_status_income_and_state():
     high = client_tax_rates({"filing_status": "SINGLE", "state_code": "TX", "current_earned_income": 700000,
                              "current_age": 50, "retirement_age": 65}, gain=100000)
     assert high["gain"] == pytest.approx(0.238)                                                  # 20% plus 3.8% NIIT
-    assert "SINGLE filer" in single_ca["note"] and "CA state tax" in single_ca["note"]
+    assert "a single filer with $" in single_ca["note"] and "CA state tax" in single_ca["note"]
 
 
 def test_a_retired_client_is_taxed_on_retirement_income():
