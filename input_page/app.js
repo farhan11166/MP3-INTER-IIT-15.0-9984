@@ -73,6 +73,41 @@ const COMMODITIES = new Map([
 ]);
 const commodityLabel = code => COMMODITIES.get(code) || code;
 const COMMODITY_TAX_NOTE = 'The after-tax comparison requires an investable product with tax and cost terms for the commodity exposure.';
+// Only precious-metal products have an after-tax model (server/compare_intake.py PRECIOUS_METALS); the other
+// commodities are replayed in the history backtest only.
+const PRECIOUS_METALS = new Set(['GOLD', 'SILVER', 'PLATINUM']);
+const TAXABLE_WRAPPERS = new Set(['', 'TAXABLE', 'BROKERAGE', 'BANK']);
+
+// What keeps the commodity rows out of the after-tax comparison, one line per row ([] = they can all be modelled).
+// The same rules as server/compare_intake.py _commodity_terms: a precious metal, the product held or bought, and for a
+// current holding in a taxable account its tax treatment on sale. A proposed row of the same metal as the holding it
+// replaces is that holding's product when it names none.
+function commodityGaps(payload) {
+  const gaps = [];
+  const byId = new Map(payload.current_holdings.map(h => [h.holding_id, h]));
+  const check = (label, row, current, inherited) => {
+    const metal = commodityLabel(row.commodity) || 'commodity';
+    if (!PRECIOUS_METALS.has(row.commodity)) {
+      gaps.push(label + ': only gold, silver and platinum products have an after-tax model; ' + metal + ' is in the history backtest only');
+    } else if (!(row.commodity_product || inherited)) {
+      gaps.push(label + ': enter the product name or ticker for the ' + metal + ' exposure (for example GLD)');
+    } else if (current && !row.commodity_tax_treatment && TAXABLE_WRAPPERS.has(String(row.account_tax_wrapper || '').toUpperCase())) {
+      gaps.push(label + ': choose its tax treatment on sale');
+    }
+  };
+  payload.current_holdings.forEach((h, n) => {
+    if (h.asset_class === 'COMMODITY' && h.current_market_value > 0) {
+      check('Current holding ' + String(n + 1).padStart(2, '0') + ' (' + commodityLabel(h.commodity) + ')', h, true, '');
+    }
+  });
+  payload.proposed_options.forEach((option, k) => option.holdings.forEach((h, n) => {
+    if (h.asset_class !== 'COMMODITY' || !(h.proposed_value > 0)) return;
+    const old = byId.get(h.replaces);
+    const inherited = old && old.asset_class === 'COMMODITY' && old.commodity === h.commodity ? old.commodity_product : '';
+    check((option.option_name || 'Proposal ' + (k + 1)) + ', row ' + (n + 1) + ' (' + commodityLabel(h.commodity) + ')', h, false, inherited);
+  }));
+  return gaps;
+}
 const selectChoices = {
   assetclass: [['', 'Select asset type'], ...ASSET_TYPES],
   commodity: [['', 'Select commodity'], ...COMMODITIES],
@@ -2401,9 +2436,13 @@ async function runAnalysis() {
   const years = projectionYears(payload.client);
   const inflation = payload.client.inflation_assumption === null ? 0.025 : payload.client.inflation_assumption;
   const compare = compareSettings();
-  const hasCommodity = payload.current_holdings.some(h => h.asset_class === 'COMMODITY' && h.current_market_value > 0)
+  const holdsCommodity = payload.current_holdings.some(h => h.asset_class === 'COMMODITY' && h.current_market_value > 0)
     || payload.proposed_options.some(option => option.holdings.some(h => h.asset_class === 'COMMODITY' && h.proposed_value > 0));
-  const taxUnavailable = { error: COMMODITY_TAX_NOTE };
+  // a commodity row with a precious-metal product and its tax terms is modelled after tax like any holding; one
+  // without them keeps the after-tax cards from running, and the note says which row needs what
+  const gaps = commodityGaps(payload);
+  const hasCommodity = gaps.length > 0;
+  const taxUnavailable = { error: COMMODITY_TAX_NOTE + ' ' + gaps.join('. ') + '.' };
   let recommendRun = hasCommodity ? Promise.resolve(taxUnavailable)
     : postJson('/api/recommend_intake', { ...payload, compare, recommend: {} }).catch(error => ({ error: error.message }));
   // no proposal given: wait for the recommender's suggestion and run everything else against it as the proposal
@@ -2435,7 +2474,7 @@ async function runAnalysis() {
     ? postJson('/api/roth_intake', { ...payload, roth: { n_draws: compare.n_draws, seed: compare.seed } }).catch(error => ({ error: error.message }))
     : { status: 'none' };
   const switchRun = payload.proposed_options.length
-    ? (hasCommodity ? { error: 'The after-tax switch replay requires an investable product. See the commodity benchmark backtest above.' }
+    ? (holdsCommodity ? { error: 'The after-tax switch replay has no price history for commodity products yet. See the commodity benchmark backtest above.' }
       : postJson('/api/switch_backtest', payload).catch(error => ({ error: error.message })))
     : { options: [] };
   try {

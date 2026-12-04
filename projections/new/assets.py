@@ -46,6 +46,9 @@ HOLDING_DEFAULTS = {
     "purchase_fee_pct": 0.0,  # front load / commission on a purchase, decimal
     "transaction_fee": 0.0,  # flat $ per trade
     "short_term_gain": False,  # True: a sale gain is taxed as ordinary income
+    # how a sale gain is taxed, when the product says so (GAIN_TREATMENTS); None = by asset type: gold is a
+    # collectible, everything else a standard capital gain
+    "gain_treatment": None,
     "maturity_years": 0.0,  # CD: years left to maturity
     "early_withdrawal_months": 0.0,  # CD: penalty = this many months of interest
     "muni_in_state": True,  # municipal bond from the client's state: no state tax on its interest
@@ -73,6 +76,27 @@ GROWTH_CLASSES = {"EQUITY", "GOLD", "CRYPTO", "REAL_ESTATE", "OTHER"}      # the
 DEFENSIVE_CLASSES = {"BOND", "CASH", "CD", "FIXED_ANNUITY"}               # the "bonds" side
 CLASS_ORDER = {"BOND": 0, "EQUITY": 0, "OTHER": 1, "GOLD": 1, "CRYPTO": 1, "REAL_ESTATE": 2}  # inside a side
 MIX_BAND = 0.15   # a side is overweight when its share is more than this far above the age target (recommend/ uses the same)
+# A commodity product's tax treatment on sale (the same three as taxes.commodity_sale_income and the history backtest):
+# a physically backed metal trust is a collectible (at most 28%), a share or note a standard capital gain, and a
+# futures contract under Section 1256 is taxed 60% long term and 40% short term whatever the holding period.
+GAIN_TREATMENTS = ("collectibles", "standard_capital", "section_1256")
+
+def gain_income(spec: dict, kind: str, gain: float) -> Income:
+    """The tax items of a gain (or, when negative, a capital loss) realised on a taxable holding."""
+    treatment = spec.get("gain_treatment")
+    if treatment is None:   # by asset type, as before: gold is a collectible whatever the holding period
+        if kind == "GOLD":
+            return Income(collectibles=gain, nii=gain)
+        if gain > 0 and spec["short_term_gain"]:
+            return Income(ordinary=gain, nii=gain)
+        return Income(ltcg=gain, nii=gain)
+    if gain <= 0:  # a loss: a collectible's offsets collectible gains first, the others' are capital losses
+        return Income(collectibles=gain, nii=gain) if treatment == "collectibles" else Income(ltcg=gain, nii=gain)
+    if treatment == "section_1256":
+        return Income(ordinary=0.4 * gain, ltcg=0.6 * gain, nii=gain)
+    if spec["short_term_gain"]:
+        return Income(ordinary=gain, nii=gain)
+    return Income(collectibles=gain, nii=gain) if treatment == "collectibles" else Income(ltcg=gain, nii=gain)
 
 def target_equity_share(age: int, tolerance: float | None = 5) -> float:
     """A plain age rule for the stocks side of the mix: 110 minus age, tilted 2 points for every step of risk
@@ -108,6 +132,8 @@ def normalise(raw: dict, *, proposed: bool = False) -> dict:
             raise ValueError(f"{spec['id']}: {key} must be a decimal between 0 and 1")
     if any(not 0 <= x <= 1 for x in spec["surrender_schedule"]):
         raise ValueError(f"{spec['id']}: surrender_schedule entries must be decimals between 0 and 1")
+    if spec["gain_treatment"] is not None and spec["gain_treatment"] not in GAIN_TREATMENTS:
+        raise ValueError(f"{spec['id']}: gain_treatment must be one of {GAIN_TREATMENTS}")
     if spec["funded_from"] is not None:
         spec["funded_from"] = str(spec["funded_from"]).upper()
         if spec["funded_from"] not in POOLS:
@@ -261,20 +287,8 @@ def take(p: Position, amount: float, age: int, gross: bool, *, inside_pool: bool
         early = age < PENALTY_FREE_AGE
         if p.pool == "TAXABLE":
             gain = amount - charge - basis_out  # the exit charge (a CDSC, redemption fee) lowers the amount realised
-            if gain > 0:
-                if p.kind == "GOLD":
-                    income.collectibles = gain
-                elif s["short_term_gain"]:
-                    income.ordinary = gain
-                else:
-                    income.ltcg = gain
-                income.nii = gain
-            elif gain < 0:  # a capital loss: set against the year's gains, then $3,000 of ordinary income, then carried
-                if p.kind == "GOLD":
-                    income.collectibles = gain
-                else:
-                    income.ltcg = gain
-                income.nii = gain
+            if gain:  # a loss is set against the year's gains, then $3,000 of ordinary income, then carried
+                income = gain_income(s, p.kind, gain)
         elif not inside_pool:
             if p.pool == "TRAD_IRA":
                 income.ordinary = amount

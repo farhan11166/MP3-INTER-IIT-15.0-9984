@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from assets import (ASSET_TYPES, GROWTH_CLASSES, HOLDING_DEFAULTS, POOLS, Position, grow, new_position, normalise,
+from assets import (ASSET_TYPES, GROWTH_CLASSES, HOLDING_DEFAULTS, POOLS, Position, gain_income, grow, new_position, normalise,
                     pool_of, scenario_rate, surrender_rate, take, withdrawal_order)
 from taxes import (EARLY_PENALTY, FED_BRACKETS, PENALTY_FREE_AGE, RMD_DIVISOR, TAX_YEAR, Income, TaxContext,
                    bracket_top, state_tax_table, tax_breakdown, total_tax)
@@ -601,12 +601,7 @@ def _tax_still_owed(client: dict, positions: list[Position], age: int, age0: int
         gain = max(0.0, p.value - p.basis)
         if p.pool == "TAXABLE":
             net = p.value - p.basis  # a holding worth less than its basis is a loss, set against the others' gains
-            if p.kind == "GOLD":
-                pending += Income(collectibles=net, nii=net)
-            elif p.spec["short_term_gain"] and net > 0:
-                pending += Income(ordinary=net, nii=net)
-            else:
-                pending += Income(ltcg=net, nii=net)
+            pending += gain_income(p.spec, p.kind, net)
         elif p.pool == "TRAD_IRA":
             pending += Income(ordinary=p.value)
         elif p.pool == "CONTRACT":

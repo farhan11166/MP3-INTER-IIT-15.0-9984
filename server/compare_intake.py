@@ -71,9 +71,46 @@ LEAN_AT = 0.5  # between KEEP_AT and SWITCH_AT: ahead more often than not leans 
 SWITCH, LEANS_SWITCH, LEANS_KEEP, KEEP, NEEDS_BASIS = "Switch", "Leans switch", "Leans keep", "Keep", "Needs cost basis"
 
 
+# A commodity benchmark row enters the after-tax comparison through the investable product the client holds or
+# would buy. Only precious metals have a model there (the GOLD class: its scenario rates, a collectible by default);
+# the other commodities (energy, base metals, crops) stay in the history backtest only.
+PRECIOUS_METALS = {"GOLD", "SILVER", "PLATINUM"}
+COMMODITY_TREATMENTS = ("collectibles", "standard_capital", "section_1256")
+TAXABLE_ACCOUNTS = {"", "TAXABLE", "BROKERAGE", "BANK"}
+
+
+def _commodity_terms(row: dict, where: str, current: bool) -> dict:
+    """The engine terms of a commodity row: its product, how a sale is taxed and the product's sale fee. A row that
+    cannot be modelled after tax says which field is missing, so the advisor can fill it in."""
+    code = str(row.get("commodity") or "").strip().upper()
+    label = code.replace("_", " ").title() or "the commodity"
+    if code not in PRECIOUS_METALS:
+        raise ValueError(f"{where}: the after-tax comparison models gold, silver and platinum products only; "
+                         f"{label} is available in the history backtest only.")
+    product = str(row.get("commodity_product") or "").strip().upper()
+    if not product:
+        raise ValueError(f"{where}: enter the product name or ticker for the {label} exposure (for example GLD) "
+                         "to include it in the after-tax comparison.")
+    terms = {"name": product}
+    treatment = str(row.get("commodity_tax_treatment") or "").strip().lower()
+    if treatment:
+        if treatment not in COMMODITY_TREATMENTS:
+            raise ValueError(f"{where}: commodity_tax_treatment must be one of {COMMODITY_TREATMENTS}, not {treatment!r}")
+        terms["gain_treatment"] = treatment
+    elif current and str(row.get("account_tax_wrapper") or "").upper() in TAXABLE_ACCOUNTS:
+        # a purchase with no treatment is taxed as a collectible (a physically backed metal trust such as GLD)
+        raise ValueError(f"{where}: choose the {label} product's tax treatment on sale (collectible, standard capital "
+                         "gain or Section 1256) to include it in the after-tax comparison.")
+    if str(row.get("gain_term") or "").lower() in ("short", "long"):  # the history backtest's own field
+        terms["short_term_gain"] = str(row["gain_term"]).lower() == "short"
+    if row.get("commodity_exit_fee") not in (None, ""):
+        terms["exit_fee_pct"] = float(row["commodity_exit_fee"])
+    return terms
+
+
 def _type(code: str, where: str) -> tuple[str, float]:
     if code == "COMMODITY":
-        raise ValueError(f"{where}: commodity benchmarks are available for historical backtesting only.")
+        return "GOLD", 0.0   # a precious-metal product; _commodity_terms checks the row
     if code not in ASSET_MAP:
         raise ValueError(f"{where}: no after-tax projection for asset class {code!r}")
     return ASSET_MAP[code]
@@ -107,7 +144,7 @@ def _fees(row: dict) -> dict:
     return out
 
 
-def _holding(row: dict, hid: str, value: float, where: str) -> dict:
+def _holding(row: dict, hid: str, value: float, where: str, current: bool = False) -> dict:
     check_rate_units(row, f"{where}: ")
     asset_type, yield_ = _type(row.get("asset_class"), where)
     spec = {"id": hid, "name": row.get("ticker") or row.get("asset_class"), "asset_type": asset_type, "value": value,
@@ -148,6 +185,8 @@ def _holding(row: dict, hid: str, value: float, where: str) -> dict:
         spec["short_term_gain"] = (date.today() - bought).days <= 365
     if row.get("exit_surrender_pct") is not None:
         spec["exit_fee_pct"] = float(row["exit_surrender_pct"])
+    if row.get("asset_class") == "COMMODITY":
+        spec.update(_commodity_terms(row, where, current))
     return spec
 
 
@@ -255,6 +294,10 @@ def spending_rule(payload: dict) -> str:
 
 
 def _ticker(row: dict) -> str:
+    """What identifies the holding beside its class: the ticker, or for a commodity row its metal and product (gold
+    in GLD and gold in IAU are different holdings)."""
+    if row.get("asset_class") == "COMMODITY":
+        return f"{row.get('commodity') or ''}:{row.get('commodity_product') or ''}".strip().upper()
     return str(row.get("ticker") or "").strip().upper()
 
 
@@ -318,7 +361,8 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
         if row.get("current_market_value") is None:
             raise ValueError(f"holding {hid}: current_market_value is required")
         by_id[hid] = row
-        current.append(_holding(row, hid, _num(row, "current_market_value", f"holding {hid}"), f"holding {hid}"))
+        current.append(_holding(row, hid, _num(row, "current_market_value", f"holding {hid}"), f"holding {hid}",
+                                current=True))
         account_of[hid] = _account(current[-1])
     fee_now, fee_options = plan_fees(payload)   # the portfolio's advisory fee: None everywhere when none is entered
     if fee_now is not None:
@@ -340,6 +384,13 @@ def convert(payload: dict) -> tuple[dict, list[dict], dict[str, list[dict]]]:
                 # a row that names the holding it replaces and says nothing about the account stays in that account
                 # (otherwise an IRA holding would read as a sale into a taxable account: a full distribution)
                 row = {**row, "account_tax_wrapper": by_id[old]["account_tax_wrapper"]}
+            if (old in by_id and row.get("asset_class") == "COMMODITY" == by_id[old].get("asset_class")
+                    and row.get("commodity") == by_id[old].get("commodity")):
+                # the same metal: a row that leaves out the product or its tax terms (the page asks for them on the
+                # current holding only) is the current product
+                inherited = {key: by_id[old].get(key) for key in ("commodity_product", "commodity_tax_treatment")
+                             if row.get(key) in (None, "") and by_id[old].get(key) not in (None, "")}
+                row = {**row, **inherited}
             # the same holding only if the class AND the ticker match: AAPL -> NVDA is a sale and a purchase. An
             # annuity has no ticker, so one whose contract terms differ is a new contract: the old one is surrendered
             # and the new one bought inside the contract account (a 1035 exchange: no tax, the surrender charge applies)
