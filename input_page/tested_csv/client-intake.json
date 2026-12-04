@@ -3,7 +3,7 @@
   "currency": "USD",
   "client": {
     "persona_id": "001",
-    "persona_name": "Malank",
+    "persona_name": "Sample Client",
     "current_age": 18,
     "retirement_age": 30,
     "eval_ages": [

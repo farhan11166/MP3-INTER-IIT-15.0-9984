@@ -381,7 +381,7 @@ Still open: `resolve` plus `resolve_with` could be one function; the unused
 
 ## 11. After-tax comparison, bad years and the index backtests (added later)
 
-**Engine 2: `projections/new/` (Fenil's CI vs PI engine) behind `/api/compare` and `/api/compare_intake`.** It needs
+**Engine 2: `projections/new/` (CI vs PI projection engine) behind `/api/compare` and `/api/compare_intake`.** It needs
 no market data. `server/compare_intake.py` turns the intake form into its input (`convert`), and turns the Monte
 Carlo into Switch / Leans switch / Leans keep / Keep (`verdict`: switch if ahead in at least 65% of simulations and
 the money lasts at least as often; leans switch if ahead in more than 50%; leans keep if ahead in 35-50% or the money

@@ -10,4 +10,4 @@ The results page also answers "will the money last?": for the current portfolio 
 
 Amounts use USD. The export stores percentages as decimal rates and missing values as null. Entries are saved in this browser so they can be restored later. Files can be imported as JSON (same format as the export) or CSV.
 
-https://portfolio-lab-malank-1111.lunarhorn1.chatgpt.site/
+To use the dashboard locally, see the [setup instructions](../README.md).
